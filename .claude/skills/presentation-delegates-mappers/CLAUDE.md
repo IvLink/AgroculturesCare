@@ -29,8 +29,9 @@ fun SampleDelegate() = object : SampleDelegate {
 
 - A `ViewModel` receives domain models from UseCases.
 - When a domain model shape differs from the UI shape, map it before the UI consumes it.
-- Put the conversion in the flow layer as a top-level extension function named and organized as a `UiMapper`.
-- Do not embed domain-to-UI model conversion directly in the `ViewModel`.
+- Define the UI mapper as an interface (`<Feature>UiMapper`) with a concrete `<Feature>UiMapperImpl`, and register it in the feature's Koin module (see `logic-koin-feature-wiring`). A UI mapper is **always** interface + Impl + Koin — never a top-level extension function or free function, even for a mapping simple enough to need no injected dependency. This keeps every UI mapper swappable and testable the same way, regardless of whether a given one happens to need a formatter today.
+- This is deliberately different from a **remote mapper** (`XResponse.toDomain()`), which stays a plain top-level extension function in the domain module's `mapper` package (see `logic-module-structure` and `logic-domain-wiring`). Remote-to-domain mapping happens once, right at the network boundary, is pure, and never needs DI — domain-to-UI mapping is the one that goes through an injected interface.
+- Do not embed domain-to-UI model conversion directly in the `ViewModel`; inject the `<Feature>UiMapper` interface as a constructor dependency and call it from the ViewModel or a delegate instead.
 
 ## Review Checklist
 
@@ -39,4 +40,5 @@ fun SampleDelegate() = object : SampleDelegate {
 - Shared state is passed in only when updates are required and is never exposed by the delegate.
 - Delegates depend on explicit parameters, not a `ViewModel` or another delegate.
 - `getOrThrow()` calls in delegate-launched work are protected by `runCatching` or `try/catch`.
-- Domain-to-UI shape conversion is a top-level flow-layer mapper rather than inline `ViewModel` logic.
+- Domain-to-UI shape conversion goes through an injected `<Feature>UiMapper` interface + Impl registered via Koin — never a top-level extension function, and never inline in the `ViewModel`.
+- Remote-to-domain (`toDomain()`) mapping stays a plain extension function in `:domain`'s `mapper` package; only the domain-to-UI mapper is interface-based.

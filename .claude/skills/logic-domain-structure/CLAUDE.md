@@ -36,15 +36,15 @@ feature/
 
 | Component | Pattern | Example |
 |---|---|---|
-| Use case | `<Verb><Noun>UseCase` | `GetUserProfileUseCase` |
-| Flow use case | `Observe<Noun>UseCase` | `ObserveTransactionsUseCase` |
-| Repository | `<Feature>Repository` | `PaymentRepository` |
-| Network source | `<Feature>NetworkSource` | `PaymentNetworkSource` |
-| Local source | `<Feature>LocalSource` | `PaymentLocalSource` |
-| Mocked impl | `Mocked<Feature><Type>` | `MockedPaymentNetworkSource` |
+| Use case | `<Verb><Noun>UseCase` | `DetectLeafDiseaseUseCase` |
+| Flow use case | `Observe<Noun>UseCase` | `ObserveScanHistoryUseCase` |
+| Repository | `<Feature>Repository` | `ScanRepository` |
+| Network source | `<Feature>NetworkSource` | `ScanNetworkSource` |
+| Local source | `<Feature>LocalSource` | `ScanLocalSource` |
+| Mocked impl | `Mocked<Feature><Type>` | `MockedScanNetworkSource` |
 | Mapper file | `RemoteDomainMapper.kt` / `DomainRemoteMapper.kt` | - |
-| Exceptions mapper | `<Feature>ExceptionsMapper` | `IbanPaymentExceptionsMapper` |
-| Params class | inner `data class Params(...)` | `GetFeeUseCase.Params` |
+| Exceptions mapper | `<Feature>ExceptionsMapper` | `ScanExceptionsMapper` |
+| Params class | inner `data class Params(...)` | `SaveScanResultUseCase.Params` |
 
 ## Language and type constraints
 
