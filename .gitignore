@@ -48,5 +48,8 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# ONNX embedding model (too large for git, see README "On-device embeddings")
+shared/src/androidMain/assets/model_qint8_arm64.onnx
 # Project planning doc, not part of the codebase
 /AI_Android_AgroAI_6_Month_Plan.md

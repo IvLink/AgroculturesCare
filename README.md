@@ -26,6 +26,15 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 - Android tests: `./gradlew :shared:testAndroidHostTest`
 - iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
 
+### On-device embeddings (ONNX)
+
+`shared` uses ONNX Runtime with `all-MiniLM-L6-v2` for on-device text embeddings.
+The quantized model file is gitignored (~23 MB) to keep the repo small — download it manually and place it at
+`shared/src/androidMain/assets/model_qint8_arm64.onnx`:
+
+- Model: [model_qint8_arm64.onnx](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/blob/main/onnx/model_qint8_arm64.onnx)
+- Tokenizer (`tokenizer.json`, tracked in git): already committed at `shared/src/androidMain/assets/tokenizer.json`
+
 ---
 
 Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
