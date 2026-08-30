@@ -26,7 +26,7 @@ Apply these standards to a feature's Koin `module { }` definitions and their reg
 ## Environment Branching
 
 - Choose between a mocked and a real implementation inside the factory body, gated on `BuildConfig.IS_MOCKED`, returning `Mocked<Feature>NetworkSource()` or the real `*NetworkSourceImpl(...)`. Never branch on `BuildConfig` inside the `NetworkSource`, `Repository`, or `UseCase` implementation itself.
-- `IS_MOCKED` is not something every module gets for free — it is a Gradle `buildConfigField("Boolean", "IS_MOCKED", ...)` you declare explicitly in a module's `android { buildTypes { ... } }` block. Introduce it for a feature only once that feature has a real network-backed layer (a `NetworkSource` calling an actual backend) worth mocking for dev/preview builds. A feature with no backend at all — for example an on-device-only pipeline like `feature-scan`'s camera/CV detector — has nothing to gate this way; a plain default-parameter fallback (`detector: LeafDetector = NoOpLeafDetector`) already covers the same need without introducing `BuildConfig`.
+- `IS_MOCKED` is not something every module gets for free — it is a Gradle `buildConfigField("Boolean", "IS_MOCKED", ...)` you declare explicitly in a module's `android { buildTypes { ... } }` block. Introduce it for a feature only once that feature has a real network-backed layer (a `NetworkSource` calling an actual backend) worth mocking for dev/preview builds. A feature with no backend at all — for example an on-device-only pipeline like `scan`'s camera/CV detector — has nothing to gate this way; a plain default-parameter fallback (`detector: LeafDetector = NoOpLeafDetector`) already covers the same need without introducing `BuildConfig`.
 
 ## Payload-Scoped Dependencies
 

@@ -30,7 +30,7 @@ import link.agroculturescare.scan.domain.usecase.DetectLeafDiseaseUseCase
 /**
  * Живое превью камеры + фоновый анализ кадров детектором.
  * Вызывающая сторона обязана убедиться, что разрешение CAMERA уже выдано —
- * этот composable его не запрашивает (permission-flow не является частью feature-scan,
+ * этот composable его не запрашивает (permission-flow не является частью scan,
  * это ответственность экрана/Activity, вызывающей camera-фичу).
  */
 @Composable

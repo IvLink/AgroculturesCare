@@ -3,6 +3,7 @@ package link.agroculturescare.embeddings
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.content.Context
 import kotlin.math.sqrt
 
 /**
@@ -60,5 +61,20 @@ class MiniLmEmbedder(
     private fun l2Normalize(vector: FloatArray): FloatArray {
         val norm = sqrt(vector.sumOf { (it * it).toDouble() }).toFloat()
         return FloatArray(vector.size) { vector[it] / norm }
+    }
+
+    companion object {
+        fun fromAssets(
+            context: Context,
+            modelAsset: String = "model_qint8_arm64.onnx",
+            tokenizerAsset: String = "tokenizer.json"
+        ): MiniLmEmbedder {
+            val environment = OrtEnvironment.getEnvironment()
+            val modelBytes = context.assets.open(modelAsset).use { it.readBytes() }
+            val session = environment.createSession(modelBytes)
+            val tokenizerJson = context.assets.open(tokenizerAsset).use { it.reader().readText() }
+            val tokenizer = BertWordPieceTokenizer.fromTokenizerJson(tokenizerJson)
+            return MiniLmEmbedder(session, tokenizer, environment)
+        }
     }
 }

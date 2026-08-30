@@ -29,5 +29,6 @@ dependencyResolutionManagement {
 
 include(":androidApp")
 include(":shared")
-include(":feature-scan")
+include(":scan")
 include(":core")
+include(":vectorstore")

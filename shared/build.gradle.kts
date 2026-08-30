@@ -41,8 +41,11 @@ kotlin {
     
     sourceSets {
         androidMain.dependencies {
+            implementation(project(":core"))
+            implementation(project(":vectorstore"))
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
+            implementation(libs.koin.core)
             implementation(libs.onnxruntime.android)
         }
         commonMain.dependencies {

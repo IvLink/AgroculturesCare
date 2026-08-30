@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Чистый UI-слой AgroAI: не знает о CameraX/ONNX/RAG. Превью камеры приходит снаружи
- * (cameraPreview) — на Android его подставляет feature-scan, на iOS сейчас это заглушка,
+ * (cameraPreview) — на Android его подставляет scan, на iOS сейчас это заглушка,
  * т.к. реальная камера туда ещё не портирована (см. план, Track B).
  */
 @OptIn(ExperimentalMaterial3Api::class)
