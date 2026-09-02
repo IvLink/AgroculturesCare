@@ -35,6 +35,21 @@ The quantized model file is gitignored (~23 MB) to keep the repo small — downl
 - Model: [model_qint8_arm64.onnx](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/blob/main/onnx/model_qint8_arm64.onnx)
 - Tokenizer (`tokenizer.json`, tracked in git): already committed at `shared/src/androidMain/assets/tokenizer.json`
 
+### On-device LLM (LiteRT-LM)
+
+`shared` uses LiteRT-LM with **Gemma 4 E2B** for on-device text generation.
+The model file (~2.6 GB, generic CPU/GPU build) is too large for `assets`/git — download it manually and push it
+to the app's private storage on the device/emulator (not `adb push`-able directly: internal storage requires
+`run-as` on a debug build):
+
+- Model: [gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm) — use this exact file, not `-gpu`/`-web`/the NPU-specific variants
+- Push it onto the device, then copy it into the app's `filesDir`:
+  ```sh
+  adb push gemma-4-E2B-it.litertlm /data/local/tmp/
+  adb shell run-as link.agroculturescare cp /data/local/tmp/gemma-4-E2B-it.litertlm /data/data/link.agroculturescare/files/
+  adb shell rm /data/local/tmp/gemma-4-E2B-it.litertlm
+  ```
+
 ---
 
 Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…

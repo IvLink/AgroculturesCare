@@ -51,5 +51,7 @@ google-services.json
 
 # ONNX embedding model (too large for git, see README "On-device embeddings")
 shared/src/androidMain/assets/model_qint8_arm64.onnx
+# LiteRT-LM Gemma model (too large for git, see README "On-device LLM")
+/model/
 # Project planning doc, not part of the codebase
 /AI_Android_AgroAI_6_Month_Plan.md

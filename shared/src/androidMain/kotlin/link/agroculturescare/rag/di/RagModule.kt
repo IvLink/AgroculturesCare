@@ -1,8 +1,12 @@
 package link.agroculturescare.rag.di
 
 import kotlinx.coroutines.Dispatchers
+import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MiniLmEmbedder
+import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
+import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
 import link.agroculturescare.rag.domain.usecase.IndexKnowledgeUseCase
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.vectorstore.VectorStore
@@ -11,14 +15,17 @@ import org.koin.core.module.dsl.factoryOf
 import org.koin.dsl.module
 
 /**
- * MiniLmEmbedder/VectorStore держат нативные ресурсы (ONNX-сессию, ObjectBox BoxStore) —
- * single, а не factory, чтобы не пересоздавать их на каждую инъекцию (см. logic-koin-feature-wiring:
- * factoryOf — дефолт для дешёвых/stateless биндингов, для тяжёлых ресурсов нужен single).
+ * MiniLmEmbedder/VectorStore/GemmaEngine/PdfReader держат нативные ресурсы (ONNX-сессия, ObjectBox
+ * BoxStore, LiteRT-LM Engine+Conversation, PDFBox resource loader) — single, а не factory, чтобы не
+ * пересоздавать их на каждую инъекцию (см. logic-koin-feature-wiring: factoryOf — дефолт для
+ * дешёвых/stateless биндингов, для тяжёлых ресурсов нужен single).
  * RagRepository — единственная реализация, без интерфейса, поэтому регистрируется напрямую.
  */
 internal val ragDataModule: Module.() -> Unit = {
     single { MiniLmEmbedder.fromAssets(get()) }
     single { VectorStore(get()) }
+    single { GemmaEngine.fromFile(get()) }
+    single { PdfReader(get()) }
     factoryOf(::RagRepository)
 }
 
@@ -32,6 +39,20 @@ internal val ragDomainModule: Module.() -> Unit = {
     }
     factory {
         SearchKnowledgeUseCase(
+            repository = get(),
+            context = Dispatchers.Default,
+            resolver = get()
+        )
+    }
+    factory {
+        AskKnowledgeUseCase(
+            repository = get(),
+            context = Dispatchers.Default,
+            resolver = get()
+        )
+    }
+    factory {
+        IndexDocumentUseCase(
             repository = get(),
             context = Dispatchers.Default,
             resolver = get()

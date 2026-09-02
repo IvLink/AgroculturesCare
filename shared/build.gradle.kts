@@ -47,6 +47,8 @@ kotlin {
             implementation(libs.compose.uiTooling)
             implementation(libs.koin.core)
             implementation(libs.onnxruntime.android)
+            implementation(libs.litertlm.android)
+            implementation(libs.pdfbox.android)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
