@@ -49,8 +49,9 @@ google-services.json
 # Android Profiling
 *.hprof
 
-# ONNX embedding model (too large for git, see README "On-device embeddings")
-shared/src/androidMain/assets/model_qint8_arm64.onnx
+# ONNX embedding model + tokenizer (too large for git, see README "On-device embeddings")
+shared/src/androidMain/assets/model_quantized.onnx
+shared/src/androidMain/assets/tokenizer.json
 # LiteRT-LM Gemma model (too large for git, see README "On-device LLM")
 /model/
 # Project planning doc, not part of the codebase

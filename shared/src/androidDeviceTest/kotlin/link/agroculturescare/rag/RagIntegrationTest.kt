@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.document.PdfReader
-import link.agroculturescare.embeddings.MiniLmEmbedder
+import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.di.ragDomainModule
 import link.agroculturescare.rag.domain.repository.RagRepository
@@ -35,7 +35,7 @@ class RagIntegrationTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val testDataModule = module {
             single<Context> { context }
-            single { MiniLmEmbedder.fromAssets(get()) }
+            single { MultilingualE5Embedder.fromAssets(get()) }
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
@@ -74,7 +74,7 @@ class RagIntegrationTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val testDataModule = module {
             single<Context> { context }
-            single { MiniLmEmbedder.fromAssets(get()) }
+            single { MultilingualE5Embedder.fromAssets(get()) }
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
@@ -105,17 +105,11 @@ class RagIntegrationTest {
     }
 
     /**
-     * Проверяет только механику: PDF реально режется на чанки, чанки реально попадают
-     * в векторную БД, а поиск + LLM реально отрабатывают на них без ошибок.
-     *
-     * Не проверяет, что ответ называет правильную болезнь — эмбеддер (all-MiniLM-L6-v2)
-     * англоязычный, в словаре его токенизатора нет ни одного кириллического токена, поэтому
-     * русский текст токенизируется в [UNK] и семантический поиск по русским документам
-     * сейчас не различает разделы по смыслу (см. диагностику: топ-5 по запросу
-     * "возбудитель фитофтороза" не включает раздел "Фитофтороз"). Это ограничение модели
-     * эмбеддингов, а не чанкера/пайплайна индексации — фиксировать смысловую точность
-     * ответа для русских документов можно будет только после замены на мультиязычную
-     * embedding-модель.
+     * multilingual-e5-small (см. MultilingualE5Embedder) заменил all-MiniLM-L6-v2 именно из-за
+     * этого сценария: у MiniLM в словаре токенизатора не было ни одного кириллического токена,
+     * и топ-5 по этому же запросу возвращал не тот раздел документа (см. историю — диагностика
+     * с реальным PDF). Здесь проверяем не только механику пайплайна, но и то, что retrieval
+     * реально поднимает нужный раздел на русском языке.
      */
     @Test
     fun indexesAndAnswersFromRealPdfThroughDiGraph() = runBlocking {
@@ -123,7 +117,7 @@ class RagIntegrationTest {
         val context = instrumentation.targetContext
         val testDataModule = module {
             single<Context> { context }
-            single { MiniLmEmbedder.fromAssets(get()) }
+            single { MultilingualE5Embedder.fromAssets(get()) }
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
@@ -147,12 +141,19 @@ class RagIntegrationTest {
         val searchResults = searchKnowledge.execute(
             SearchKnowledgeParams(query = "Какой возбудитель фитофтороза томата?", maxResults = 3)
         ).getOrThrow()
-        assertTrue(searchResults.isNotEmpty(), "Ожидали, что чанки реального PDF попали в векторную БД")
+        assertTrue(
+            searchResults.any { it.text.contains("итофтороз", ignoreCase = true) },
+            "Ожидали, что поиск поднимет раздел про фитофтороз, получили: " +
+                searchResults.joinToString("\n---\n") { it.text.take(200) }
+        )
 
         val answer = askKnowledge.execute(
             AskKnowledgeParams(query = "Какой возбудитель фитофтороза томата?", maxResults = 3)
         ).getOrThrow()
-        assertTrue(answer.isNotBlank(), "Ожидали непустой ответ модели по контексту из реального PDF")
+        assertTrue(
+            answer.contains("фитофтор", ignoreCase = true) || answer.contains("Phytophthora", ignoreCase = true),
+            "Ожидали, что ответ будет опираться на найденный в PDF раздел про фитофтороз, получили: $answer"
+        )
 
         koin.get<VectorStore>().close()
         koin.get<GemmaEngine>().close()

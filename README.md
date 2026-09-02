@@ -28,12 +28,19 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 ### On-device embeddings (ONNX)
 
-`shared` uses ONNX Runtime with `all-MiniLM-L6-v2` for on-device text embeddings.
-The quantized model file is gitignored (~23 MB) to keep the repo small — download it manually and place it at
-`shared/src/androidMain/assets/model_qint8_arm64.onnx`:
+`shared` uses ONNX Runtime with `intfloat/multilingual-e5-small` for on-device text embeddings
+(100+ languages, including Russian — replaced `all-MiniLM-L6-v2`, whose tokenizer had zero
+Cyrillic tokens and couldn't do semantic search on Russian text at all). Both the model and its
+tokenizer are gitignored (too large for git, ~118 MB + ~17 MB) — download them manually and place
+them at `shared/src/androidMain/assets/`:
 
-- Model: [model_qint8_arm64.onnx](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/blob/main/onnx/model_qint8_arm64.onnx)
-- Tokenizer (`tokenizer.json`, tracked in git): already committed at `shared/src/androidMain/assets/tokenizer.json`
+- Model: [model_quantized.onnx](https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/onnx/model_quantized.onnx) → `shared/src/androidMain/assets/model_quantized.onnx`
+- Tokenizer: [tokenizer.json](https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/tokenizer.json) → `shared/src/androidMain/assets/tokenizer.json`
+
+The tokenizer is SentencePiece Unigram (XLM-RoBERTa-style), not WordPiece — see
+`shared/src/androidMain/kotlin/link/agroculturescare/embeddings/UnigramTokenizer.kt`. E5 models
+require prefixing text with `"query: "` or `"passage: "` before embedding — see
+`MultilingualE5Embedder.embedQuery`/`embedPassage`.
 
 ### On-device LLM (LiteRT-LM)
 

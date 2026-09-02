@@ -3,20 +3,20 @@ package link.agroculturescare.rag.domain.repository
 import java.io.File
 import link.agroculturescare.document.PdfReader
 import link.agroculturescare.document.splitIntoChunks
-import link.agroculturescare.embeddings.MiniLmEmbedder
+import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.vectorstore.VectorStore
 
 class RagRepository(
-    private val embedder: MiniLmEmbedder,
+    private val embedder: MultilingualE5Embedder,
     private val vectorStore: VectorStore,
     private val llm: GemmaEngine,
     private val pdfReader: PdfReader
 ) {
 
     fun index(text: String) {
-        vectorStore.put(label = text, vector = embedder.embed(text))
+        vectorStore.put(label = text, vector = embedder.embedPassage(text))
     }
 
     /** Разбирает PDF на страницы -> чанки по структуре документа и индексирует каждый чанк. */
@@ -26,7 +26,7 @@ class RagRepository(
     }
 
     fun search(query: String, maxResults: Int): List<RetrievedDocument> =
-        vectorStore.findNearest(embedder.embed(query), maxResults)
+        vectorStore.findNearest(embedder.embedQuery(query), maxResults)
             .map { RetrievedDocument(text = it.text, distance = it.distance) }
 
     /**
