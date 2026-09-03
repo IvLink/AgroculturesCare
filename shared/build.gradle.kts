@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 kotlin {
@@ -49,6 +50,10 @@ kotlin {
             implementation(libs.onnxruntime.android)
             implementation(libs.litertlm.android)
             implementation(libs.pdfbox.android)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.cio)
+            implementation(libs.ktor.client.contentNegotiation)
+            implementation(libs.ktor.serialization.kotlinxJson)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -62,6 +67,11 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        getByName("androidHostTest") {
+            dependencies {
+                implementation(libs.ktor.client.mock)
+            }
         }
         getByName("androidDeviceTest") {
             dependencies {

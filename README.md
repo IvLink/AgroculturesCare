@@ -57,6 +57,22 @@ to the app's private storage on the device/emulator (not `adb push`-able directl
   adb shell rm /data/local/tmp/gemma-4-E2B-it.litertlm
   ```
 
+### Web search (Serper)
+
+`shared` uses [Serper.dev](https://serper.dev)'s Google Shopping endpoint for `webSearch`
+(prices/availability of pest-control products — not Yandex Search, which rejects Ukrainian
+payment verification). The API key is read from `local.properties` (gitignored, never committed)
+and exposed to the app via `BuildConfig.SERPER_API_KEY` (see `androidApp/build.gradle.kts`,
+`link.agroculturescare.di.ConfigModule`):
+
+```properties
+# local.properties
+SERPER_API_KEY=your-key-here
+```
+
+Without a key the app still builds — `WebSearchRepository` fails with a clear message only when
+`webSearch` is actually called.
+
 ---
 
 Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
