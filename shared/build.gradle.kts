@@ -1,4 +1,53 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+/*
+ * Тот же ключ, что и у приложения (см. androidApp/build.gradle.kts), но приложение получает его
+ * через BuildConfig, а инструментированным тестам этот BuildConfig недоступен — тестовый APK
+ * собирается из :shared. Поэтому ключ уезжает в тесты аргументом инструментации: иначе его
+ * приходится каждый раз передавать руками через `-e serperApiKey ...`, и любой прогон без этого
+ * молча остаётся без webSearch.
+ */
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val serperApiKey: String = localProperties.getProperty("SERPER_API_KEY") ?: ""
+
+/*
+ * Кладёт SERPER_API_KEY в исходники инструментированных тестов.
+ *
+ * Без этого ключ приходилось передавать руками (`-e serperApiKey ...`), и прогон без него молча
+ * проходил с двумя инструментами вместо трёх — то есть выглядел успешным, проверяя не то
+ * (поймано вживую). Ключ и так уже попадает в отладочный APK приложения через BuildConfig
+ * (androidApp), так что это не новый уровень доступа к секрету, а тот же — для тестового APK.
+ */
+val generateTestSecrets by tasks.registering {
+    val key = serperApiKey
+    val outputDir = layout.buildDirectory.dir("generated/testSecrets")
+    outputs.dir(outputDir)
+    doLast {
+        val file = outputDir.get().asFile.resolve("link/agroculturescare/TestSecrets.kt")
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            package link.agroculturescare
+
+            /** Сгенерировано из local.properties (см. generateTestSecrets в shared/build.gradle.kts). */
+            internal const val SERPER_API_KEY: String = "$key"
+            """.trimIndent() + "\n"
+        )
+    }
+}
+
+/*
+ * Чтобы IDE не подчёркивала импорт SERPER_API_KEY красным: без этого файл появляется только при
+ * сборке, а на синхронизации Gradle его ещё нет, и Android Studio не может разрешить ссылку
+ * (сама сборка при этом проходит).
+ */
+tasks.matching { it.name == "prepareKotlinIdeaImport" }.configureEach {
+    dependsOn(generateTestSecrets)
+}
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -25,7 +74,9 @@ kotlin {
        minSdk = libs.versions.android.minSdk.get().toInt()
     
        compilerOptions {
-           jvmTarget = JvmTarget.JVM_11
+           // koog-agents (serialization-core's typeToken<T>() inline fun) ships bytecode
+           // compiled at a higher JVM target than 11 — inlining it needs a matching target here.
+           jvmTarget = JvmTarget.JVM_17
        }
        androidResources {
            enable = true
@@ -37,6 +88,13 @@ kotlin {
            sourceSetTreeName = "test"
        }.configure {
            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+           /*
+            * Работает только когда тесты запускает сам Gradle (connectedAndroidDeviceTest).
+            * При ручном `adb shell am instrument` этот аргумент НЕ передаётся — проверено, тест
+            * тогда молча остаётся без webSearch. Поэтому основной механизм — сгенерированная
+            * константа (см. generateTestSecrets ниже), а это просто удобство для Gradle-пути.
+            */
+           instrumentationRunnerArguments.put("serperApiKey", serperApiKey)
        }
     }
     
@@ -54,6 +112,7 @@ kotlin {
             implementation(libs.ktor.client.cio)
             implementation(libs.ktor.client.contentNegotiation)
             implementation(libs.ktor.serialization.kotlinxJson)
+            implementation(libs.koog.agents)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -74,6 +133,7 @@ kotlin {
             }
         }
         getByName("androidDeviceTest") {
+            kotlin.srcDir(generateTestSecrets)
             dependencies {
                 implementation(libs.kotlin.test)
                 implementation(libs.junit)

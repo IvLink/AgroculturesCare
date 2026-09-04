@@ -95,8 +95,15 @@ class RagIntegrationTest {
             AskKnowledgeParams(query = "How often should I water basil?", maxResults = 1)
         ).getOrThrow()
 
+        /*
+         * "два" наравне с "two"/"2": промпт ответа портирован из MiniRag и написан по-русски
+         * (см. RagRepository.buildPrompt), поэтому на англоязычный фикстурный вопрос модель тоже
+         * отвечает по-русски. Проверяем то же, что и раньше — что в ответ дошёл именно факт из
+         * найденного контекста (интервал в два дня), а не язык ответа.
+         */
         assertTrue(
-            answer.contains("two", ignoreCase = true) || answer.contains("2"),
+            answer.contains("two", ignoreCase = true) || answer.contains("два", ignoreCase = true) ||
+                answer.contains("2"),
             "Ожидали, что ответ использует найденный контекст (интервал полива — два дня), получили: $answer"
         )
 

@@ -5,7 +5,7 @@
   "entities": [
     {
       "id": "1:4244442212131827652",
-      "lastPropertyId": "3:3654217834232017069",
+      "lastPropertyId": "6:5070125553137612009",
       "name": "EmbeddingRecord",
       "properties": [
         {
@@ -25,6 +25,21 @@
           "indexId": "1:4532378008715723246",
           "type": 28,
           "flags": 8
+        },
+        {
+          "id": "4:3601478800061404923",
+          "name": "page",
+          "type": 5
+        },
+        {
+          "id": "5:709913203300275118",
+          "name": "section",
+          "type": 9
+        },
+        {
+          "id": "6:5070125553137612009",
+          "name": "title",
+          "type": 9
         }
       ],
       "relations": []

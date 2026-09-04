@@ -59,7 +59,73 @@ fun splitIntoChunks(pages: List<DocumentPage>): List<DocumentChunk> {
             }
     }
 
-    return result
+    return reattributeStrayEntryBlocks(result).filterNot(::isPageFurniture)
+}
+
+/**
+ * Доля осмысленного текста, ниже которой блок считается страничным мусором, а не содержанием.
+ *
+ * Из реального справочника: колонтитул с типографскими шкалами
+ * («Грибные болезни seminis.com 30 / 24 C / 57 Y 50 C / 100 Y / 7K 68C ...») даёт ~0.25, тогда
+ * как обычный текст записи («Возбудитель болезни: Phytophthora infestans. Описаны четыре расы.»)
+ * — около 0.95. 0.5 лежит с большим запасом между ними.
+ */
+private const val MIN_MEANINGFUL_CHAR_RATIO = 0.5
+
+/**
+ * Страничный мусор: колонтитулы, номера страниц, типографские цветовые шкалы CMYK.
+ *
+ * Смысла в индексе от них нет, а место в контексте они занимают — и это место отнимается у
+ * настоящего ответа при окне 8192 (см. docs/function-calling.md).
+ *
+ * Признак структурный, без слов конкретного документа: в таком блоке почти нет слов длиннее двух
+ * букв — одни числа и одиночные литеры («24 C», «100Y», «61K»). Проверяются только блоки без
+ * раздела (section == null): текст под заголовком раздела — это содержание записи, его трогать
+ * нельзя, даже если он состоит из чисел (например, дозировки).
+ */
+internal fun isPageFurniture(chunk: DocumentChunk): Boolean {
+    if (chunk.section != null) return false
+
+    val compactLength = chunk.text.count { !it.isWhitespace() }
+    if (compactLength == 0) return true
+
+    val meaningfulLength = chunk.text
+        .split(Regex("[^\\p{L}]+"))
+        .filter { it.length >= 3 }
+        .sumOf { it.length }
+
+    return meaningfulLength.toDouble() / compactLength < MIN_MEANINGFUL_CHAR_RATIO
+}
+
+/**
+ * Возвращает «уехавшие» блоки подписей их собственной записи.
+ *
+ * Чего нет в оригинале MiniRag и почему добавлено: в этом справочнике блок подписей к фото стоит
+ * на странице ПЕРЕД разделами своей записи, и chunker приписывал его следующей записи. В индексе
+ * это выглядело так: чанк с `title=Фитофтороз` целиком состоял из текста про серую гниль
+ * («Беловатые кольца, являющиеся признаком ботритиозной пятнистости»), а чанк, начинающийся со
+ * слова «Антракноз», лежал под тем же фитофторозом. Дальше это честно уезжало в ответ как факты
+ * о запрошенной болезни — см. docs/rag-cross-contamination.md.
+ *
+ * Признак структурный, без знания предметной области: у такого блока нет раздела (section == null),
+ * а его первая строка — заголовок ДРУГОЙ записи, уже известной из этого же документа. Такой блок
+ * не выбрасывается, а возвращается своей записи: текст остаётся доступным, но перестаёт
+ * приписываться чужой болезни.
+ */
+internal fun reattributeStrayEntryBlocks(chunks: List<DocumentChunk>): List<DocumentChunk> {
+    val knownTitles = chunks.mapNotNull { it.title }.toSet()
+    if (knownTitles.isEmpty()) return chunks
+
+    return chunks.map { chunk ->
+        if (chunk.section != null) return@map chunk
+
+        val firstLine = chunk.text.lineSequence().firstOrNull()?.trim()
+        if (firstLine != null && firstLine != chunk.title && firstLine in knownTitles) {
+            chunk.copy(title = firstLine)
+        } else {
+            chunk
+        }
+    }
 }
 
 /*

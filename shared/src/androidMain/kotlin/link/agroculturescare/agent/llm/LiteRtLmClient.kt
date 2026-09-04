@@ -1,0 +1,415 @@
+package link.agroculturescare.agent.llm
+
+import ai.koog.agents.core.tools.ToolDescriptor
+import ai.koog.agents.core.tools.ToolParameterDescriptor
+import ai.koog.agents.core.tools.ToolParameterType
+import ai.koog.prompt.Prompt
+import ai.koog.prompt.dsl.ModerationResult
+import ai.koog.prompt.executor.clients.LLMClient
+import ai.koog.prompt.llm.LLMProvider
+import ai.koog.prompt.llm.LLModel
+import ai.koog.prompt.message.Message
+import ai.koog.prompt.message.MessagePart
+import ai.koog.prompt.message.ResponseMetaInfo
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.llm.MAX_CONTEXT_TOKENS
+
+private const val TOOL_CALL_OPEN = "<tool_call>"
+private const val TOOL_CALL_CLOSE = "</tool_call>"
+private val TOOL_CALL_JSON = Json { ignoreUnknownKeys = true }
+
+/**
+ * Потолок на вклад ОДНОГО результата инструмента в контекст.
+ *
+ * Арифметика от измеренного предела модели (4096 токенов, ошибка
+ * `INVALID_ARGUMENT: Input token ids are too long ... 6022 >= 4096`): системный промпт с
+ * инструкциями по инструментам — это уже ~4900 символов (~1200 токенов), остаётся ~2900 токенов
+ * ≈ 9000 символов на всю переписку. Модель на одном шаге спокойно просит 4 инструмента сразу
+ * (замерено: 4 × searchKnowledge, затем 4 × webSearch), а выдача webSearch раздута
+ * Google-редиректами по ~400 символов на ссылку. 1000 символов на результат держит восемь таких
+ * вызовов в пределах окна.
+ *
+ * Это грубая, но честная мера: обрезка бьёт по хвосту результата, поэтому инструменты должны
+ * отдавать самое важное первым.
+ */
+private const val MAX_TOOL_RESULT_CHARS = 1000
+
+/** Запас под генерацию (см. MAX_OUTPUT_TOKENS в GemmaEngine) — её тоже надо куда-то положить. */
+private const val GENERATION_HEADROOM_TOKENS = 512
+
+/*
+ * Окно берём из GemmaEngine, а не дублируем числом здесь: раньше оно было дефолтным (4096) и
+ * агент упирался в него на реальных вопросах. Если размер окна поменяется, бюджет обязан
+ * поменяться вместе с ним, иначе клиент снова начнёт слать больше, чем влезает.
+ */
+private const val CONTEXT_BUDGET_TOKENS = MAX_CONTEXT_TOKENS - GENERATION_HEADROOM_TOKENS
+
+/**
+ * Символов на токен.
+ *
+ * Сначала здесь стояло 3 (по замеру на простом русском тексте: 2753 символа => 627 токенов, ~4.4),
+ * и этого не хватило — прогон снова упёрся в окно с 4329 токенами. Фактическое соотношение на
+ * реальном контексте агента оказалось ~2.5: кириллица у токенизатора Gemma дробится мелко, плюс
+ * ссылки и латиница из webSearch. Берём 2 — оценка заведомо пессимистичная, ошибка идёт в
+ * безопасную сторону.
+ */
+private const val CHARS_PER_TOKEN = 2
+
+/**
+ * Сколько вызовов инструментов исполняем из одного ответа модели.
+ *
+ * Модель, получив возможность звать несколько инструментов, разворачивается на всю ширину: на
+ * вопросе про четыре препарата она запросила 4 × searchKnowledge, затем 4 × webSearch. В окно
+ * 4096 токенов результаты стольких вызовов физически не помещаются, и модель получает обрезанный
+ * мусор вместо ответа. Лучше выполнить два и дать ей запросить остальное следующим шагом —
+ * итераций на это хватает (см. maxIterations в AgentModule).
+ */
+private const val MAX_TOOL_CALLS_PER_RESPONSE = 2
+
+private const val CONTEXT_BUDGET_CHARS = CONTEXT_BUDGET_TOKENS * CHARS_PER_TOKEN
+
+/**
+ * Мост между Koog (framework function calling: [ai.koog.agents.core.agent.AIAgent], [ToolDescriptor])
+ * и [GemmaEngine] (голый text-in/text-out через LiteRT-LM, без нативного structured tool calling —
+ * в отличие от Ollama+gemma4 в MiniRAG, см. [[project_plan_context]]).
+ *
+ * Реализует tool calling через промпт: рендерит список [ToolDescriptor] в текстовую инструкцию с
+ * форматом `<tool_call>{"tool": "...", "args": {...}}</tool_call>`.
+ *
+ * Сессия движка переиспользуется между шагами одного запуска агента: на первом шаге уходит полный
+ * рендер (системный промпт + инструменты + вопрос), дальше — только НОВОЕ (результат инструмента),
+ * потому что предыдущие ходы уже лежат в KV-cache [Conversation]. Свой предыдущий ответ модели
+ * в дельту не попадает: он там уже есть как её собственная генерация.
+ *
+ * Так было не всегда: сначала на каждый шаг делался resetSession() и весь transcript слался
+ * заново. На eval-прогоне это дало 10-17 минут на вопрос и упор во внутренний 10-минутный дедлайн
+ * сессии LiteRT-LM (`DEADLINE_EXCEEDED`), потому что префилл рос с каждым шагом — см.
+ * docs/function-calling.md.
+ *
+ * Если история разошлась с тем, что видела сессия (новый вопрос, ветка агента, откат), клиент
+ * честно сбрасывает сессию и шлёт всё заново — см. [continuationDelta].
+ *
+ * Надёжность самого prompted tool calling для 2B-модели (Gemma 4 E2B) не гарантирована в отличие от
+ * моделей с нативной поддержкой function calling — это проверяется вживую (см. AgentIntegrationTest),
+ * а не считается решённым только по факту компиляции.
+ */
+class LiteRtLmClient(private val engine: GemmaEngine) : LLMClient() {
+
+    /*
+     * GemmaEngine с его единственной Conversation — общий синглтон, а состояние сессии здесь
+     * инкрементальное: два параллельных запуска агента затёрли бы контекст друг друга.
+     */
+    private val mutex = Mutex()
+
+    /** Сообщения Koog, уже скормленные текущей сессии движка. */
+    private var fedMessages: List<Message> = emptyList()
+
+    override fun llmProvider(): LLMProvider = LiteRtLmProvider
+
+    override suspend fun execute(
+        prompt: Prompt,
+        model: LLModel,
+        tools: List<ToolDescriptor>
+    ): Message.Assistant = mutex.withLock {
+        val delta = continuationDelta(fedMessages, prompt.messages)
+        val deltaText = delta?.let { renderDelta(it) }
+
+        /*
+         * Продолжать сессию можно, только пока новый ход помещается в оставшееся окно. Иначе
+         * начинается ре-рендер с урезанной историей: сессия сбрасывается, старые результаты
+         * инструментов отбрасываются, вопрос пользователя сохраняется.
+         */
+        val fitsInSession = deltaText != null &&
+            engine.tokenCount() + deltaText.length / CHARS_PER_TOKEN <= CONTEXT_BUDGET_TOKENS
+
+        val text = if (fitsInSession) {
+            deltaText
+        } else {
+            engine.resetSession()
+            renderPrompt(prompt, tools)
+        }
+
+        val rawResponse = engine.ask(text)
+        fedMessages = prompt.messages
+
+        println("========== LiteRtLmClient ==========")
+        println("продолжение сессии: $fitsInSession, отправлено символов: ${text.length}")
+        println("raw response: $rawResponse")
+        println("=====================================")
+        parseAssistantMessage(rawResponse)
+    }
+
+    override suspend fun moderate(prompt: Prompt, model: LLModel): ModerationResult =
+        throw UnsupportedOperationException("Модерация не поддерживается для on-device LiteRT-LM")
+
+    /** GemmaEngine — общий Koin-синглтон (см. RagModule/AgentModule), его закрывает граф DI, не клиент. */
+    override fun close() = Unit
+}
+
+/**
+ * Что именно осталось досказать модели, если продолжать текущую сессию, или null — если продолжать
+ * нельзя и нужен полный ре-рендер с [GemmaEngine.resetSession].
+ *
+ * Продолжаем только когда новая история — строгое продолжение уже скормленной (префикс совпал).
+ * Ассистентские сообщения из дельты выбрасываются: это выход самой модели, он уже в KV-cache
+ * сессии, и повторная отправка удвоила бы его в контексте.
+ */
+internal fun continuationDelta(
+    fedMessages: List<Message>,
+    promptMessages: List<Message>
+): List<Message>? {
+    if (fedMessages.isEmpty()) return null
+    if (promptMessages.size <= fedMessages.size) return null
+    if (promptMessages.take(fedMessages.size) != fedMessages) return null
+
+    val delta = promptMessages.drop(fedMessages.size).filterNot { it is Message.Assistant }
+    return delta.ifEmpty { null }
+}
+
+internal fun truncate(output: String, limit: Int = MAX_TOOL_RESULT_CHARS): String =
+    if (output.length <= limit) output else output.take(limit) + "… [обрезано, не поместилось в контекст]"
+
+private fun renderDelta(messages: List<Message>): String = buildString {
+    messages.forEach { message -> appendLine(renderMessage(message)) }
+    append("Ассистент:")
+}
+
+private fun renderPrompt(prompt: Prompt, tools: List<ToolDescriptor>): String {
+    val header = buildString {
+        prompt.messages.filterIsInstance<Message.System>().forEach { system ->
+            appendLine(system.textContent())
+            appendLine()
+        }
+        if (tools.isNotEmpty()) {
+            appendLine(renderToolsInstructions(tools))
+            appendLine()
+        }
+    }
+
+    val history = trimHistory(
+        messages = prompt.messages.filterNot { it is Message.System },
+        budgetChars = CONTEXT_BUDGET_CHARS - header.length
+    )
+
+    return buildString {
+        append(header)
+        history.forEach { message -> appendLine(renderMessage(message)) }
+        append("Ассистент:")
+    }
+}
+
+/**
+ * Оставляет исходный вопрос пользователя и столько последних ходов, сколько влезает в бюджет.
+ *
+ * Выбрасываются именно СТАРЫЕ результаты инструментов: свежие нужны, чтобы ответить, а вопрос
+ * нужен, чтобы вообще понимать, на что отвечаем. Это не суммаризация — потерянное потеряно; для
+ * агента с двумя-тремя шагами этого достаточно, для длинных диалогов понадобится честное сжатие
+ * истории (в Koog для этого есть HistoryCompressionStrategy).
+ */
+internal fun trimHistory(messages: List<Message>, budgetChars: Int): List<Message> {
+    if (messages.isEmpty()) return messages
+
+    val question = messages.first()
+    var used = renderMessage(question).length
+    val recent = ArrayDeque<Message>()
+
+    for (message in messages.drop(1).reversed()) {
+        val cost = renderMessage(message).length + 1
+        if (used + cost > budgetChars) break
+        recent.addFirst(message)
+        used += cost
+    }
+
+    return listOf(question) + recent
+}
+
+private fun renderToolsInstructions(tools: List<ToolDescriptor>): String = buildString {
+    appendLine("У тебя есть доступ к инструментам. Чтобы вызвать инструмент, ответь СТРОГО в формате:")
+    appendLine("<tool_call>{\"tool\": \"имя_инструмента\", \"args\": {...}}</tool_call>")
+    appendLine("Не добавляй никакого другого текста рядом с этим тегом, если вызываешь инструмент.")
+    appendLine("Если ни один инструмент не нужен, ответь обычным текстом без тега <tool_call>.")
+    appendLine()
+    appendLine("Доступные инструменты:")
+    tools.forEach { tool ->
+        appendLine("- ${tool.name}: ${tool.description}")
+        tool.requiredParameters.forEach { param -> appendLine(renderParameter(param, optional = false)) }
+        tool.optionalParameters.forEach { param -> appendLine(renderParameter(param, optional = true)) }
+    }
+}
+
+private fun renderParameter(param: ToolParameterDescriptor, optional: Boolean): String {
+    val suffix = if (optional) " (опционально)" else ""
+    return "    ${param.name} [${renderType(param.type)}]$suffix — ${param.description}"
+}
+
+private fun renderType(type: ToolParameterType): String = when (type) {
+    is ToolParameterType.String -> "строка"
+    is ToolParameterType.Integer -> "целое число"
+    is ToolParameterType.Float -> "число"
+    is ToolParameterType.Boolean -> "булево"
+    is ToolParameterType.Null -> "null"
+    is ToolParameterType.Enum -> "один из: ${type.entries.joinToString(", ")}"
+    is ToolParameterType.List -> "массив (${renderType(type.itemsType)})"
+    is ToolParameterType.Object -> "объект"
+    is ToolParameterType.AnyOf -> "один из нескольких типов"
+}
+
+internal fun renderMessage(message: Message): String = when (message) {
+    is Message.User -> {
+        val toolResults = message.parts.filterIsInstance<MessagePart.Tool.Result>()
+        if (toolResults.isNotEmpty()) {
+            toolResults.joinToString("\n") { "Результат инструмента [${it.tool}]: ${truncate(it.output)}" }
+        } else {
+            "Пользователь: ${message.textContent()}"
+        }
+    }
+
+    is Message.Assistant -> {
+        val toolCalls = message.parts.filterIsInstance<MessagePart.Tool.Call>()
+        if (toolCalls.isNotEmpty()) {
+            toolCalls.joinToString("\n") { call ->
+                "Ассистент: <tool_call>{\"tool\": \"${call.tool}\", \"args\": ${call.args}}</tool_call>"
+            }
+        } else {
+            "Ассистент: ${message.textContent()}"
+        }
+    }
+
+    is Message.System -> ""
+}
+
+internal fun parseAssistantMessage(rawText: String): Message.Assistant {
+    val toolCalls = extractToolCallPayloads(rawText)
+        .flatMap { parseToolCalls(it) }
+        .take(MAX_TOOL_CALLS_PER_RESPONSE)
+
+    return if (toolCalls.isNotEmpty()) {
+        Message.Assistant(parts = toolCalls, metaInfo = ResponseMetaInfo.Empty)
+    } else {
+        /*
+         * Разметку вырезаем даже когда распарсить не удалось: иначе сырой <tool_call>...
+         * уходит пользователю как финальный ответ агента (ровно это и случилось на eval-прогоне,
+         * когда модель забыла одну закрывающую скобку).
+         */
+        Message.Assistant(content = stripToolCallMarkup(rawText), metaInfo = ResponseMetaInfo.Empty)
+    }
+}
+
+/**
+ * Берём всё между тегами, не требуя, чтобы содержимое было валидным JSON — почин отдан
+ * [repairJson]. Закрывающий тег необязателен: модель его периодически не дописывает.
+ *
+ * Блоков может быть несколько: модель иногда планирует сразу несколько инструментов, и Koog
+ * это штатно поддерживает (несколько [MessagePart.Tool.Call] в одном ответе).
+ */
+private fun extractToolCallPayloads(rawText: String): List<String> {
+    val payloads = mutableListOf<String>()
+    var searchFrom = 0
+
+    while (true) {
+        val openIndex = rawText.indexOf(TOOL_CALL_OPEN, searchFrom)
+        if (openIndex < 0) break
+
+        val contentStart = openIndex + TOOL_CALL_OPEN.length
+        val closeIndex = rawText.indexOf(TOOL_CALL_CLOSE, contentStart)
+        val contentEnd = if (closeIndex >= 0) closeIndex else rawText.length
+
+        stripCodeFences(rawText.substring(contentStart, contentEnd))
+            .takeIf { it.isNotBlank() }
+            ?.let { payloads += it }
+
+        searchFrom = if (closeIndex >= 0) closeIndex + TOOL_CALL_CLOSE.length else rawText.length
+    }
+
+    return payloads
+}
+
+private fun stripCodeFences(text: String): String {
+    var result = text.trim()
+    if (result.startsWith("```")) {
+        result = result.removePrefix("```")
+        val firstNewline = result.indexOf('\n')
+        // Отрезаем языковой тег (```json), но только если это действительно тег, а не сам JSON.
+        if (firstNewline >= 0 && !result.substring(0, firstNewline).contains('{')) {
+            result = result.substring(firstNewline + 1)
+        }
+    }
+    return result.removeSuffix("```").trim()
+}
+
+/**
+ * Чинит типовой брак 2B-модели: недописанные закрывающие скобки/кавычку и висящую запятую.
+ * Это не универсальный JSON-репейр, а ровно те дефекты, которые реально встречаются в выдаче
+ * (см. docs/function-calling.md) — всё остальное честно уйдёт в ошибку парсинга.
+ */
+private fun repairJson(json: String): String {
+    val source = json.trim()
+    val repaired = StringBuilder(source.length)
+    val closers = ArrayDeque<Char>()
+    var inString = false
+    var escaped = false
+
+    for (index in source.indices) {
+        val char = source[index]
+        var skip = false
+        when {
+            escaped -> escaped = false
+            inString && char == '\\' -> escaped = true
+            char == '"' -> inString = !inString
+            inString -> Unit
+            char == '{' -> closers.addLast('}')
+            char == '[' -> closers.addLast(']')
+            // Непарная закрывающая скобка — мусор, выбрасываем: модель дописывает лишнюю
+            // при перечислении нескольких вызовов подряд.
+            char == '}' || char == ']' -> skip = closers.removeLastOrNull() == null
+            // Висящая запятая — перед закрывающей скобкой либо в самом конце обрыва.
+            char == ',' -> skip = nextMeaningfulChar(source, index + 1)?.let { it == '}' || it == ']' } ?: true
+        }
+        if (!skip) repaired.append(char)
+    }
+
+    if (inString) repaired.append('"')
+    while (closers.isNotEmpty()) repaired.append(closers.removeLast())
+    return repaired.toString()
+}
+
+private fun nextMeaningfulChar(source: String, fromIndex: Int): Char? {
+    for (index in fromIndex until source.length) {
+        if (!source[index].isWhitespace()) return source[index]
+    }
+    return null
+}
+
+private fun stripToolCallMarkup(text: String): String =
+    text.replace(TOOL_CALL_OPEN, "").replace(TOOL_CALL_CLOSE, "").trim()
+
+/**
+ * Один блок может содержать как один вызов, так и несколько через запятую — модель на eval-прогоне
+ * выдавала `{...}, {...}, {...}` внутри одного тега (см. docs/function-calling.md). Поэтому сначала
+ * пробуем разобрать как есть, а если не вышло — как элементы массива.
+ */
+private fun parseToolCalls(payload: String): List<MessagePart.Tool.Call> {
+    val repaired = repairJson(payload)
+
+    when (val element = runCatching { TOOL_CALL_JSON.parseToJsonElement(repaired) }.getOrNull()) {
+        is JsonObject -> return listOfNotNull(toToolCall(element))
+        is JsonArray -> return element.mapNotNull { item -> (item as? JsonObject)?.let(::toToolCall) }
+        else -> Unit
+    }
+
+    val asArray = runCatching { TOOL_CALL_JSON.parseToJsonElement("[$repaired]") }.getOrNull() as? JsonArray
+    return asArray?.mapNotNull { item -> (item as? JsonObject)?.let(::toToolCall) } ?: emptyList()
+}
+
+private fun toToolCall(element: JsonObject): MessagePart.Tool.Call? {
+    val toolName = element["tool"]?.jsonPrimitive?.contentOrNull ?: return null
+    val args = element["args"] as? JsonObject ?: JsonObject(emptyMap())
+    return MessagePart.Tool.Call(tool = toolName, args = args)
+}

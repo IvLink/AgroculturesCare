@@ -1,0 +1,302 @@
+package link.agroculturescare.agent
+
+import ai.koog.prompt.message.Message
+import ai.koog.prompt.message.MessagePart
+import ai.koog.prompt.message.RequestMetaInfo
+import ai.koog.prompt.message.ResponseMetaInfo
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import link.agroculturescare.agent.llm.continuationDelta
+import link.agroculturescare.agent.llm.parseAssistantMessage
+import link.agroculturescare.agent.llm.trimHistory
+import link.agroculturescare.agent.llm.truncate
+
+private fun toolCallOf(rawText: String): MessagePart.Tool.Call? =
+    parseAssistantMessage(rawText).parts.filterIsInstance<MessagePart.Tool.Call>().firstOrNull()
+
+private fun textOf(rawText: String): String =
+    parseAssistantMessage(rawText).parts.filterIsInstance<MessagePart.Text>().joinToString("") { it.text }
+
+class ToolCallParsingTest {
+
+    @Test
+    fun parsesWellFormedToolCall() {
+        val call = toolCallOf("""<tool_call>{"tool": "searchKnowledge", "args": {"query": "фитофтороз"}}</tool_call>""")
+
+        assertEquals("searchKnowledge", call?.tool)
+        assertTrue(call?.args?.contains("фитофтороз") == true, "Ожидали аргументы в вызове, получили: ${call?.args}")
+    }
+
+    /**
+     * Реальная выдача Gemma 4 E2B с eval-прогона: пропущена закрывающая скобка внешнего объекта.
+     * До почина это молча превращалось в «обычный текстовый ответ» — инструмент не вызывался,
+     * а сырая разметка уходила пользователю как ответ агента.
+     */
+    @Test
+    fun repairsMissingClosingBraceFromRealModelOutput() {
+        val call = toolCallOf(
+            """<tool_call>{"tool": "searchKnowledge", "args": {"query": "фитофтороз томата"}</tool_call>"""
+        )
+
+        assertEquals("searchKnowledge", call?.tool)
+        assertTrue(call?.args?.contains("фитофтороз томата") == true, "Получили: ${call?.args}")
+    }
+
+    @Test
+    fun repairsMissingClosingTag() {
+        val call = toolCallOf("""<tool_call>{"tool": "webSearch", "args": {"query": "фунгицид купить"}}""")
+
+        assertEquals("webSearch", call?.tool)
+    }
+
+    @Test
+    fun repairsTrailingComma() {
+        val call = toolCallOf("""<tool_call>{"tool": "webSearch", "args": {"query": "фунгицид"},}</tool_call>""")
+
+        assertEquals("webSearch", call?.tool)
+    }
+
+    @Test
+    fun repairsUnterminatedString() {
+        val call = toolCallOf("""<tool_call>{"tool": "searchKnowledge", "args": {"query": "фитофтороз</tool_call>""")
+
+        assertEquals("searchKnowledge", call?.tool)
+    }
+
+    @Test
+    fun parsesToolCallWrappedInMarkdownFence() {
+        val call = toolCallOf(
+            "<tool_call>```json\n{\"tool\": \"calculateDose\", \"args\": {\"area_value\": 10}}\n```</tool_call>"
+        )
+
+        assertEquals("calculateDose", call?.tool)
+    }
+
+    @Test
+    fun keepsBracesInsideStringsIntact() {
+        val call = toolCallOf("""<tool_call>{"tool": "webSearch", "args": {"query": "препарат {акция}"}}</tool_call>""")
+
+        assertEquals("webSearch", call?.tool)
+        assertTrue(call?.args?.contains("{акция}") == true, "Ожидали скобки внутри строки нетронутыми: ${call?.args}")
+    }
+
+    @Test
+    fun treatsPlainAnswerAsText() {
+        val answer = "Возбудитель фитофтороза — гриб Phytophthora infestans."
+
+        assertEquals(null, toolCallOf(answer))
+        assertEquals(answer, textOf(answer))
+    }
+
+    /**
+     * Если починить вызов не удалось, пользователь не должен увидеть сырые теги в ответе.
+     */
+    @Test
+    fun stripsMarkupWhenToolCallCannotBeParsed() {
+        val text = textOf("<tool_call>это вообще не json</tool_call>")
+
+        assertTrue(!text.contains("<tool_call>"), "Ожидали ответ без разметки, получили: $text")
+        assertTrue(!text.contains("</tool_call>"), "Ожидали ответ без разметки, получили: $text")
+        assertEquals("это вообще не json", text)
+    }
+}
+
+private fun user(text: String) = Message.User(content = text, metaInfo = RequestMetaInfo.Empty)
+private fun assistant(text: String) = Message.Assistant(content = text, metaInfo = ResponseMetaInfo.Empty)
+private fun system(text: String) = Message.System(content = text, metaInfo = RequestMetaInfo.Empty)
+private fun toolResult(tool: String, output: String) = Message.User(
+    part = MessagePart.Tool.Result(tool = tool, output = output),
+    metaInfo = RequestMetaInfo.Empty
+)
+
+/**
+ * Логика переиспользования сессии движка: именно она превращает 10-17 минут на вопрос
+ * в короткие дошагивания (см. docs/function-calling.md).
+ */
+class ContinuationDeltaTest {
+
+    @Test
+    fun requiresFullRenderOnFirstCall() {
+        val delta = continuationDelta(
+            fedMessages = emptyList(),
+            promptMessages = listOf(system("s"), user("вопрос"))
+        )
+
+        assertEquals(null, delta, "Первый вызов должен идти полным рендером")
+    }
+
+    @Test
+    fun sendsOnlyToolResultOnContinuation() {
+        val fed = listOf(system("s"), user("вопрос"))
+        val prompt = fed + assistant("<tool_call>...") + toolResult("searchKnowledge", "найдено")
+
+        val delta = continuationDelta(fed, prompt)
+
+        assertEquals(1, delta?.size, "Ожидали в дельте только результат инструмента: $delta")
+        assertTrue(delta?.single() is Message.User)
+    }
+
+    /**
+     * Свой предыдущий ответ модель уже сгенерировала — он в KV-cache сессии, повторная отправка
+     * продублировала бы его в контексте.
+     */
+    @Test
+    fun dropsOwnAssistantMessagesFromDelta() {
+        val fed = listOf(system("s"), user("вопрос"))
+        val prompt = fed + assistant("мой прошлый ход")
+
+        assertEquals(null, continuationDelta(fed, prompt), "Из одних ассистентских сообщений слать нечего")
+    }
+
+    @Test
+    fun fallsBackToFullRenderWhenHistoryDiverged() {
+        val fed = listOf(system("s"), user("первый вопрос"))
+        val prompt = listOf(system("s"), user("ДРУГОЙ вопрос"), toolResult("searchKnowledge", "x"))
+
+        assertEquals(null, continuationDelta(fed, prompt), "Разошедшуюся историю продолжать нельзя")
+    }
+
+    @Test
+    fun fallsBackToFullRenderOnNewShorterRun() {
+        val fed = listOf(system("s"), user("вопрос"), assistant("ответ"), toolResult("t", "r"))
+        val prompt = listOf(system("s"), user("новый вопрос"))
+
+        assertEquals(null, continuationDelta(fed, prompt))
+    }
+}
+
+private fun toolCallsOf(rawText: String): List<MessagePart.Tool.Call> =
+    parseAssistantMessage(rawText).parts.filterIsInstance<MessagePart.Tool.Call>()
+
+/**
+ * Koog штатно поддерживает несколько tool call'ов в одном ответе. Модель этим пользуется, а
+ * парсер раньше брал только первый — на eval-прогоне это превращало весь ответ в мусор.
+ */
+class MultipleToolCallsTest {
+
+    /** Ровно то, что выдала Gemma на вопросе «крапчатость листьев, чем лечить, что по стоимости?». */
+    @Test
+    fun parsesSeveralCallsListedInOneBlockWithStrayBrace() {
+        val calls = toolCallsOf(
+            """<tool_call>{"tool": "searchKnowledge", "args": {"query": "томат крапчатость листьев"}}, """ +
+                """{"tool": "webSearch", "args": {"query": "лекарство от крапчатости томата цена"}}, """ +
+                """{"tool": "calculateDose", "args": {}}}"""
+        )
+
+        assertEquals(listOf("searchKnowledge", "webSearch"), calls.map { it.tool }, "Больше двух вызовов за шаг не исполняем — не помещаются в окно 4096")
+    }
+
+    @Test
+    fun parsesSeveralSeparateToolCallBlocks() {
+        val calls = toolCallsOf(
+            """<tool_call>{"tool": "searchKnowledge", "args": {"query": "фитофтороз"}}</tool_call>""" +
+                """ и ещё """ +
+                """<tool_call>{"tool": "webSearch", "args": {"query": "фунгицид купить"}}</tool_call>"""
+        )
+
+        assertEquals(listOf("searchKnowledge", "webSearch"), calls.map { it.tool })
+    }
+
+    @Test
+    fun parsesJsonArrayOfCalls() {
+        val calls = toolCallsOf(
+            """<tool_call>[{"tool": "searchKnowledge", "args": {"query": "a"}}, """ +
+                """{"tool": "calculateDose", "args": {"area_value": 10}}]</tool_call>"""
+        )
+
+        assertEquals(listOf("searchKnowledge", "calculateDose"), calls.map { it.tool })
+    }
+
+    @Test
+    fun singleCallStillProducesExactlyOneCall() {
+        val calls = toolCallsOf("""<tool_call>{"tool": "webSearch", "args": {"query": "фунгицид"}}</tool_call>""")
+
+        assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun dropsUnparsableEntriesButKeepsValidOnes() {
+        val calls = toolCallsOf(
+            """<tool_call>{"tool": "searchKnowledge", "args": {"query": "a"}}, {"нет": "имени"}</tool_call>"""
+        )
+
+        assertEquals(listOf("searchKnowledge"), calls.map { it.tool })
+    }
+}
+
+/**
+ * Контекст модели — 4096 токенов (замерено ошибкой INVALID_ARGUMENT на eval-прогоне), поэтому
+ * вклад одного результата инструмента ограничен.
+ */
+class ToolResultTruncationTest {
+
+    @Test
+    fun keepsShortResultIntact() {
+        val short = "Возбудитель — Phytophthora infestans"
+
+        assertEquals(short, truncate(short))
+    }
+
+    @Test
+    fun cutsLongResultAndMarksIt() {
+        val long = "я".repeat(5000)
+
+        val result = truncate(long)
+
+        assertTrue(result.length < 1200, "Ожидали обрезку, получили ${result.length} символов")
+        assertTrue(result.contains("обрезано"), "Обрезка должна быть видна модели: $result")
+    }
+
+    @Test
+    fun keepsBeginningOfResult() {
+        val long = "ВАЖНОЕ В НАЧАЛЕ" + "х".repeat(5000)
+
+        assertTrue(truncate(long).startsWith("ВАЖНОЕ В НАЧАЛЕ"))
+    }
+}
+
+/**
+ * Вытеснение старого контекста: окно модели 4096 токенов, и без этого сессия упирается в
+ * `FAILED_PRECONDITION: Prefill input length exceeds available state` (замерено на eval-прогоне).
+ */
+class TrimHistoryTest {
+
+    @Test
+    fun keepsEverythingWhenBudgetIsEnough() {
+        val messages = listOf(user("вопрос"), toolResult("searchKnowledge", "результат"))
+
+        assertEquals(messages, trimHistory(messages, budgetChars = 10_000))
+    }
+
+    @Test
+    fun alwaysKeepsUserQuestionEvenWithTinyBudget() {
+        val messages = listOf(user("исходный вопрос"), toolResult("searchKnowledge", "х".repeat(5000)))
+
+        val trimmed = trimHistory(messages, budgetChars = 50)
+
+        assertEquals(1, trimmed.size, "Вопрос должен остаться даже когда всё остальное не влезло")
+        assertTrue(trimmed.single().textContent().contains("исходный вопрос"))
+    }
+
+    @Test
+    fun dropsOldestResultsAndKeepsRecentOnes() {
+        val messages = listOf(
+            user("вопрос"),
+            toolResult("searchKnowledge", "СТАРОЕ ${"х".repeat(400)}"),
+            toolResult("webSearch", "СВЕЖЕЕ ${"y".repeat(400)}")
+        )
+
+        val trimmed = trimHistory(messages, budgetChars = 600)
+
+        assertEquals(2, trimmed.size)
+        // У сообщения с результатом инструмента нет текстовых частей, поэтому смотрим сам результат.
+        val survived = trimmed[1].parts.filterIsInstance<MessagePart.Tool.Result>().single()
+        assertTrue(survived.output.contains("СВЕЖЕЕ"), "Ожидали, что уцелеет свежий результат")
+    }
+
+    @Test
+    fun handlesEmptyHistory() {
+        assertEquals(emptyList(), trimHistory(emptyList(), budgetChars = 1000))
+    }
+}

@@ -14,13 +14,29 @@ class VectorStore(context: Context, dbName: String = "vectorstore") {
 
     private val box: Box<EmbeddingRecord> = boxStore.boxFor(EmbeddingRecord::class.java)
 
-    fun put(label: String, vector: FloatArray): Long =
-        box.put(EmbeddingRecord(label = label, vector = vector))
+    fun put(
+        label: String,
+        vector: FloatArray,
+        page: Int = 0,
+        section: String? = null,
+        title: String? = null
+    ): Long = box.put(
+        EmbeddingRecord(label = label, page = page, section = section, title = title, vector = vector)
+    )
 
     fun findNearest(queryVector: FloatArray, maxResults: Int = 5): List<ScoredEmbedding> {
         val query = box.query(EmbeddingRecord_.vector.nearestNeighbors(queryVector, maxResults)).build()
         return query.use {
-            it.findWithScores().map { result -> ScoredEmbedding(text = result.get().label, distance = result.score) }
+            it.findWithScores().map { result ->
+                val record = result.get()
+                ScoredEmbedding(
+                    text = record.label,
+                    distance = result.score,
+                    page = record.page,
+                    section = record.section,
+                    title = record.title
+                )
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package link.agroculturescare
 
 import android.app.Application
+import link.agroculturescare.agent.di.agentModule
 import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.di.configModule
 import link.agroculturescare.dose.di.doseModule
@@ -11,7 +12,8 @@ import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 
 // Keep the alphabetical order
-val appComponent: List<Module> = listOf(configModule, coreModule, doseModule, ragModule, webSearchModule)
+val appComponent: List<Module> =
+    listOf(agentModule, configModule, coreModule, doseModule, ragModule, webSearchModule)
 
 class AgroApplication : Application() {
     override fun onCreate() {
