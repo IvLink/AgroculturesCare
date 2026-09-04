@@ -7,6 +7,7 @@ import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.rag.rerank.RerankAvailability
+import link.agroculturescare.rag.rerank.RerankMode
 import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
 import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
 import link.agroculturescare.rag.domain.usecase.IndexKnowledgeUseCase
@@ -37,7 +38,12 @@ internal val ragDataModule: Module.() -> Unit = {
  * которая пойдёт в приложение.
  */
 internal val ragRepositoryModule: Module.() -> Unit = {
-    single { RerankAvailability(get()) }
+    /*
+     * getOrNull, а не get: режим кладёт в граф приложение (ConfigModule читает его из
+     * local.properties), а инструментированные тесты shared собирают граф сами и про
+     * local.properties ничего не знают. Без него — AUTO, то есть решение по памяти устройства.
+     */
+    single { RerankAvailability(get(), getOrNull<RerankMode>() ?: RerankMode.AUTO) }
     single { BgeReranker.fromFiles(get()) }
     factory {
         RagRepository(

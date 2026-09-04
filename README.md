@@ -83,9 +83,16 @@ No separate tokenizer is needed: bge-reranker-v2-m3 and multilingual-e5-small sh
 byte-identical vocabulary (250002 tokens, same `precompiled_charsmap`, same pair post-processor),
 verified by `RerankerTokenizerFidelityTest`, so the reranker reuses the embedder's `tokenizer.json`.
 
-**Off by default.** `RerankAvailability` decides once, from an explicit toggle
-(`RerankMode.ON`/`OFF`/`AUTO`), the device's total RAM, and whether the model file is present —
-a missing file is a normal state, not a build error. Measured on a POCO F3 (5.65 GB, Android 13),
+**Off by default.** `RerankAvailability` decides once, from `RERANK_MODE` in `local.properties`
+(`AUTO` | `ON` | `OFF`, reaching the app through `BuildConfig` and `ConfigModule` the same way the
+Serper key does), the device's total RAM, and whether the model file is present — a missing file is
+a normal state, not a build error. The flag lives there rather than in app settings because it is
+changed for measurements, not by users, and the app has no settings screen.
+
+```properties
+# local.properties
+RERANK_MODE=AUTO
+``` Measured on a POCO F3 (5.65 GB, Android 13),
 Gemma plus the reranker is killed by `lowmemorykiller` (`direct reclaim and thrashing (28%)`),
 twice, while Gemma alone runs fine. The 8 GB bar in `AUTO` is *not* a measured value: all that is
 measured is that 5.65 GB does not fit.

@@ -37,6 +37,16 @@ val localProperties = Properties().apply {
 }
 val serperApiKey: String = localProperties.getProperty("SERPER_API_KEY") ?: ""
 
+/*
+ * RERANK_MODE — переключатель cross-encoder'а, оттуда же. Значения: AUTO (по объёму памяти
+ * устройства), ON, OFF. По умолчанию AUTO.
+ *
+ * Здесь, а не в настройках приложения, потому что менять его приходится не пользователю, а нам —
+ * при замерах. Экрана настроек в приложении нет, и заводить его ради одного отладочного флага
+ * значило бы делать UI ради флага.
+ */
+val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "AUTO"
+
 android {
     namespace = "link.agroculturescare"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -48,6 +58,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "SERPER_API_KEY", "\"$serperApiKey\"")
+        buildConfigField("String", "RERANK_MODE", "\"$rerankMode\"")
     }
     packaging {
         resources {

@@ -27,10 +27,25 @@ private const val MIN_TOTAL_MEMORY_BYTES = 8L * 1024 * 1024 * 1024
 enum class RerankMode { AUTO, ON, OFF }
 
 /**
+ * Само решение, без Android: три входа — режим, объём памяти устройства и наличие файла модели.
+ *
+ * Вынесено из [RerankAvailability] отдельно, потому что проверять здесь нужно именно эту таблицу
+ * решений, а она не требует ни устройства, ни 571 МБ модели на нём.
+ */
+fun shouldRerank(mode: RerankMode, totalMemoryBytes: Long, modelExists: Boolean): Boolean = when (mode) {
+    RerankMode.OFF -> false
+    RerankMode.ON -> modelExists
+    RerankMode.AUTO -> modelExists && totalMemoryBytes >= MIN_TOTAL_MEMORY_BYTES
+}
+
+/**
  * Решение «работать с cross-encoder'ом или без него», принятое ОДИН раз и в одном месте.
  *
- * Проверяется и наличие файла модели: она не едет в APK (571 МБ) и кладётся на устройство руками,
- * поэтому её отсутствие — штатная ситуация, а не ошибка сборки.
+ * Режим приходит из local.properties через BuildConfig (см. ConfigModule) — экрана настроек в
+ * приложении нет, а менять флаг приходится не пользователю, а нам при замерах.
+ *
+ * Наличие файла модели проверяется здесь же: она не едет в APK (571 МБ) и кладётся на устройство
+ * руками, поэтому её отсутствие — штатная ситуация, а не ошибка сборки.
  */
 class RerankAvailability(
     private val context: Context,
@@ -38,21 +53,15 @@ class RerankAvailability(
     private val modelFileName: String = DEFAULT_MODEL_FILE_NAME
 ) {
 
-    val isEnabled: Boolean by lazy {
-        when (mode) {
-            RerankMode.OFF -> false
-            RerankMode.ON -> modelExists()
-            RerankMode.AUTO -> modelExists() && totalMemoryBytes() >= MIN_TOTAL_MEMORY_BYTES
-        }
-    }
+    val isEnabled: Boolean by lazy { shouldRerank(mode, totalMemoryBytes(), modelExists()) }
 
     /** Причина решения — печатается в пробах и логах, чтобы «почему без reranker'а» не гадалось. */
     fun explain(): String = when {
-        mode == RerankMode.OFF -> "выключен явно (RerankMode.OFF)"
-        !modelExists() -> "нет файла модели: ${modelFile().absolutePath}"
-        mode == RerankMode.ON -> "включён явно (RerankMode.ON)"
-        isEnabled -> "включён: памяти ${totalMemoryBytes() / (1024 * 1024)} МБ"
-        else -> "выключен: памяти ${totalMemoryBytes() / (1024 * 1024)} МБ, " +
+        mode == RerankMode.OFF -> "выключен: RERANK_MODE=OFF в local.properties"
+        !modelExists() -> "выключен: нет файла модели ${modelFile().absolutePath}"
+        mode == RerankMode.ON -> "включён: RERANK_MODE=ON в local.properties"
+        isEnabled -> "включён: RERANK_MODE=AUTO, памяти ${totalMemoryBytes() / (1024 * 1024)} МБ"
+        else -> "выключен: RERANK_MODE=AUTO, памяти ${totalMemoryBytes() / (1024 * 1024)} МБ, " +
             "нужно от ${MIN_TOTAL_MEMORY_BYTES / (1024 * 1024)} МБ"
     }
 
