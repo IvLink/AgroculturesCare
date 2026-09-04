@@ -130,6 +130,9 @@ kotlin {
         getByName("androidHostTest") {
             dependencies {
                 implementation(libs.ktor.client.mock)
+                // На host-тестах org.json из android.jar — заглушка, бросающая исключение;
+                // настоящая реализация нужна, чтобы разбирать tokenizer.json в тестах.
+                implementation(libs.json)
             }
         }
         getByName("androidDeviceTest") {

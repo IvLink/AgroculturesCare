@@ -8,18 +8,46 @@ private const val MAX_SEQUENCE_LENGTH = 128
 private const val METASPACE = '▁' // '▁' — заменяет пробел, отмечает начало слова
 private const val UNK_PENALTY = -20.0
 
+/*
+ * Символы, которые эталонная нормализация превращает в обычный пробел. Важнее всего здесь перевод
+ * строки (\u000A): текст фрагментов приходит из PDF с переводами строк, и без этой замены каждый
+ * из них становился <unk>, а следующее за ним слово теряло метку начала слова ('▁') — то есть
+ * эмбеддер и cross-encoder видели не тот текст, что HF-эталон, молча и без единой ошибки.
+ */
+private val SPACE_LIKE_CHARS: Set<Char> = buildSet {
+    addAll(listOf('\u0009', '\u000A', '\u000C', '\u000D', '\u0020', '\u00A0', '\u1680'))
+    addAll(('\u2000'..'\u200A').toList())
+    addAll(listOf('\u2028', '\u2029', '\u202F', '\u205F', '\u3000', '\u200B', '\uFEFF'))
+}
+
+/**
+ * Управляющие символы, которые эталон выбрасывает целиком, а не заменяет пробелом. Разделение
+ * между этим набором и [SPACE_LIKE_CHARS] снято замером, а не взято из описания формата: например
+ * \u000B (vertical tab) эталон удаляет, хотя по смыслу это пробельный символ.
+ */
+private val DISCARDED_CHARS: Set<Char> = buildSet {
+    addAll(('\u0001'..'\u0008').toList())
+    add('\u000B')
+    addAll(('\u000E'..'\u001F').toList())
+    add('\u007F')
+}
+
 /**
  * SentencePiece Unigram-токенизация (XLM-RoBERTa/multilingual-e5-совместимая):
  * нормализация -> Metaspace pre-tokenizer (разбивка по словам) -> Viterbi-сегментация
  * каждого слова по юниграм log-вероятностям словаря -> обёртка <s> ... </s>.
  *
- * Нормализация — упрощение: оригинальный SentencePiece использует предкомпилированную
- * charsmap-таблицу (бинарный трай на ~300К+ правил замены символов из tokenizer.json),
- * которую мы не портируем побайтово — вместо неё NFKC + схлопывание повторных пробелов
- * (это ровно второй шаг того же normalizer.Sequence в оригинале). Обе схемы сходятся
- * к NFKC для реальных RU/EN текстов, так что расхождение с HF tokenizers маловероятно,
- * но байт-в-байт идентичности не гарантируем — см. обсуждение выбора токенизатора
- * (Unigram vs WordPiece) для multilingual-e5-small.
+ * Нормализация — приближение: оригинальный SentencePiece использует предкомпилированную
+ * charsmap-таблицу (бинарный трай на ~300К+ правил из tokenizer.json), которую мы не портируем
+ * побайтово. Вместо неё: приведение пробельных символов (см. SPACE_LIKE_CHARS) к обычному
+ * пробелу, выбрасывание управляющих (DISCARDED_CHARS), NFKC и схлопывание повторных пробелов.
+ *
+ * Обе таблицы символов получены не из документации, а замером: каждый символ прогонялся через
+ * эталонную библиотеку HF `tokenizers` на этом же tokenizer.json, и в набор попало то, что она
+ * фактически превращает в пробел или удаляет. Поэтому, например,  (vertical tab) стоит в
+ * удаляемых, а не в пробельных, хотя интуиция подсказывает обратное.
+ *
+ * Соответствие эталону проверяется RerankerTokenizerFidelityTest по точным id токенов.
  */
 class UnigramTokenizer(
     private val scores: Map<String, Double>,
@@ -34,11 +62,30 @@ class UnigramTokenizer(
 
     class Encoding(val inputIds: LongArray, val attentionMask: LongArray, val tokenTypeIds: LongArray)
 
-    fun encode(text: String): Encoding {
-        val pieceIds = segmentIntoWords(normalize(text))
+    /** Кусочки без спецтокенов, обрезки и padding — общая основа для [encode] и [encodePair]. */
+    private fun pieceIds(text: String): List<Int> =
+        segmentIntoWords(normalize(text))
             .flatMap { viterbiSegment(it) }
-            .take(maxSequenceLength - 2)
             .map { tokenIds[it] ?: unkId }
+
+    /**
+     * Пара (запрос, документ) для cross-encoder'а в формате XLM-RoBERTa: `<s> A </s> </s> B </s>`.
+     *
+     * Шаблон не выведен по памяти, а взят из `post_processor.pair` в tokenizer.json самой модели
+     * (bge-reranker-v2-m3): у всех частей `type_id = 0`, поэтому token_type_ids модели не нужны —
+     * это сходится с `type_vocab_size: 1` в её config.json.
+     *
+     * Без обрезки и без padding: длина нужна вызывающему, чтобы решить, помещается ли окно в
+     * лимит модели (см. BgeReranker — там окно ужимается, пока не влезет).
+     */
+    fun encodePair(first: String, second: String): List<Int> =
+        listOf(bosId) + pieceIds(first) + listOf(eosId, eosId) + pieceIds(second) + listOf(eosId)
+
+    /** Идентификатор padding-токена — нужен для выравнивания батча в cross-encoder'е. */
+    fun padTokenId(): Int = padId
+
+    fun encode(text: String): Encoding {
+        val pieceIds = pieceIds(text).take(maxSequenceLength - 2)
 
         val ids = LongArray(maxSequenceLength) { padId.toLong() }
         val mask = LongArray(maxSequenceLength)
@@ -58,7 +105,16 @@ class UnigramTokenizer(
     }
 
     private fun normalize(text: String): String {
-        val nfkc = Normalizer.normalize(text, Normalizer.Form.NFKC)
+        val mapped = buildString(text.length) {
+            for (character in text) {
+                when {
+                    character in SPACE_LIKE_CHARS -> append(' ')
+                    character in DISCARDED_CHARS -> Unit
+                    else -> append(character)
+                }
+            }
+        }
+        val nfkc = Normalizer.normalize(mapped, Normalizer.Form.NFKC)
         return nfkc.replace(Regex(" {2,}"), " ")
     }
 
