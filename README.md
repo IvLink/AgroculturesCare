@@ -42,6 +42,53 @@ The tokenizer is SentencePiece Unigram (XLM-RoBERTa-style), not WordPiece — se
 require prefixing text with `"query: "` or `"passage: "` before embedding — see
 `MultilingualE5Embedder.embedQuery`/`embedPassage`.
 
+### Cross-encoder reranker (ONNX)
+
+`shared` reranks retrieved chunks with **BAAI/bge-reranker-v2-m3**. Unlike the embedder, a
+cross-encoder sees the query and the passage *together*, which is what separates two entries of
+the same reference book: measured on device, the correct disease scores 0.83 while another
+disease from the same book scores 0.013 for the same question.
+
+Use the **int8** build — it is a single self-contained file and 4x smaller than fp32, with no
+measurable loss of ranking quality (`RerankerVariantProbeTest` compares both on the same candidate
+pool: same top-1 on every query, scores differ by at most 0.12, and the calibrated threshold moves
+only from 0.2991 to 0.3026):
+
+- [model_int8.onnx](https://huggingface.co/onnx-community/bge-reranker-v2-m3-ONNX/resolve/main/onnx/model_int8.onnx)
+  (571 MB) -> `filesDir/reranker/model_int8.onnx`
+
+```sh
+PKG=link.agroculturescare
+adb shell run-as $PKG mkdir -p files/reranker
+adb push model_int8.onnx /data/local/tmp/
+adb shell "run-as $PKG cp /data/local/tmp/model_int8.onnx /data/data/$PKG/files/reranker/"
+adb shell rm /data/local/tmp/model_int8.onnx
+adb shell "run-as $PKG md5sum /data/data/$PKG/files/reranker/model_int8.onnx"  # verify
+```
+
+Note the quoting: with `adb shell run-as PKG sh -c 'cat > file'` the redirection is executed by
+the *outer* shell (uid `shell`), which cannot write into app storage — the whole command must be
+quoted as one argument. `adb shell` also cannot stream a large file through stdin (it truncates
+silently), so push to `/data/local/tmp` first and always verify with `md5sum`.
+
+The fp32 build is only needed to re-run `RerankerVariantProbeTest`. It ships as **two** files whose
+names must not change — the reference to `model.onnx_data` is recorded inside `model.onnx`, and
+ONNX Runtime looks for it next to the model under that exact name:
+[model.onnx](https://huggingface.co/onnx-community/bge-reranker-v2-m3-ONNX/resolve/main/onnx/model.onnx)
++ [model.onnx_data](https://huggingface.co/onnx-community/bge-reranker-v2-m3-ONNX/resolve/main/onnx/model.onnx_data)
+(2.3 GB total). On an emulator with limited `/data` space, append it in chunks so two full copies
+never exist at once (`split -b 512m`, then `cat part >> dest` under `run-as`).
+
+No separate tokenizer is needed: bge-reranker-v2-m3 and multilingual-e5-small share a
+byte-identical vocabulary (250002 tokens, same `precompiled_charsmap`, same pair post-processor),
+verified by `RerankerTokenizerFidelityTest`, so the reranker reuses the embedder's `tokenizer.json`.
+
+**Known cost, not yet resolved:** on the emulator one search takes 28-57 s with int8 (14-15
+candidates, each chunk split into two 512-token windows). int8 fixed the size problem, not the
+latency one — it is only 1.44x faster than fp32. Whether this is the emulator or the model is an
+open question: Gemma runs ~10x slower here than on real hardware, so this needs a measurement on a
+physical device before deciding to keep or drop the reranker.
+
 ### On-device LLM (LiteRT-LM)
 
 `shared` uses LiteRT-LM with **Gemma 4 E2B** for on-device text generation.

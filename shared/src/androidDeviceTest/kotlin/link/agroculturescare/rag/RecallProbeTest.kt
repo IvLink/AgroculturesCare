@@ -81,9 +81,9 @@ class RecallProbeTest {
         )
         val corpus = vectorStore.all().associateBy { it.id }
         listOf(
+            "Какие симптомы у черной ножки томата?",
             "черная ножка томата симптомы меры борьбы",
-            "черная ножка томата",
-            "выпревание"
+            "черная ножка томата"
         ).forEach { lexicalQuery ->
             println("  запрос: '$lexicalQuery' | токены: ${tokenize(lexicalQuery)}")
             lexical.search(lexicalQuery, topN = 5).forEachIndexed { index, hit ->

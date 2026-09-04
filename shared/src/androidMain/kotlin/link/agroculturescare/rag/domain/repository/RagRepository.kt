@@ -6,30 +6,42 @@ import link.agroculturescare.document.splitIntoChunks
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.model.RetrievedDocument
+import link.agroculturescare.rag.rerank.BgeReranker
+import link.agroculturescare.rag.rerank.RELEVANCE_THRESHOLD
+import link.agroculturescare.rag.rerank.RerankCandidate
 import link.agroculturescare.rag.retrieval.LexicalDocument
 import link.agroculturescare.rag.retrieval.LexicalRetriever
 import link.agroculturescare.rag.retrieval.buildContext
 import link.agroculturescare.rag.retrieval.capPerSection
-import link.agroculturescare.rag.retrieval.fuseByRank
-import link.agroculturescare.rag.retrieval.isQueryInDomain
-import link.agroculturescare.rag.retrieval.keepTopEntries
+import link.agroculturescare.rag.retrieval.gateRelevant
 import link.agroculturescare.vectorstore.VectorStore
-import link.agroculturescare.vectorstore.model.ScoredEmbedding
 import link.agroculturescare.vectorstore.model.StoredEmbedding
 
 /*
- * Числа портированы из MiniRag (minirag.config.AppConfig: TOP_RETRIEVAL, MAX_CHUNKS_PER_SECTION).
- * Candidate pool заведомо шире итогового контекста — иначе capPerSection нечего отбирать, он
- * просто урежет и без того короткий top-N.
+ * Ширина поиска у КАЖДОГО источника (minirag.config.TOP_RETRIEVAL / TOP_LEXICAL).
+ *
+ * Пул кандидатов заведомо шире итогового контекста, и это не запас «на всякий случай»: узкий
+ * top-N здесь — это баг recall'а. Нужный фрагмент просто не попадёт в пул, и cross-encoder,
+ * который прекрасно отличил бы его от чужого, никогда его не увидит.
  */
-private const val CANDIDATE_POOL_SIZE = 8
+private const val TOP_DENSE = 8
+private const val TOP_LEXICAL = 8
+
 private const val MAX_CHUNKS_PER_SECTION = 2
 
 class RagRepository(
     private val embedder: MultilingualE5Embedder,
     private val vectorStore: VectorStore,
-    private val llm: GemmaEngine,
-    private val pdfReader: PdfReader
+    /*
+     * Lazy, а не готовый движок: LLM нужна только [answer], а он в приложении не используется —
+     * генерацией занимается агент через LiteRtLmClient. Без этого любой ПОИСК тянул бы в память
+     * 2.6 ГБ Gemma, которые ему не нужны, а на устройстве с 6 ГБ это разница между «работает» и
+     * «убито системой».
+     */
+    private val llm: Lazy<GemmaEngine>,
+    private val pdfReader: PdfReader,
+    private val reranker: BgeReranker,
+    private val relevanceThreshold: Float = RELEVANCE_THRESHOLD
 ) {
 
     /*
@@ -78,32 +90,53 @@ class RagRepository(
     }
 
     /**
-     * Гибридный поиск: векторный плюс лексический (BM25), слитые по местам в ранжировании.
+     * Шаги 1-2 пайплайна: два независимых источника кандидатов и объединение по id.
      *
-     * Порядок шагов и почему он такой:
-     * 1. dense — семантическая близость, ловит переформулировки;
-     * 2. BM25 — точное совпадение термина, которое эмбеддинг «смазывает» (замерено: запись
-     *    «Выпревание (полегание, "черная ножка")» не поднимается dense'ом даже в топ-15);
-     * 3. слияние по местам ([fuseByRank]) — оценки двух методов несопоставимы по шкале;
-     * 4. проверка «вопрос вообще по теме» — по лучшей ДИСТАНЦИИ, до слияния;
-     * 5. отбор записей и лимит на раздел — против смешивания болезней в контексте.
+     * Отдельный публичный метод, а не приватная часть [search], по той же причине, что и
+     * `buildCandidatePool` в MiniRag: калибровка порога релевантности обязана видеть пул ровно
+     * такой формы, какой его видит cross-encoder в бою, иначе она откалибрует порог на другом
+     * распределении score (см. RerankerCalibrationProbeTest).
+     */
+    fun candidatePool(query: String): List<StoredEmbedding> {
+        val corpus = corpusById()
+        if (corpus.isEmpty()) return emptyList()
+
+        val denseIds = vectorStore.findNearest(embedder.embedQuery(query), TOP_DENSE).map { it.id }
+        val lexicalIds = lexicalRetriever().search(query, TOP_LEXICAL).map { it.id }
+
+        return (denseIds + lexicalIds).distinct().mapNotNull { id -> corpus[id] }
+    }
+
+    /**
+     * Порядок шагов портирован из MiniRag (minirag.agents.AgroKnowledgeTool.execute):
+     *
+     * 1. пул кандидатов: dense (семантика, ловит переформулировки) плюс BM25 (точное совпадение
+     *    термина, которое эмбеддинг «смазывает»);
+     * 2. dedup по id — и только dedup: cosine similarity и BM25 живут на разных шкалах, поэтому
+     *    выбирать здесь «лучший» score или сливать их по местам значит сравнивать несравнимое;
+     * 3. cross-encoder: он видит запрос и фрагмент ОДНОВРЕМЕННО и оценивает именно их
+     *    соответствие — это и есть настоящее решение о релевантности, ради которого два
+     *    предыдущих шага работают на recall, а не на точность;
+     * 4. [gateRelevant] — отсев по откалиброванному порогу;
+     * 5. [capPerSection] — лимит на пару (запись, раздел), чтобы в составном вопросе один раздел
+     *    не вытеснил другой.
      */
     fun search(query: String, maxResults: Int): List<RetrievedDocument> {
-        val poolSize = maxOf(CANDIDATE_POOL_SIZE, maxResults)
-        val queryVector = embedder.embedQuery(query)
-
-        val dense = vectorStore.findNearest(queryVector, poolSize).map { it.toDocument() }
-        if (!isQueryInDomain(dense)) return emptyList()
-
         val corpus = corpusById()
-        val lexical = lexicalRetriever().search(query, poolSize)
-            .mapNotNull { hit -> corpus[hit.id]?.toDocument(queryVector) }
+        val pool = candidatePool(query)
+        if (pool.isEmpty()) return emptyList()
 
-        val byId = (dense + lexical).associateBy { it.id }
-        val fusedOrder = fuseByRank(listOf(dense.map { it.id }, lexical.map { it.id }))
-        val fused = fusedOrder.mapNotNull { byId[it] }
+        val reranked = reranker.rerank(
+            query = query,
+            documents = pool.map { RerankCandidate(id = it.id, text = it.text) },
+            threshold = relevanceThreshold
+        )
 
-        return capPerSection(keepTopEntries(fused), maxPerSection = MAX_CHUNKS_PER_SECTION, maxTotal = maxResults)
+        val relevant = gateRelevant(reranked).mapNotNull { result ->
+            corpus[result.id]?.toDocument(result.normalizedScore)
+        }
+
+        return capPerSection(relevant, maxPerSection = MAX_CHUNKS_PER_SECTION, maxTotal = maxResults)
     }
 
     /**
@@ -112,8 +145,8 @@ class RagRepository(
      */
     fun answer(query: String, maxResults: Int): String {
         val context = buildContext(search(query, maxResults))
-        llm.resetSession()
-        return llm.ask(buildPrompt(context, query))
+        llm.value.resetSession()
+        return llm.value.ask(buildPrompt(context, query))
     }
 
     /*
@@ -139,31 +172,16 @@ class RagRepository(
     """.trimIndent()
 }
 
-private fun ScoredEmbedding.toDocument() = RetrievedDocument(
-    id = id,
-    text = text,
-    distance = distance,
-    page = page,
-    section = section,
-    title = title
-)
-
 /**
- * Для фрагмента, который нашёл только лексический поиск, дистанции ещё нет — векторный поиск его
- * не возвращал. Считаем её здесь: векторы L2-нормализованы (см. MultilingualE5Embedder), поэтому
- * косинусная дистанция это 1 - скалярное произведение — та же метрика, что у ObjectBox (COSINE).
+ * Отобранные фрагменты приходят уже упорядоченными cross-encoder'ом, поэтому в `relevance`
+ * лежит его нормализованный score, а не косинусная дистанция: сравнивать выдачу по дистанции
+ * после переоценки бессмысленно — часть кандидатов пришла из BM25 и дистанции не имеет вовсе.
  */
-private fun StoredEmbedding.toDocument(queryVector: FloatArray) = RetrievedDocument(
+private fun StoredEmbedding.toDocument(relevance: Float) = RetrievedDocument(
     id = id,
     text = text,
-    distance = 1.0 - dotProduct(queryVector, vector),
+    relevance = relevance,
     page = page,
     section = section,
     title = title
 )
-
-private fun dotProduct(a: FloatArray, b: FloatArray): Double {
-    var sum = 0.0
-    for (index in a.indices) sum += (a[index] * b[index]).toDouble()
-    return sum
-}

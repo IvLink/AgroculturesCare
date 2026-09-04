@@ -8,6 +8,7 @@ import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,8 +30,9 @@ class HybridSearchProbeTest {
         val repository = RagRepository(
             embedder = MultilingualE5Embedder.fromAssets(context),
             vectorStore = vectorStore,
-            llm = GemmaEngine.fromFile(context),
-            pdfReader = PdfReader(context)
+            llm = lazy { GemmaEngine.fromFile(context) },
+            pdfReader = PdfReader(context),
+            reranker = BgeReranker.fromFiles(context)
         )
 
         val pdfFile = File(context.cacheDir, "bolezni-tomat.pdf")
@@ -47,7 +49,7 @@ class HybridSearchProbeTest {
         ).forEach { query ->
             println("ВОПРОС: $query")
             repository.search(query, maxResults = 5).forEachIndexed { index, document ->
-                println("  ${index + 1}. %.4f".format(document.distance) + " | title=${document.title} | section=${document.section}")
+                println("  ${index + 1}. %.4f".format(document.relevance) + " | title=${document.title} | section=${document.section}")
             }
             println()
         }

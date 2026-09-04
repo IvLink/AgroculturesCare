@@ -13,7 +13,7 @@ private fun document(
     title: String?,
     section: String?,
     page: Int = 1
-) = RetrievedDocument(text = text, distance = 0.1, page = page, section = section, title = title)
+) = RetrievedDocument(text = text, relevance = 0.9f, page = page, section = section, title = title)
 
 class SectionCapTest {
 

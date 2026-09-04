@@ -15,9 +15,7 @@ data class SearchKnowledgeArgs(
         "Поисковый запрос для локальной агрономической базы знаний: болезни, симптомы, " +
             "возбудители, условия развития, меры борьбы, лечение, профилактика."
     )
-    val query: String,
-    @property:LLMDescription("Максимальное число результатов")
-    val maxResults: Int = 5
+    val query: String
 )
 
 class SearchKnowledgeTool(
@@ -39,7 +37,7 @@ class SearchKnowledgeTool(
      * факты одной болезни другой — см. docs/rag-cross-contamination.md.
      */
     override suspend fun execute(args: SearchKnowledgeArgs): String {
-        val result = useCase.execute(SearchKnowledgeParams(query = args.query, maxResults = args.maxResults))
+        val result = useCase.execute(SearchKnowledgeParams(query = args.query))
         val documents = result.getOrElse { exception ->
             return "Поиск по локальной базе знаний сейчас недоступен: ${exception.message}"
         }
