@@ -13,7 +13,11 @@ import link.agroculturescare.rag.retrieval.LexicalDocument
 import link.agroculturescare.rag.retrieval.LexicalRetriever
 import link.agroculturescare.rag.retrieval.buildContext
 import link.agroculturescare.rag.retrieval.capPerSection
+import link.agroculturescare.rag.retrieval.fuseByRank
 import link.agroculturescare.rag.retrieval.gateRelevant
+import link.agroculturescare.rag.retrieval.isQueryInDomain
+import link.agroculturescare.rag.retrieval.keepLeadingEntry
+import link.agroculturescare.rag.retrieval.keepTopEntries
 import link.agroculturescare.vectorstore.VectorStore
 import link.agroculturescare.vectorstore.model.StoredEmbedding
 
@@ -40,7 +44,12 @@ class RagRepository(
      */
     private val llm: Lazy<GemmaEngine>,
     private val pdfReader: PdfReader,
-    private val reranker: BgeReranker,
+    /*
+     * null — штатный режим, а не «модель забыли положить»: cross-encoder весит 571 МБ и на
+     * устройстве с 6 ГБ не уживается с Gemma (замер: lowmemorykiller убивал процесс дважды, см.
+     * RerankAvailability). Кто именно решает — RerankAvailability, а не этот класс.
+     */
+    private val reranker: BgeReranker?,
     private val relevanceThreshold: Float = RELEVANCE_THRESHOLD
 ) {
 
@@ -122,6 +131,11 @@ class RagRepository(
      *    не вытеснил другой.
      */
     fun search(query: String, maxResults: Int): List<RetrievedDocument> {
+        val ordered = reranker?.let { rerankedOrder(query, it) } ?: fusedOrder(query)
+        return capPerSection(ordered, maxPerSection = MAX_CHUNKS_PER_SECTION, maxTotal = maxResults)
+    }
+
+    private fun rerankedOrder(query: String, reranker: BgeReranker): List<RetrievedDocument> {
         val corpus = corpusById()
         val pool = candidatePool(query)
         if (pool.isEmpty()) return emptyList()
@@ -136,7 +150,46 @@ class RagRepository(
             corpus[result.id]?.toDocument(result.normalizedScore)
         }
 
-        return capPerSection(relevant, maxPerSection = MAX_CHUNKS_PER_SECTION, maxTotal = maxResults)
+        /*
+         * Порога недостаточно: он отсекает нерелевантное, но не отличает «другую болезнь из того
+         * же справочника» — у соседей score выше порога (замерено: 0.44 при пороге 0.3026), а
+         * лимит на раздел их не режет, потому что у них другой заголовок, то есть другой слот.
+         */
+        return keepLeadingEntry(relevant)
+    }
+
+    /**
+     * Путь без cross-encoder'а. Три отличия, и каждое — следствие его отсутствия:
+     *
+     * 1. порядок задаёт слияние по МЕСТАМ ([fuseByRank]): косинусную дистанцию и BM25-скор нельзя
+     *    сравнивать напрямую, а ранжировать чем-то надо;
+     * 2. «вопрос вообще не по теме» решается лучшей дистанцией ([isQueryInDomain]) — у reranker'а
+     *    это делал порог;
+     * 3. чужие болезни отсекает доминирующая запись ([keepTopEntries]) — reranker отделял их
+     *    оценкой (замерено: своя болезнь 0.830 против чужой 0.013).
+     *
+     * Это не эквивалент cross-encoder'а, а более дешёвое приближение: оно опирается на заголовок
+     * записи и на места в двух списках, а не на совместную оценку вопроса и текста.
+     */
+    private fun fusedOrder(query: String): List<RetrievedDocument> {
+        val corpus = corpusById()
+        if (corpus.isEmpty()) return emptyList()
+
+        val queryVector = embedder.embedQuery(query)
+        val dense = vectorStore.findNearest(queryVector, TOP_DENSE)
+        if (!isQueryInDomain(dense.map { it.distance })) return emptyList()
+
+        val lexicalIds = lexicalRetriever().search(query, TOP_LEXICAL).map { it.id }
+        val order = fuseByRank(listOf(dense.map { it.id }, lexicalIds))
+        val ranked = order.mapIndexedNotNull { place, id ->
+            /*
+             * Оценка здесь — обратный ранг слияния, а не вероятность: она упорядочивает выдачу
+             * одного запроса и НЕ сравнима ни между запросами, ни со score cross-encoder'а.
+             */
+            corpus[id]?.toDocument(relevance = 1f / (place + 1))
+        }
+
+        return keepTopEntries(ranked)
     }
 
     /**

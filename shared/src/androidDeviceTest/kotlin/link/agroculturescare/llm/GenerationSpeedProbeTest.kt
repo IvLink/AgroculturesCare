@@ -40,6 +40,15 @@ class GenerationSpeedProbeTest {
          * закончится быстро и ответ будет обрезан. Отсюда же берём скорость генерации, не рискуя
          * упереться в 10-минутный дедлайн сессии.
          */
+        /*
+         * Прогрев, результат выбрасывается. Без него первый длинный вызов включает разовые
+         * затраты (аллокации, прогрев кеша весов), и он оказывается ДОЛЬШЕ следующего с бо́льшим
+         * потолком — на телефоне это дало отрицательную «скорость генерации». Замер обязан
+         * сравнивать два одинаково прогретых вызова.
+         */
+        engine.resetSession()
+        engine.ask("Перечисли три сорта томата.", maxOutputToken = 32)
+
         engine.resetSession()
         val cappedStart = System.currentTimeMillis()
         val cappedAnswer = engine.ask(
@@ -48,7 +57,8 @@ class GenerationSpeedProbeTest {
             maxOutputToken = 64
         )
         val cappedMs = System.currentTimeMillis() - cappedStart
-        println("[потолок 64] ${cappedMs}мс, символов: ${cappedAnswer.length}, токенов в сессии: ${engine.tokenCount()}")
+        val cappedTokens = engine.tokenCount()
+        println("[потолок 64] ${cappedMs}мс, символов: ${cappedAnswer.length}, токенов в сессии: $cappedTokens")
         println("[потолок 64] хвост: ...${cappedAnswer.takeLast(120)}")
 
         engine.resetSession()
@@ -59,15 +69,31 @@ class GenerationSpeedProbeTest {
             maxOutputToken = 192
         )
         val biggerMs = System.currentTimeMillis() - biggerStart
-        println("[потолок 192] ${biggerMs}мс, символов: ${biggerAnswer.length}, токенов в сессии: ${engine.tokenCount()}")
+        val biggerTokens = engine.tokenCount()
+        println("[потолок 192] ${biggerMs}мс, символов: ${biggerAnswer.length}, токенов в сессии: $biggerTokens")
 
         /*
-         * Разница между двумя потолками — это чистая генерация 128 токенов без префилла,
-         * из неё и считаем скорость.
+         * Разница между двумя потолками — это чистая генерация без префилла: промпт одинаковый,
+         * поэтому его стоимость и его токены сокращаются. Сколько токенов реально сгенерировано,
+         * берём из счётчика сессии, а не из потолка: модель может остановиться раньше сама, и
+         * тогда деление на потолок дало бы завышенную скорость.
          */
-        val perToken = (biggerMs - cappedMs) / 128.0
-        println("[скорость] ~${"%.0f".format(perToken)} мс/токен => ${"%.2f".format(1000 / perToken)} токенов/с")
-        println("[оценка] 512 токенов ≈ ${"%.1f".format(512 * perToken / 60000)} мин генерации")
+        val extraTokens = biggerTokens - cappedTokens
+        val extraMs = biggerMs - cappedMs
+        if (extraTokens <= 0 || extraMs <= 0) {
+            println(
+                "[скорость] замер недействителен: разница ${extraTokens} токенов за ${extraMs}мс. " +
+                    "Прогон с бо́льшим потолком обязан быть длиннее и дать больше токенов; если это " +
+                    "не так, значит вмешался прогрев, троттлинг или ранняя остановка генерации."
+            )
+        } else {
+            val perToken = extraMs / extraTokens.toDouble()
+            println(
+                "[скорость] $extraTokens токенов за ${extraMs}мс => " +
+                    "~${"%.0f".format(perToken)} мс/токен, ${"%.2f".format(1000 / perToken)} токенов/с"
+            )
+            println("[оценка] 512 токенов ≈ ${"%.1f".format(512 * perToken / 60000)} мин генерации")
+        }
         println("======================================")
 
         val longAnswer = biggerAnswer

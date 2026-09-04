@@ -6,6 +6,7 @@ import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.rerank.BgeReranker
+import link.agroculturescare.rag.rerank.RerankAvailability
 import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
 import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
 import link.agroculturescare.rag.domain.usecase.IndexKnowledgeUseCase
@@ -26,14 +27,31 @@ internal val ragDataModule: Module.() -> Unit = {
     single { VectorStore(get()) }
     single { GemmaEngine.fromFile(get()) }
     single { PdfReader(get()) }
+    ragRepositoryModule()
+}
+
+/**
+ * Сам репозиторий и его cross-encoder — отдельным блоком, потому что это же связывание нужно
+ * инструментированным тестам: они переопределяют VectorStore (своя база на прогон), но собирать
+ * репозиторий заново в каждом тесте значит рисковать тем, что тест проверяет не ту конфигурацию,
+ * которая пойдёт в приложение.
+ */
+internal val ragRepositoryModule: Module.() -> Unit = {
+    single { RerankAvailability(get()) }
     single { BgeReranker.fromFiles(get()) }
     factory {
         RagRepository(
             embedder = get(),
             vectorStore = get(),
+            // lazy: поиску генерация не нужна, а движок держит 2.6 ГБ — см. RagRepository.
             llm = lazy { get<GemmaEngine>() },
             pdfReader = get(),
-            reranker = get()
+            /*
+             * get<BgeReranker>() вызывается только внутри ветки: сам факт объявления синглтона
+             * ничего не грузит, а на устройстве, где cross-encoder выключен, файла модели может
+             * не быть вовсе — и попытка его собрать была бы исключением на ровном месте.
+             */
+            reranker = if (get<RerankAvailability>().isEnabled) get<BgeReranker>() else null
         )
     }
 }

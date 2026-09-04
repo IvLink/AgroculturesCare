@@ -83,11 +83,19 @@ No separate tokenizer is needed: bge-reranker-v2-m3 and multilingual-e5-small sh
 byte-identical vocabulary (250002 tokens, same `precompiled_charsmap`, same pair post-processor),
 verified by `RerankerTokenizerFidelityTest`, so the reranker reuses the embedder's `tokenizer.json`.
 
-**Known cost, not yet resolved:** on the emulator one search takes 28-57 s with int8 (14-15
-candidates, each chunk split into two 512-token windows). int8 fixed the size problem, not the
-latency one — it is only 1.44x faster than fp32. Whether this is the emulator or the model is an
-open question: Gemma runs ~10x slower here than on real hardware, so this needs a measurement on a
-physical device before deciding to keep or drop the reranker.
+**Off by default.** `RerankAvailability` decides once, from an explicit toggle
+(`RerankMode.ON`/`OFF`/`AUTO`), the device's total RAM, and whether the model file is present —
+a missing file is a normal state, not a build error. Measured on a POCO F3 (5.65 GB, Android 13),
+Gemma plus the reranker is killed by `lowmemorykiller` (`direct reclaim and thrashing (28%)`),
+twice, while Gemma alone runs fine. The 8 GB bar in `AUTO` is *not* a measured value: all that is
+measured is that 5.65 GB does not fit.
+
+Retrieval without the reranker is not a degraded fallback — on this corpus it is both faster and
+cleaner. `RetrievalModeProbeTest` runs both paths over the same index: without the reranker every
+question returns chunks of a single, correct entry in 0.08-0.66 s; with it (before the
+`keepLeadingEntry` fix) the same questions pulled in 4-5 different diseases in 4.7-57 s, because
+the calibrated threshold admits neighbouring entries and the per-section cap cannot drop them —
+they carry a different title, so a different slot.
 
 ### On-device LLM (LiteRT-LM)
 

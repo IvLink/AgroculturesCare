@@ -22,6 +22,7 @@ import link.agroculturescare.document.PdfReader
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.rag.di.ragRepositoryModule
 import link.agroculturescare.rag.di.ragDomainModule
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
@@ -30,7 +31,6 @@ import link.agroculturescare.rag.model.IndexDocumentParams
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.koin.core.module.dsl.factoryOf
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 
@@ -67,7 +67,7 @@ class AgentIntegrationTest {
             single { VectorStore(get(), dbName = "agent_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
-            factoryOf(::RagRepository)
+            ragRepositoryModule()
         }
         val doseModule = module {
             factory { CalculateDoseUseCase(context = Dispatchers.Default, resolver = get()) }

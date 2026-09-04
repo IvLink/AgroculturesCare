@@ -23,6 +23,12 @@ private const val MIN_RERANK_OVERLAP = 100
  */
 private const val ONNX_BATCH_SIZE = 32
 
+/** Каталог в filesDir, куда кладут файлы модели (см. README) — общий для загрузки и для проверки. */
+const val RERANKER_DIRECTORY = "reranker"
+
+/** int8-сборка: 571 МБ одним файлом против 2.3 ГБ в двух у fp32, при том же выборе лучшего кандидата. */
+const val DEFAULT_MODEL_FILE_NAME = "model_int8.onnx"
+
 /**
  * Cross-encoder переоценка кандидатов (bge-reranker-v2-m3), портирована из
  * minirag.reranker.BgeReranker.
@@ -170,8 +176,8 @@ class BgeReranker(
          */
         fun fromFiles(
             context: Context,
-            directoryName: String = "reranker",
-            modelFileName: String = "model_int8.onnx",
+            directoryName: String = RERANKER_DIRECTORY,
+            modelFileName: String = DEFAULT_MODEL_FILE_NAME,
             tokenizerAsset: String = "tokenizer.json"
         ): BgeReranker {
             val modelFile = File(File(context.filesDir, directoryName), modelFileName)

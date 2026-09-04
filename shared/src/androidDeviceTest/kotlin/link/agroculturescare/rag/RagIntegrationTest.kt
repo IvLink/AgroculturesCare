@@ -10,6 +10,7 @@ import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.rag.di.ragRepositoryModule
 import link.agroculturescare.rag.di.ragDomainModule
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
@@ -23,7 +24,6 @@ import link.agroculturescare.rag.model.SearchKnowledgeParams
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.koin.core.module.dsl.factoryOf
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 
@@ -39,7 +39,7 @@ class RagIntegrationTest {
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
-            factoryOf(::RagRepository)
+            ragRepositoryModule()
         }
         val koin = koinApplication {
             modules(coreModule, testDataModule, module { ragDomainModule() })
@@ -78,7 +78,7 @@ class RagIntegrationTest {
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
-            factoryOf(::RagRepository)
+            ragRepositoryModule()
         }
         val koin = koinApplication {
             modules(coreModule, testDataModule, module { ragDomainModule() })
@@ -128,7 +128,7 @@ class RagIntegrationTest {
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
-            factoryOf(::RagRepository)
+            ragRepositoryModule()
         }
         val koin = koinApplication {
             modules(coreModule, testDataModule, module { ragDomainModule() })
