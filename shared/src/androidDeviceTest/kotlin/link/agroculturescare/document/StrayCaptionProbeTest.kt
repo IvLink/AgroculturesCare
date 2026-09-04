@@ -59,6 +59,13 @@ class StrayCaptionProbeTest {
         }
 
         println()
+        println("-- чанки записи про выпревание (черная ножка) --")
+        chunks.filter { it.title?.contains("ыпреван", ignoreCase = true) == true }.forEach { chunk ->
+            println("  section=${chunk.section} | page=${chunk.page}")
+            println("    ${chunk.text.replace("\n", " / ").take(200)}")
+        }
+
+        println()
         println("-- чанки записи про фитофтороз --")
         chunks.filter { it.title?.contains("итофтороз", ignoreCase = true) == true }.forEach { chunk ->
             println("  section=${chunk.section} | page=${chunk.page} | ${chunk.text.replace("\n", " / ").take(160)}")

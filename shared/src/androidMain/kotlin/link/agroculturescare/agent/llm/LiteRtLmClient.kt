@@ -25,6 +25,9 @@ private const val TOOL_CALL_OPEN = "<tool_call>"
 private const val TOOL_CALL_CLOSE = "</tool_call>"
 private val TOOL_CALL_JSON = Json { ignoreUnknownKeys = true }
 
+/** Любая разметка вида <tool_call>, </tool_call> и её опечатки вроде <tool_call|>. */
+private val TOOL_CALL_TAG_REGEX = Regex("</?tool_call[^>]*>")
+
 /**
  * Потолок на вклад ОДНОГО результата инструмента в контекст.
  *
@@ -321,14 +324,31 @@ private fun extractToolCallPayloads(rawText: String): List<String> {
         val closeIndex = rawText.indexOf(TOOL_CALL_CLOSE, contentStart)
         val contentEnd = if (closeIndex >= 0) closeIndex else rawText.length
 
-        stripCodeFences(rawText.substring(contentStart, contentEnd))
+        /*
+         * Из содержимого вырезаем любую теговую разметку: закрывающий тег модель пишет с
+         * опечатками (`<tool_call|>` — реальная выдача), тогда точное `</tool_call>` не находится,
+         * и мусорный хвост уезжает внутрь payload, ломая разбор JSON.
+         */
+        stripCodeFences(rawText.substring(contentStart, contentEnd).replace(TOOL_CALL_TAG_REGEX, ""))
             .takeIf { it.isNotBlank() }
             ?.let { payloads += it }
 
         searchFrom = if (closeIndex >= 0) closeIndex + TOOL_CALL_CLOSE.length else rawText.length
     }
+    if (payloads.isNotEmpty()) return payloads
 
-    return payloads
+    /*
+     * Модель иногда теряет открывающий тег и выдаёт голый JSON, а закрывающий пишет с опечаткой:
+     * `{"tool": "searchKnowledge", "query": "..."}<tool_call|>` — реальная выдача с eval-прогона.
+     * Без этой ветки такой вызов уходил пользователю как текст ответа.
+     */
+    val withoutMarkup = rawText.replace(TOOL_CALL_TAG_REGEX, "").trim()
+    val candidate = stripCodeFences(withoutMarkup)
+    if (candidate.startsWith("{") && candidate.contains("\"tool\"")) {
+        return listOf(candidate)
+    }
+
+    return emptyList()
 }
 
 private fun stripCodeFences(text: String): String {
@@ -410,6 +430,14 @@ private fun parseToolCalls(payload: String): List<MessagePart.Tool.Call> {
 
 private fun toToolCall(element: JsonObject): MessagePart.Tool.Call? {
     val toolName = element["tool"]?.jsonPrimitive?.contentOrNull ?: return null
-    val args = element["args"] as? JsonObject ?: JsonObject(emptyMap())
+
+    /*
+     * Штатная форма — аргументы во вложенном "args". Но модель их периодически кладёт на верхний
+     * уровень: `{"tool": "searchKnowledge", "query": "..."}` (реальная выдача). Раньше в таком
+     * случае инструмент вызывался вообще без аргументов, то есть заведомо впустую.
+     */
+    val args = element["args"] as? JsonObject
+        ?: JsonObject(element.filterKeys { it != "tool" })
+
     return MessagePart.Tool.Call(tool = toolName, args = args)
 }

@@ -8,7 +8,7 @@ import link.agroculturescare.document.PdfReader
 import link.agroculturescare.document.splitIntoChunks
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.rag.model.RetrievedDocument
-import link.agroculturescare.rag.retrieval.gateRelevant
+import link.agroculturescare.rag.retrieval.isQueryInDomain
 import link.agroculturescare.vectorstore.VectorStore
 import link.agroculturescare.vectorstore.model.ScoredEmbedding
 import org.junit.Test
@@ -86,24 +86,23 @@ class RelevanceDistanceProbeTest {
         assertTrue(chunks.isNotEmpty(), "Ожидали, что PDF разобрался на чанки")
 
         /*
-         * Тот же замер, но уже как проверка: порог должен пропускать темы документа и отсекать
-         * посторонний запрос на реальных данных, а не только на синтетике host-тестов.
+         * Тот же замер, но уже как проверка: порог должен пропускать вопрос по теме документа и
+         * отсекать посторонний — на реальных данных, а не только на синтетике host-тестов.
          */
-        val inDomain = gateRelevant(
-            vectorStore.findNearest(embedder.embedQuery("Какой возбудитель фитофтороза томата?"), 8).toDocuments()
-        )
+        val inDomainHits = vectorStore
+            .findNearest(embedder.embedQuery("Какой возбудитель фитофтороза томата?"), 8)
+            .toDocuments()
         assertTrue(
-            inDomain.any { it.title?.contains("итофтороз", ignoreCase = true) == true },
-            "Порог не должен отсекать тему документа, получили: ${inDomain.map { it.title to it.distance }}"
+            isQueryInDomain(inDomainHits),
+            "Вопрос по теме документа не должен отсекаться, дистанции: ${inDomainHits.map { it.distance }}"
         )
 
-        val outOfDomain = gateRelevant(
-            vectorStore.findNearest(embedder.embedQuery("Что такое мнемоника?"), 8).toDocuments()
-        )
+        val outOfDomainHits = vectorStore
+            .findNearest(embedder.embedQuery("Что такое мнемоника?"), 8)
+            .toDocuments()
         assertTrue(
-            outOfDomain.isEmpty(),
-            "Ожидали, что посторонний запрос не пройдёт порог, получили: " +
-                "${outOfDomain.map { it.title to it.distance }}"
+            !isQueryInDomain(outOfDomainHits),
+            "Посторонний вопрос должен отсекаться, дистанции: ${outOfDomainHits.map { it.distance }}"
         )
 
         vectorStore.close()

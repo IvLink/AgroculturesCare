@@ -4,6 +4,7 @@ import android.content.Context
 import io.objectbox.Box
 import io.objectbox.BoxStore
 import link.agroculturescare.vectorstore.model.ScoredEmbedding
+import link.agroculturescare.vectorstore.model.StoredEmbedding
 
 class VectorStore(context: Context, dbName: String = "vectorstore") {
 
@@ -30,6 +31,7 @@ class VectorStore(context: Context, dbName: String = "vectorstore") {
             it.findWithScores().map { result ->
                 val record = result.get()
                 ScoredEmbedding(
+                    id = record.id,
                     text = record.label,
                     distance = result.score,
                     page = record.page,
@@ -37,6 +39,23 @@ class VectorStore(context: Context, dbName: String = "vectorstore") {
                     title = record.title
                 )
             }
+        }
+    }
+
+    /**
+     * Весь корпус целиком — для лексического поиска (BM25), которому нужен доступ ко всем
+     * документам, а не к ближайшим соседям. Для справочника это сотни записей, не миллионы.
+     */
+    fun all(): List<StoredEmbedding> = box.all.mapNotNull { record ->
+        record.vector?.let { vector ->
+            StoredEmbedding(
+                id = record.id,
+                text = record.label,
+                vector = vector,
+                page = record.page,
+                section = record.section,
+                title = record.title
+            )
         }
     }
 

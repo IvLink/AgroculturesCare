@@ -300,3 +300,56 @@ class TrimHistoryTest {
         assertEquals(emptyList(), trimHistory(emptyList(), budgetChars = 1000))
     }
 }
+
+/**
+ * Форматы, которые модель реально выдаёт, когда сбивается с предписанного шаблона.
+ * Все случаи взяты из живых прогонов, а не придуманы.
+ */
+class MalformedToolCallShapesTest {
+
+    /**
+     * Дословная выдача с прогона: открывающий тег на месте, а закрывающий написан с опечаткой
+     * (`<tool_call|>`), из-за чего мусорный хвост попадал внутрь JSON и ломал разбор.
+     */
+    @Test
+    fun parsesCallWithMistypedClosingTag() {
+        val call = toolCallOf(
+            """<tool_call>{"tool": "searchKnowledge", "query": "томат крапчатость листья лечение"}<tool_call|>"""
+        )
+
+        assertEquals("searchKnowledge", call?.tool)
+        assertTrue(call?.args?.contains("крапчатость") == true, "Аргументы должны уцелеть: ${call?.args}")
+    }
+
+    /** Тот же случай, но без открывающего тега — модель теряет и его тоже. */
+    @Test
+    fun parsesBareJsonWithoutAnyTags() {
+        val call = toolCallOf("""{"tool": "searchKnowledge", "query": "крапчатость"}""")
+
+        assertEquals("searchKnowledge", call?.tool)
+    }
+
+    /** Там же: аргументы лежат на верхнем уровне, а не во вложенном "args". */
+    @Test
+    fun takesTopLevelFieldsAsArgumentsWhenArgsIsMissing() {
+        val call = toolCallOf("""{"tool": "searchKnowledge", "query": "крапчатость листьев"}""")
+
+        assertTrue(
+            call?.args?.contains("крапчатость листьев") == true,
+            "Аргументы не должны потеряться, получили: ${call?.args}"
+        )
+    }
+
+    @Test
+    fun stillPrefersNestedArgsWhenBothArePresent() {
+        val call = toolCallOf("""<tool_call>{"tool": "webSearch", "args": {"query": "нужное"}, "query": "лишнее"}</tool_call>""")
+
+        assertTrue(call?.args?.contains("нужное") == true, "Получили: ${call?.args}")
+        assertTrue(call?.args?.contains("лишнее") != true, "Вложенный args должен побеждать: ${call?.args}")
+    }
+
+    @Test
+    fun doesNotTreatPlainJsonWithoutToolFieldAsCall() {
+        assertEquals(null, toolCallOf("""{"результат": "просто json в ответе"}"""))
+    }
+}
