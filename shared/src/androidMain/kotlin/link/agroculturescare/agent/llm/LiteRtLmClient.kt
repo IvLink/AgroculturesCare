@@ -365,9 +365,10 @@ private fun stripCodeFences(text: String): String {
 }
 
 /**
- * Чинит типовой брак 2B-модели: недописанные закрывающие скобки/кавычку и висящую запятую.
- * Это не универсальный JSON-репейр, а ровно те дефекты, которые реально встречаются в выдаче
- * (см. docs/function-calling.md) — всё остальное честно уйдёт в ошибку парсинга.
+ * Чинит типовой брак 2B-модели: недописанные закрывающие скобки/кавычку, висящую запятую и
+ * обломки тега, прилипшие к JSON. Это не универсальный JSON-репейр, а ровно те дефекты, которые
+ * реально встречаются в выдаче (см. docs/function-calling.md) — всё остальное честно уйдёт в
+ * ошибку парсинга.
  */
 private fun repairJson(json: String): String {
     val source = json.trim()
@@ -391,6 +392,16 @@ private fun repairJson(json: String): String {
             char == '}' || char == ']' -> skip = closers.removeLastOrNull() == null
             // Висящая запятая — перед закрывающей скобкой либо в самом конце обрыва.
             char == ',' -> skip = nextMeaningfulChar(source, index + 1)?.let { it == '}' || it == ']' } ?: true
+            /*
+             * Обломок тега. Закрывающий тег модель пишет не только с опечаткой (`<tool_call|>`),
+             * но и одним голым `>` — реальная выдача: `<tool_call>{"tool": ..., "args": {...}>`.
+             * TOOL_CALL_TAG_REGEX такое не ловит (там нет имени тега), и символ доезжал до
+             * парсера, превращая починенный объект в `{...}>}`.
+             *
+             * Вне строки `<` и `>` в JSON не встречаются вовсе, поэтому выбросить их безопасно;
+             * внутри строки они уцелеют — запрос вида "температура > 25" не пострадает.
+             */
+            char == '<' || char == '>' -> skip = true
         }
         if (!skip) repaired.append(char)
     }
@@ -407,8 +418,12 @@ private fun nextMeaningfulChar(source: String, fromIndex: Int): Char? {
     return null
 }
 
+/*
+ * Убираем разметку регуляркой, а не двумя точными литералами: модель пишет тег с опечатками
+ * (`<tool_call|>`), и такой хвост иначе уезжал пользователю в тексте ответа.
+ */
 private fun stripToolCallMarkup(text: String): String =
-    text.replace(TOOL_CALL_OPEN, "").replace(TOOL_CALL_CLOSE, "").trim()
+    text.replace(TOOL_CALL_TAG_REGEX, "").trim()
 
 /**
  * Один блок может содержать как один вызов, так и несколько через запятую — модель на eval-прогоне

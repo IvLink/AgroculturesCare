@@ -108,10 +108,29 @@ class AgentIntegrationTest {
         println(answer)
         println("=========================================")
 
+        /*
+         * Сначала — что перед нами вообще ОТВЕТ, а не невыполненный вызов инструмента.
+         *
+         * Проверка появилась после ложно-зелёного прогона: модель выдала
+         * `<tool_call>{"tool": "searchKnowledge", "args": {"query": "фитофтороз томата"}>` с
+         * выродившимся в `>` закрывающим тегом, разбор не удался, и Koog отдал этот JSON как
+         * финальный ответ. Тест прошёл — потому что искомая подстрока «фитофтор» нашлась внутри
+         * самого сломанного вызова. То есть проверка механизма проходила ровно в том случае,
+         * когда механизм не сработал.
+         */
         assertTrue(
-            answer.contains("Phytophthora", ignoreCase = true) ||
-                answer.contains("фитофтор", ignoreCase = true) && !answer.contains("ToMoV", ignoreCase = true) &&
-                !answer.contains("Pseudomonas", ignoreCase = true),
+            !answer.contains("tool_call") && !answer.contains("\"tool\"") && !answer.trimStart().startsWith("{"),
+            "Агент вернул невыполненный вызов инструмента вместо ответа — значит <tool_call> не " +
+                "распарсился (сырую выдачу модели ищи в logcat, LiteRtLmClient): $answer"
+        )
+
+        val namesRightPathogen = answer.contains("Phytophthora", ignoreCase = true) ||
+            answer.contains("фитофтор", ignoreCase = true)
+        val namesForeignPathogen = answer.contains("ToMoV", ignoreCase = true) ||
+            answer.contains("Pseudomonas", ignoreCase = true)
+
+        assertTrue(
+            namesRightPathogen && !namesForeignPathogen,
             "Ожидали ответ про возбудителя ИМЕННО фитофтороза, без возбудителей других болезней " +
                 "справочника (ToMoV/Pseudomonas — это крапчатость листьев и бактериальная " +
                 "точечность, см. docs/rag-cross-contamination.md) — получили: $answer"

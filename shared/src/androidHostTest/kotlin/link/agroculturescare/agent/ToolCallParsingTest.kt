@@ -321,6 +321,30 @@ class MalformedToolCallShapesTest {
         assertTrue(call?.args?.contains("крапчатость") == true, "Аргументы должны уцелеть: ${call?.args}")
     }
 
+    /**
+     * Дословная выдача с прогона AgentIntegrationTest на эмуляторе: закрывающий тег выродился в
+     * ОДИН символ `>`, и вдобавок пропущена закрывающая скобка внешнего объекта.
+     *
+     * Этот случай проходил мимо двух починок сразу: TOOL_CALL_TAG_REGEX голый `>` не ловит (в нём
+     * нет имени тега), а repairJson дописывал скобку ПОСЛЕ него — получалось `{...}>}`. Вызов не
+     * исполнялся, и сырой JSON уходил пользователю как финальный ответ агента.
+     */
+    @Test
+    fun parsesCallWhoseClosingTagCollapsedToBareAngleBracket() {
+        val call = toolCallOf("""<tool_call>{"tool": "searchKnowledge", "args": {"query": "фитофтороз томата"}>""")
+
+        assertEquals("searchKnowledge", call?.tool)
+        assertTrue(call?.args?.contains("фитофтороз томата") == true, "Аргументы должны уцелеть: ${call?.args}")
+    }
+
+    /** Углы внутри строки — часть аргумента, а не разметки, и выброшены быть не должны. */
+    @Test
+    fun keepsAngleBracketsInsideStringArguments() {
+        val call = toolCallOf("""<tool_call>{"tool": "webSearch", "args": {"query": "температура > 25"}}</tool_call>""")
+
+        assertTrue(call?.args?.contains("> 25") == true, "Получили: ${call?.args}")
+    }
+
     /** Тот же случай, но без открывающего тега — модель теряет и его тоже. */
     @Test
     fun parsesBareJsonWithoutAnyTags() {
