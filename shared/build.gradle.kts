@@ -14,6 +14,9 @@ val localProperties = Properties().apply {
 }
 val serperApiKey: String = localProperties.getProperty("SERPER_API_KEY") ?: ""
 
+/** Переключатель cross-encoder'а — тот же, что читает androidApp (см. его build.gradle.kts). */
+val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "OFF"
+
 /*
  * Кладёт SERPER_API_KEY в исходники инструментированных тестов.
  *
@@ -24,6 +27,7 @@ val serperApiKey: String = localProperties.getProperty("SERPER_API_KEY") ?: ""
  */
 val generateTestSecrets by tasks.registering {
     val key = serperApiKey
+    val rerank = rerankMode
     val outputDir = layout.buildDirectory.dir("generated/testSecrets")
     outputs.dir(outputDir)
     doLast {
@@ -35,6 +39,13 @@ val generateTestSecrets by tasks.registering {
 
             /** Сгенерировано из local.properties (см. generateTestSecrets в shared/build.gradle.kts). */
             internal const val SERPER_API_KEY: String = "$key"
+
+            /**
+             * Тот же RERANK_MODE, что получает приложение. Без него инструментированные тесты
+             * собирали бы граф с RerankMode.AUTO и на просторном эмуляторе гоняли конфигурацию,
+             * которой в приложении нет.
+             */
+            internal const val RERANK_MODE: String = "$rerank"
             """.trimIndent() + "\n"
         )
     }

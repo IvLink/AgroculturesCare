@@ -22,7 +22,9 @@ import link.agroculturescare.document.PdfReader
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.RERANK_MODE
 import link.agroculturescare.rag.di.ragRepositoryModule
+import link.agroculturescare.rag.rerank.RerankMode
 import link.agroculturescare.rag.di.ragDomainModule
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
@@ -67,6 +69,8 @@ class AgentIntegrationTest {
             single { VectorStore(get(), dbName = "agent_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
+            // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
+            single { RerankMode.valueOf(RERANK_MODE) }
             ragRepositoryModule()
         }
         val doseModule = module {

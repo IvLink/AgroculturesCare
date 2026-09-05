@@ -18,11 +18,10 @@ import java.io.File
 private const val MIN_TOTAL_MEMORY_BYTES = 8L * 1024 * 1024 * 1024
 
 /**
- * Включать ли cross-encoder. По умолчанию [AUTO] — решает объём памяти устройства.
+ * Включать ли cross-encoder. По умолчанию [OFF] — везде, включая умолчание в build-скриптах.
  *
- * [ON] и [OFF] существуют для прогонов и отладки: без принудительного включения нельзя замерить
- * reranker на слабом устройстве, а без принудительного выключения — сравнить с ним и без него на
- * сильном.
+ * [AUTO] (по объёму памяти устройства) и [ON] существуют для замеров: без них нельзя ни сравнить
+ * выдачу с cross-encoder'ом и без него, ни перепроверить решение на другом устройстве.
  */
 enum class RerankMode { AUTO, ON, OFF }
 
@@ -49,7 +48,7 @@ fun shouldRerank(mode: RerankMode, totalMemoryBytes: Long, modelExists: Boolean)
  */
 class RerankAvailability(
     private val context: Context,
-    private val mode: RerankMode = RerankMode.AUTO,
+    private val mode: RerankMode = RerankMode.OFF,
     private val modelFileName: String = DEFAULT_MODEL_FILE_NAME
 ) {
 

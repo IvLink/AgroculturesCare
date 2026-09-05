@@ -10,7 +10,9 @@ import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.RERANK_MODE
 import link.agroculturescare.rag.di.ragRepositoryModule
+import link.agroculturescare.rag.rerank.RerankMode
 import link.agroculturescare.rag.di.ragDomainModule
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
@@ -39,6 +41,8 @@ class RagIntegrationTest {
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
+            // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
+            single { RerankMode.valueOf(RERANK_MODE) }
             ragRepositoryModule()
         }
         val koin = koinApplication {
@@ -78,6 +82,8 @@ class RagIntegrationTest {
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
+            // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
+            single { RerankMode.valueOf(RERANK_MODE) }
             ragRepositoryModule()
         }
         val koin = koinApplication {
@@ -128,6 +134,8 @@ class RagIntegrationTest {
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get()) }
             single { PdfReader(get()) }
+            // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
+            single { RerankMode.valueOf(RERANK_MODE) }
             ragRepositoryModule()
         }
         val koin = koinApplication {

@@ -45,7 +45,7 @@ val serperApiKey: String = localProperties.getProperty("SERPER_API_KEY") ?: ""
  * при замерах. Экрана настроек в приложении нет, и заводить его ради одного отладочного флага
  * значило бы делать UI ради флага.
  */
-val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "AUTO"
+val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "OFF"
 
 android {
     namespace = "link.agroculturescare"

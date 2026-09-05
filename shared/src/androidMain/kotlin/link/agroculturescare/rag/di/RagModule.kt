@@ -40,10 +40,10 @@ internal val ragDataModule: Module.() -> Unit = {
 internal val ragRepositoryModule: Module.() -> Unit = {
     /*
      * getOrNull, а не get: режим кладёт в граф приложение (ConfigModule читает его из
-     * local.properties), а инструментированные тесты shared собирают граф сами и про
-     * local.properties ничего не знают. Без него — AUTO, то есть решение по памяти устройства.
+     * local.properties), а инструментированные тесты shared собирают граф сами. Умолчание —
+     * OFF, а не AUTO: cross-encoder выключен по умолчанию везде, включают его осознанно.
      */
-    single { RerankAvailability(get(), getOrNull<RerankMode>() ?: RerankMode.AUTO) }
+    single { RerankAvailability(get(), getOrNull<RerankMode>() ?: RerankMode.OFF) }
     single { BgeReranker.fromFiles(get()) }
     factory {
         RagRepository(
