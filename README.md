@@ -41,12 +41,20 @@ mid-run: the whole suite shares one process, and on a device that runs out of me
 silently skips everything after the crash. A run that ended early prints
 `INSTRUMENTATION_RESULT: shortMsg=Process crashed` — that line, not the exit code, is the verdict.
 
-On a 6 GB device the sweep fits, but with little room to spare. If it is killed anyway (a phone in
-daily use has far less free memory than a fresh emulator), run one class per process instead — each
-test then starts clean:
+**On a device with ~6 GB, run one class per process.** The single-process sweep there is a coin
+flip — measured 2 passes out of 5 attempts. The cause is not any single test: the sweep loads and
+closes the LiteRT-LM engine about nine times (`GemmaSmokeTest` and `RagIntegrationTest` have three
+methods each, every one building its own Koin graph), and native memory is not fully returned to
+the OS on close. RSS creeps up across the run and the process was killed at 2.99 GB after 11 of 14
+tests, even though a single Gemma load peaks at ~2 GB.
+
+Per class, every test starts clean. Verified on POCO F3: 12 classes out of 12, zero memory kills.
 
 ```
-for c in $(...); do adb shell am kill-all; adb shell am instrument -w -e class $c <runner>; done
+for c in <test classes>; do
+  adb shell am kill-all
+  adb shell am instrument -w -e class $c <runner>
+done
 ```
 
 Classes annotated `@Probe` are diagnostic instruments, not regressions: they print measurements,

@@ -402,6 +402,7 @@ private fun repairJson(json: String): String {
     for (index in source.indices) {
         val char = source[index]
         var skip = false
+        var emit = char
         when {
             escaped -> escaped = false
             inString && char == '\\' -> escaped = true
@@ -412,8 +413,18 @@ private fun repairJson(json: String): String {
             // Непарная закрывающая скобка — мусор, выбрасываем: модель дописывает лишнюю
             // при перечислении нескольких вызовов подряд.
             char == '}' || char == ']' -> skip = closers.removeLastOrNull() == null
-            // Висящая запятая — перед закрывающей скобкой либо в самом конце обрыва.
-            char == ',' -> skip = nextMeaningfulChar(source, index + 1)?.let { it == '}' || it == ']' } ?: true
+            /*
+             * Разделитель между вызовами. Запятая — штатная форма, но модель ставит и вертикальную
+             * черту: `{"tool": "searchKnowledge", ...}|{"tool": "webSearch", ...}` — дословная
+             * выдача POCO F3. Вне строки `|` в JSON не встречается вовсе, так что читать его как
+             * разделитель безопасно; внутри строки он уцелеет.
+             *
+             * Тут же снимается висящая запятая — перед закрывающей скобкой либо в конце обрыва.
+             */
+            char == ',' || char == '|' -> {
+                emit = ','
+                skip = nextMeaningfulChar(source, index + 1)?.let { it == '}' || it == ']' } ?: true
+            }
             /*
              * Обломок тега. Закрывающий тег модель пишет не только с опечаткой (`<tool_call|>`),
              * но и одним голым `>` — реальная выдача: `<tool_call>{"tool": ..., "args": {...}>`.
@@ -425,7 +436,7 @@ private fun repairJson(json: String): String {
              */
             char == '<' || char == '>' -> skip = true
         }
-        if (!skip) repaired.append(char)
+        if (!skip) repaired.append(emit)
     }
 
     if (inString) repaired.append('"')

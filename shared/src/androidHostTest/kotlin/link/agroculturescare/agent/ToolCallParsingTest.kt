@@ -187,6 +187,31 @@ class MultipleToolCallsTest {
         assertEquals(listOf("searchKnowledge", "webSearch"), calls.map { it.tool }, "Больше двух вызовов за шаг не исполняем — не помещаются в окно 4096")
     }
 
+    /**
+     * Дословная выдача POCO F3 на вопросе про чёрную ножку: два корректных вызова, но разделены
+     * вертикальной чертой вместо запятой. Оба объекта валидны сами по себе, ломал разбор только
+     * `|`: JSON с ним не парсится ни как объект, ни как элементы массива, и агент вместо двух
+     * инструментов отдавал пользователю сырую строку.
+     */
+    @Test
+    fun parsesTwoCallsSeparatedByAPipe() {
+        val calls = toolCallsOf(
+            """<tool_call>{"tool": "searchKnowledge", "args": {"query": "черная ножка томата"}}|""" +
+                """{"tool": "webSearch", "args": {"query": "фунгицид черная ножка томата купить"}}</tool_call>"""
+        )
+
+        assertEquals(listOf("searchKnowledge", "webSearch"), calls.map { it.tool })
+        assertTrue(calls.first().args.contains("черная ножка томата"), "Получили: ${calls.first().args}")
+    }
+
+    /** Вертикальная черта ВНУТРИ строки — часть аргумента, трогать её нельзя. */
+    @Test
+    fun keepsPipeInsideStringArguments() {
+        val call = toolCallsOf("""<tool_call>{"tool": "webSearch", "args": {"query": "томат | фунгицид"}}</tool_call>""").single()
+
+        assertTrue(call.args.contains("томат | фунгицид"), "Получили: ${call.args}")
+    }
+
     @Test
     fun parsesSeveralSeparateToolCallBlocks() {
         val calls = toolCallsOf(
