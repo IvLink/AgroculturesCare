@@ -28,6 +28,15 @@ private val TOOL_CALL_JSON = Json { ignoreUnknownKeys = true }
 /** Любая разметка вида <tool_call>, </tool_call> и её опечатки вроде <tool_call|>. */
 private val TOOL_CALL_TAG_REGEX = Regex("</?tool_call[^>]*>")
 
+/** Начало голого вызова без открывающего тега — где угодно в тексте, не только в его начале. */
+private val BARE_TOOL_CALL_REGEX = Regex("""\{\s*"tool"""")
+
+/**
+ * Псевдо-теги, которыми модель заканчивает вызов вместо `</tool_call>`: `</args>` — дословная
+ * выдача eval-прогона. TOOL_CALL_TAG_REGEX их не ловит, потому что имя тега там другое.
+ */
+private val TAG_REMNANT_REGEX = Regex("""</?[A-Za-z][A-Za-z0-9_-]*\s*[|/]?>""")
+
 /**
  * Потолок на вклад ОДНОГО результата инструмента в контекст.
  *
@@ -326,10 +335,16 @@ private fun extractToolCallPayloads(rawText: String): List<String> {
 
         /*
          * Из содержимого вырезаем любую теговую разметку: закрывающий тег модель пишет с
-         * опечатками (`<tool_call|>` — реальная выдача), тогда точное `</tool_call>` не находится,
-         * и мусорный хвост уезжает внутрь payload, ломая разбор JSON.
+         * опечатками (`<tool_call|>`), выдумывает чужое имя (`</args>`) или роняет до одного `>` —
+         * все три формы реальные. Тогда точное `</tool_call>` не находится, мусорный хвост уезжает
+         * внутрь payload и ломает разбор: угловые скобки repairJson выбросит, а буквы `/args`
+         * останутся и сделают JSON невалидным.
          */
-        stripCodeFences(rawText.substring(contentStart, contentEnd).replace(TOOL_CALL_TAG_REGEX, ""))
+        stripCodeFences(
+            rawText.substring(contentStart, contentEnd)
+                .replace(TOOL_CALL_TAG_REGEX, "")
+                .replace(TAG_REMNANT_REGEX, "")
+        )
             .takeIf { it.isNotBlank() }
             ?.let { payloads += it }
 
@@ -338,17 +353,24 @@ private fun extractToolCallPayloads(rawText: String): List<String> {
     if (payloads.isNotEmpty()) return payloads
 
     /*
-     * Модель иногда теряет открывающий тег и выдаёт голый JSON, а закрывающий пишет с опечаткой:
-     * `{"tool": "searchKnowledge", "query": "..."}<tool_call|>` — реальная выдача с eval-прогона.
-     * Без этой ветки такой вызов уходил пользователю как текст ответа.
-     */
-    val withoutMarkup = rawText.replace(TOOL_CALL_TAG_REGEX, "").trim()
-    val candidate = stripCodeFences(withoutMarkup)
-    if (candidate.startsWith("{") && candidate.contains("\"tool\"")) {
-        return listOf(candidate)
-    }
+     * Модель иногда теряет открывающий тег и выдаёт голый JSON. Он приходит в двух видах, и оба
+     * взяты из живых прогонов:
+     *
+     *   - вместо всего ответа: `{"tool": "searchKnowledge", "query": "..."}<tool_call|>`;
+     *   - ПОСЛЕ обычного текста: «...я могу выполнить поиск в интернете.
 
-    return emptyList()
+{"tool": "webSearch",
+     *     "args": {"query": "фунгицид для томата купить"}</args>».
+     *
+     * Раньше проверялось `startsWith("{")`, поэтому второй случай не распознавался вовсе: агент
+     * останавливался, webSearch не выполнялся, а сырой JSON уезжал пользователю в конце ответа.
+     * Ищем начало вызова где угодно в тексте, а хвостовой псевдо-тег снимаем отдельно — репейр
+     * JSON его не осилит, там остаются буквы.
+     */
+    val withoutMarkup = stripCodeFences(rawText.replace(TOOL_CALL_TAG_REGEX, "").trim())
+    val start = BARE_TOOL_CALL_REGEX.find(withoutMarkup)?.range?.first ?: return emptyList()
+
+    return listOf(withoutMarkup.substring(start).replace(TAG_REMNANT_REGEX, "").trim())
 }
 
 private fun stripCodeFences(text: String): String {
