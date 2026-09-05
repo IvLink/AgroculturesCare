@@ -24,7 +24,32 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 - Android tests: `./gradlew :shared:testAndroidHostTest`
-- iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
+- iOS tests: `./gradlew :shared:iosSimulatorArm64Test` — the target builds, but there are no iOS
+  tests yet: everything under test so far (ONNX, LiteRT-LM, ObjectBox) is Android-only.
+
+Instrumented tests need a device with the model files in place (see the sections below). Run them
+excluding probes:
+
+```
+./gradlew :shared:assembleAndroidDeviceTest
+adb install -r -t shared/build/outputs/apk/androidTest/shared-androidTest.apk
+adb shell am instrument -w -e notAnnotation link.agroculturescare.Probe   link.agroculturescare.shared.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+**Check the output, not the exit code.** `am instrument` returns 0 even when the process is killed
+mid-run: the whole suite shares one process, and on a device that runs out of memory it dies and
+silently skips everything after the crash. A run that ended early prints
+`INSTRUMENTATION_RESULT: shortMsg=Process crashed` — that line, not the exit code, is the verdict.
+
+Classes annotated `@Probe` are diagnostic instruments, not regressions: they print measurements,
+some assert nothing, and the heaviest one takes ~5 minutes. Run one when you need it:
+
+```
+adb shell am instrument -w -e class link.agroculturescare.rag.PipelineStageProbeTest   link.agroculturescare.shared.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+`RerankerVariantProbeTest` additionally needs the fp32 model (`model.onnx` + `model.onnx_data`,
+2.3 GB) alongside the int8 one — that is why it is a probe and not part of the sweep.
 
 ### On-device embeddings (ONNX)
 

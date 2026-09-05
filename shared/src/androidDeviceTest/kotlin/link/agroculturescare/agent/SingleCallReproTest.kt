@@ -21,7 +21,6 @@ import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.domain.repository.RagRepository
-import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test
@@ -48,9 +47,12 @@ class SingleCallReproTest {
         val embedder = MultilingualE5Embedder.fromAssets(context)
         val vectorStore = VectorStore(context, dbName = "single_call_repro_${System.currentTimeMillis()}")
         val engine = GemmaEngine.fromFile(context)
-        val repository = RagRepository(embedder, vectorStore, lazyOf(engine), PdfReader(context), BgeReranker.fromFiles(context))
-
-        // Хранилище намеренно пустое: проверяем стоимость самого вызова, а не качество поиска.
+        /*
+         * Без cross-encoder'а: тест меряет стоимость ОДНОГО вызова модели, а поиск здесь ни разу
+         * не выполняется — хранилище намеренно пустое. Загрузка 571 МБ реранкера в этот замер
+         * добавляла бы только конкуренцию за память, то есть портила бы ровно то, что измеряется.
+         */
+        val repository = RagRepository(embedder, vectorStore, lazyOf(engine), PdfReader(context), reranker = null)
         val tools: List<Tool<*, *>> = listOf(
             SearchKnowledgeTool(SearchKnowledgeUseCase(repository, Dispatchers.Default, resolver)),
             CalculateDoseTool(CalculateDoseUseCase(Dispatchers.Default, resolver))

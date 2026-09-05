@@ -56,3 +56,6 @@ shared/src/androidMain/assets/tokenizer.json
 /model/
 # Project planning doc, not part of the codebase
 /AI_Android_AgroAI_6_Month_Plan.md
+
+# Аварийные дампы Git Bash на Windows — не наши артефакты
+*.stackdump

@@ -1,6 +1,7 @@
 package link.agroculturescare.rag
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.system.measureTimeMillis
@@ -36,6 +37,10 @@ private val queries = listOf(
  * recall (и тогда помогает декомпозиция или более широкий top-N), а если появился и был отвергнут
  * — виноват порог или сам reranker. Это разные починки, и различить их можно только так.
  */
+/*
+ * 288 секунд на прогон, а утверждения нет вовсе — в общем наборе это чистая трата. Нужен, когда надо различить «фрагмент не попал в пул» и «попал, но был отвергнут»: это разные починки.
+ */
+@Probe
 @RunWith(AndroidJUnit4::class)
 class PipelineStageProbeTest {
 
