@@ -1,6 +1,7 @@
 package link.agroculturescare.rag
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.math.abs
@@ -12,6 +13,7 @@ import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.rerank.BgeReranker
+import link.agroculturescare.rag.rerank.RELEVANCE_THRESHOLD
 import link.agroculturescare.rag.rerank.RerankCandidate
 import link.agroculturescare.rag.rerank.RerankResult
 import link.agroculturescare.vectorstore.VectorStore
@@ -40,6 +42,10 @@ private val queries = listOf(
  * Тест требует ОБА файла на устройстве (`model.onnx` + `model.onnx_data` и `model_int8.onnx`) —
  * он существует для одного решения: какой вариант оставить.
  */
+/*
+ * Требует fp32-модель (2.3 ГБ), которую мы на устройствах не держим, и именно она убила общий прогон по памяти. Утверждения настоящие — запускать отдельно.
+ */
+@Probe
 @RunWith(AndroidJUnit4::class)
 class RerankerVariantProbeTest {
 
@@ -114,20 +120,37 @@ class RerankerVariantProbeTest {
         vectorStore.close()
 
         /*
-         * Проверяется не побитовое совпадение (квантизация на то и квантизация), а то, что
-         * решение о лучшем кандидате не изменилось — именно оно определяет ответ пользователю.
+         * Проверяется не побитовое совпадение (квантизация на то и квантизация), а то, что не
+         * изменилось РЕШЕНИЕ. Но решение бывает двух видов, и сравнивать их одинаково нельзя.
+         *
+         * Раньше здесь у всех вопросов сверялся лучший кандидат, и на «рецепте борща» тест упал:
+         * fp32 дал лучшему 0.0003, int8 — 0.0006, то есть argmax считался по шуму на пять
+         * порядков ниже порога. Ни одно из этих чисел ничего не значит: оба варианта отвергают
+         * весь пул. Тест был нестабильным и мог оказаться зелёным случайно — что и произошло,
+         * когда по нему выбирался int8.
          */
         queries.forEach { query ->
             val fullPrecision = scores.getValue("fp32").getValue(query)
             val int8 = scores.getValue("int8").getValue(query)
-            if (fullPrecision.isNotEmpty()) {
+            assertTrue(int8.size == fullPrecision.size, "разное число оценённых кандидатов")
+            if (fullPrecision.isEmpty()) return@forEach
+
+            if (fullPrecision.first().normalizedScore >= RELEVANCE_THRESHOLD) {
+                // Вопрос по теме: именно лучший кандидат определяет ответ пользователю.
                 assertEquals(
                     fullPrecision.first().id,
                     int8.first().id,
                     "int8 выбрал другого лучшего кандидата на вопросе \"$query\""
                 )
+            } else {
+                // Вопрос не по теме: важно не КТО первый, а что первого нет вовсе.
+                assertTrue(
+                    int8.none { it.normalizedScore >= RELEVANCE_THRESHOLD },
+                    "fp32 отверг весь пул на постороннем вопросе \"$query\", а int8 что-то принял: " +
+                        int8.filter { it.normalizedScore >= RELEVANCE_THRESHOLD }
+                            .joinToString { "id=${it.id} %.4f".format(it.normalizedScore) }
+                )
             }
-            assertTrue(int8.size == fullPrecision.size, "разное число оценённых кандидатов")
         }
     }
 }

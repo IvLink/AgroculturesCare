@@ -124,8 +124,16 @@ class AgentIntegrationTest {
                 "распарсился (сырую выдачу модели ищи в logcat, LiteRtLmClient): $answer"
         )
 
+        /*
+         * Ищем ВОЗБУДИТЕЛЯ, а не название болезни. «фитофтор» искать нельзя: это слово есть в самом
+         * вопросе, поэтому его содержит и отказ «в контексте нет данных о фитофторозе» — проверка
+         * прошла бы на ответе, для которого поиск ничего не дал. `Phytophthora infestans` в вопросе
+         * не встречается: оно может прийти в ответ только из найденного в PDF фрагмента, и это же
+         * делает утверждение доказательством, что результат инструмента доехал до модели.
+         */
         val namesRightPathogen = answer.contains("Phytophthora", ignoreCase = true) ||
-            answer.contains("фитофтор", ignoreCase = true)
+            answer.contains("infestans", ignoreCase = true) ||
+            answer.contains("инфестанс", ignoreCase = true)
         val namesForeignPathogen = answer.contains("ToMoV", ignoreCase = true) ||
             answer.contains("Pseudomonas", ignoreCase = true)
 

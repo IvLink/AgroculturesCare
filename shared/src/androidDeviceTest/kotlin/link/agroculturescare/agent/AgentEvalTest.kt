@@ -162,6 +162,16 @@ class AgentEvalTest {
             println("========== END EVAL [$index] ==========")
 
             if (answer.isBlank()) failures += "[$index] ${question.text} -> пустой ответ"
+
+            /*
+             * Невыполненный вызов инструмента — это не ответ, а поломка разбора. Раньше он
+             * проходил: eval требовал лишь «не упало и не пусто», а сырой <tool_call> оба условия
+             * выполняет. Ровно так дефект и просочился (см. docs/function-calling.md).
+             */
+            if (answer.contains("tool_call") || answer.contains("\"tool\"")) {
+                failures += "[$index] ${question.text} -> вернулся невыполненный вызов инструмента: " +
+                    answer.take(200)
+            }
         }
 
         koin.get<VectorStore>().close()

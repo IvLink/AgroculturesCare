@@ -107,9 +107,14 @@ class RagIntegrationTest {
          * отвечает по-русски. Проверяем то же, что и раньше — что в ответ дошёл именно факт из
          * найденного контекста (интервал в два дня), а не язык ответа.
          */
+        /*
+         * Цифра проверяется как ОТДЕЛЬНОЕ число, а не подстрокой: `contains("2")` срабатывал на
+         * любом числе с двойкой («каждые 12 дней», «2024»), то есть проходил и на ответе с чужим
+         * интервалом.
+         */
         assertTrue(
             answer.contains("two", ignoreCase = true) || answer.contains("два", ignoreCase = true) ||
-                answer.contains("2"),
+                Regex("""(?<!\d)2(?!\d)""").containsMatchIn(answer),
             "Ожидали, что ответ использует найденный контекст (интервал полива — два дня), получили: $answer"
         )
 
@@ -165,8 +170,16 @@ class RagIntegrationTest {
         val answer = askKnowledge.execute(
             AskKnowledgeParams(query = "Какой возбудитель фитофтороза томата?", maxResults = 3)
         ).getOrThrow()
+        /*
+         * Название возбудителя, а не болезни. Слово «фитофтор» стоит в самом вопросе, поэтому оно
+         * есть и в отказе «в контексте нет данных о фитофторозе» — на таком ответе проверка
+         * проходила, хотя контекст до модели не доехал. `Phytophthora infestans` в вопросе нет:
+         * оно может прийти только из найденного фрагмента PDF.
+         */
         assertTrue(
-            answer.contains("фитофтор", ignoreCase = true) || answer.contains("Phytophthora", ignoreCase = true),
+            answer.contains("Phytophthora", ignoreCase = true) ||
+                answer.contains("infestans", ignoreCase = true) ||
+                answer.contains("инфестанс", ignoreCase = true),
             "Ожидали, что ответ будет опираться на найденный в PDF раздел про фитофтороз, получили: $answer"
         )
 
