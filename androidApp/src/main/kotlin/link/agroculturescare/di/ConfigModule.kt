@@ -1,7 +1,7 @@
 package link.agroculturescare.di
 
 import link.agroculturescare.BuildConfig
-import link.agroculturescare.rag.rerank.RerankMode
+import link.agroculturescare.rag.rerank.rerankModeOf
 import link.agroculturescare.web.model.SerperConfig
 import org.koin.dsl.module
 
@@ -11,17 +11,6 @@ import org.koin.dsl.module
  */
 val configModule = module {
     single { SerperConfig(apiKey = BuildConfig.SERPER_API_KEY) }
-    single { rerankMode() }
+    // Разбор и текст ошибки живут рядом с самим RerankMode — там их покрывает RerankModeParsingTest.
+    single { rerankModeOf(BuildConfig.RERANK_MODE) }
 }
-
-/**
- * Опечатку в local.properties ловим здесь и с понятным текстом: иначе `valueOf` бросит
- * IllegalArgumentException без единого намёка на то, где искать причину.
- */
-private fun rerankMode(): RerankMode = runCatching { RerankMode.valueOf(BuildConfig.RERANK_MODE) }
-    .getOrElse {
-        error(
-            "RERANK_MODE=\"${BuildConfig.RERANK_MODE}\" в local.properties — недопустимое значение. " +
-                "Допустимые: ${RerankMode.entries.joinToString()}"
-        )
-    }

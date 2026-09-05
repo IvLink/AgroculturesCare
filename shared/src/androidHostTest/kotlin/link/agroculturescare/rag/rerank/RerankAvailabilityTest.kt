@@ -1,6 +1,8 @@
 package link.agroculturescare.rag.rerank
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -42,5 +44,40 @@ class RerankAvailabilityTest {
     fun `auto allows a device above the bar`() {
         assertTrue(shouldRerank(RerankMode.AUTO, totalMemoryBytes = 8 * GB, modelExists = true))
         assertTrue(shouldRerank(RerankMode.AUTO, totalMemoryBytes = 12 * GB, modelExists = true))
+    }
+}
+
+/**
+ * Разбор RERANK_MODE из local.properties. Единственное место, где опечатка в конфиге превращается
+ * в понятное сообщение, а не в голый IllegalArgumentException.
+ */
+class RerankModeParsingTest {
+
+    @Test
+    fun `reads every valid mode`() {
+        assertEquals(RerankMode.OFF, rerankModeOf("OFF"))
+        assertEquals(RerankMode.ON, rerankModeOf("ON"))
+        assertEquals(RerankMode.AUTO, rerankModeOf("AUTO"))
+    }
+
+    /** `RERANK_MODE = off ` — обычное форматирование в properties, а не намерение сломать сборку. */
+    @Test
+    fun `forgives case and surrounding spaces`() {
+        assertEquals(RerankMode.OFF, rerankModeOf("  off "))
+        assertEquals(RerankMode.AUTO, rerankModeOf("Auto"))
+    }
+
+    @Test
+    fun `names the file and the valid values on a typo`() {
+        val failure = assertFailsWith<IllegalStateException> { rerankModeOf("OFFF") }
+
+        assertTrue(failure.message.orEmpty().contains("local.properties"), "получили: ${failure.message}")
+        assertTrue(failure.message.orEmpty().contains("OFFF"), "в тексте должно быть само значение: ${failure.message}")
+        assertTrue(failure.message.orEmpty().contains("AUTO"), "и список допустимых: ${failure.message}")
+    }
+
+    @Test
+    fun `rejects an empty value`() {
+        assertFailsWith<IllegalStateException> { rerankModeOf("") }
     }
 }
