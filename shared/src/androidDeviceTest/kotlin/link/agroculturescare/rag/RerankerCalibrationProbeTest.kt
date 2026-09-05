@@ -1,6 +1,7 @@
 package link.agroculturescare.rag
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.test.assertTrue
@@ -56,6 +57,12 @@ private val negativeQueries = listOf(
  * положительные и отрицательные score пересекаются, никакой порог не спасёт, и это сигнал
  * разбираться с пулом кандидатов, а не подбирать число.
  */
+/*
+ * Здесь живёт калибровка RELEVANCE_THRESHOLD (0.3026) — она нужна ровно тогда, когда
+ * cross-encoder включён, а по умолчанию он выключен (RERANK_MODE=OFF). Под @Probe: работа
+ * сохранена и запускается по требованию, но обычный прогон не делает вид, что что-то проверил.
+ */
+@Probe
 @RunWith(AndroidJUnit4::class)
 class RerankerCalibrationProbeTest {
 

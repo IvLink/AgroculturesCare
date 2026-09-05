@@ -58,14 +58,15 @@ done
 ```
 
 Classes annotated `@Probe` are diagnostic instruments, not regressions: they print measurements,
-some assert nothing, and the heaviest one takes ~5 minutes. Run one when you need it:
+some assert nothing, and the heaviest one takes ~5 minutes. The cross-encoder tests are there
+too — it ships disabled (`RERANK_MODE=OFF`), so running them in the default sweep would only
+create the appearance of covering a feature that is not in the build. Run one when you need it:
 
 ```
 adb shell am instrument -w -e class link.agroculturescare.rag.PipelineStageProbeTest   link.agroculturescare.shared.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-`RerankerVariantProbeTest` additionally needs the fp32 model (`model.onnx` + `model.onnx_data`,
-2.3 GB) alongside the int8 one — that is why it is a probe and not part of the sweep.
+The cross-encoder probes need `model_int8.onnx` in `filesDir` (see the reranker section below).
 
 ### On-device embeddings (ONNX)
 
@@ -91,9 +92,10 @@ the same reference book: measured on device, the correct disease scores 0.83 whi
 disease from the same book scores 0.013 for the same question.
 
 Use the **int8** build — it is a single self-contained file and 4x smaller than fp32, with no
-measurable loss of ranking quality (`RerankerVariantProbeTest` compares both on the same candidate
-pool: same top-1 on every query, scores differ by at most 0.12, and the calibrated threshold moves
-only from 0.2991 to 0.3026):
+measurable loss of ranking quality. Measured on the same candidate pool from the real document:
+same top-1 on every in-domain query, scores differ by at most 0.12, and the calibrated threshold
+moves only from 0.2991 to 0.3026. (The test that produced these numbers was removed once the
+decision was made and the reranker was turned off — see docs/rag-cross-contamination.md.)
 
 - [model_int8.onnx](https://huggingface.co/onnx-community/bge-reranker-v2-m3-ONNX/resolve/main/onnx/model_int8.onnx)
   (571 MB) -> `filesDir/reranker/model_int8.onnx`
@@ -112,8 +114,9 @@ the *outer* shell (uid `shell`), which cannot write into app storage — the who
 quoted as one argument. `adb shell` also cannot stream a large file through stdin (it truncates
 silently), so push to `/data/local/tmp` first and always verify with `md5sum`.
 
-The fp32 build is only needed to re-run `RerankerVariantProbeTest`. It ships as **two** files whose
-names must not change — the reference to `model.onnx_data` is recorded inside `model.onnx`, and
+The fp32 build is not needed at all any more — it existed only to pick between the two variants,
+and that comparison is done. Kept here in case the choice is ever revisited. It ships as **two**
+files whose names must not change — the reference to `model.onnx_data` is recorded inside `model.onnx`, and
 ONNX Runtime looks for it next to the model under that exact name:
 [model.onnx](https://huggingface.co/onnx-community/bge-reranker-v2-m3-ONNX/resolve/main/onnx/model.onnx)
 + [model.onnx_data](https://huggingface.co/onnx-community/bge-reranker-v2-m3-ONNX/resolve/main/onnx/model.onnx_data)

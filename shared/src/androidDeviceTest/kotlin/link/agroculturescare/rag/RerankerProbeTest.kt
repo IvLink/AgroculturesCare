@@ -1,6 +1,7 @@
 package link.agroculturescare.rag
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.system.measureTimeMillis
 import kotlin.test.assertTrue
@@ -19,6 +20,12 @@ import org.junit.runner.RunWith
  * Фрагменты взяты не из индекса, а заданы здесь: тест отвечает на вопрос «правильно ли считает
  * модель», а не «что нашёл поиск».
  */
+/*
+ * Cross-encoder в продукт не идёт: RERANK_MODE=OFF по умолчанию везде. Поэтому проверка живёт
+ * под @Probe — гонять её в обычном прогоне значит создавать видимость покрытия выключенной
+ * функции. Утверждения здесь настоящие и понадобятся, если решим включать.
+ */
+@Probe
 @RunWith(AndroidJUnit4::class)
 class RerankerProbeTest {
 
