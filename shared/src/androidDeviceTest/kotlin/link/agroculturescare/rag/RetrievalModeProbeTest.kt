@@ -1,6 +1,7 @@
 package link.agroculturescare.rag
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.system.measureTimeMillis
@@ -37,6 +38,12 @@ private val queries = listOf(
  * Требует файла модели на устройстве; без него сравнивать не с чем и тест честно падает, а не
  * делает вид, что проверил.
  */
+/*
+ * Утверждения нет, а цена есть: 571 МБ cross-encoder'а и ~157 с. На устройстве с 6 ГБ этого
+ * хватало, чтобы добить общий прогон после четырнадцати предыдущих тестов. Нужен, когда надо
+ * увидеть обе конфигурации отбора рядом на одном индексе, — но по требованию, а не всегда.
+ */
+@Probe
 @RunWith(AndroidJUnit4::class)
 class RetrievalModeProbeTest {
 

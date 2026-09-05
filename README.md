@@ -41,6 +41,14 @@ mid-run: the whole suite shares one process, and on a device that runs out of me
 silently skips everything after the crash. A run that ended early prints
 `INSTRUMENTATION_RESULT: shortMsg=Process crashed` — that line, not the exit code, is the verdict.
 
+On a 6 GB device the sweep fits, but with little room to spare. If it is killed anyway (a phone in
+daily use has far less free memory than a fresh emulator), run one class per process instead — each
+test then starts clean:
+
+```
+for c in $(...); do adb shell am kill-all; adb shell am instrument -w -e class $c <runner>; done
+```
+
 Classes annotated `@Probe` are diagnostic instruments, not regressions: they print measurements,
 some assert nothing, and the heaviest one takes ~5 minutes. Run one when you need it:
 
