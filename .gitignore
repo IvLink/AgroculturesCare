@@ -58,3 +58,7 @@ shared/src/androidMain/assets/tokenizer.json
 
 # Аварийные дампы Git Bash на Windows — не наши артефакты
 *.stackdump
+
+# Python venv for the quantization experiments (quantization/*.py)
+quantization/.venv/
+__pycache__/
