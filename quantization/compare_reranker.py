@@ -30,7 +30,10 @@ PAIRS_FILE = (
 BUILDS = {
     "fp32 (эталон)": PROJECT_ROOT / "model" / "reranker" / "fp32" / "model.onnx",
     "int8 авторов": PROJECT_ROOT / "model" / "reranker" / "model_int8.onnx",
-    "int8 наша": PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8.onnx",
+    "наша per-tensor": PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8.onnx",
+    "наша per-channel": PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8_perchannel.onnx",
+    # per_channel=True + reduce_range=True — рецепт авторов, воспроизведён побайтово.
+    "наша = авторская": PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8_perchannel_reduced.onnx",
 }
 
 # Сколько раз прогнать каждую пару для замера времени. Один прогон меряет в основном шум.
@@ -42,8 +45,13 @@ def sigmoid(x: float) -> float:
 
 
 def build_size(path: Path) -> int:
-    """Граф плюс внешние данные, если веса вынесены в отдельный файл."""
-    return sum(f.stat().st_size for f in path.parent.glob(f"{path.stem}*") if f.is_file())
+    """
+    Граф плюс внешние данные, если веса вынесены в отдельный файл.
+
+    По ПОЛНОМУ имени как префиксу, а не по stem: в одной папке лежат `model.onnx`,
+    `model.onnx_data` и несколько квантованных сборок, и glob по `model*` посчитал бы их все.
+    """
+    return sum(f.stat().st_size for f in path.parent.glob(f"{path.name}*") if f.is_file())
 
 
 def score_all(session: ort.InferenceSession, pairs: list[dict]) -> tuple[list[float], float]:
@@ -79,19 +87,19 @@ def main() -> None:
         session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
         logits, elapsed = score_all(session, pairs)
         results[name] = logits
-        print(f"{name:<14} {build_size(path) / 1024**2:8.1f} МиБ   {elapsed * 1000:7.1f} мс на все пары")
+        print(f"{name:<18} {build_size(path) / 1024**2:8.1f} МиБ   {elapsed * 1000:7.1f} мс на все пары")
 
     reference = results.get("fp32 (эталон)")
     print()
-    header = f"{'#':<3} {'вопрос':<42}" + "".join(f"{name:>22}" for name in results)
+    header = f"{'#':<3} {'вопрос':<36}" + "".join(f"{name:>24}" for name in results)
     print(header)
     print("-" * len(header))
 
     for index, pair in enumerate(pairs):
-        row = f"{index:<3} {pair['query'][:40]:<42}"
+        row = f"{index:<3} {pair['query'][:34]:<36}"
         for name, logits in results.items():
             value = logits[index]
-            row += f"{value:>10.4f} / {sigmoid(value):.3f}".rjust(22)
+            row += f"{value:>10.4f} / {sigmoid(value):.3f}".rjust(24)
         print(row)
 
     if reference is None:
@@ -106,7 +114,7 @@ def main() -> None:
             1 for a, b in zip(logits, reference) if (sigmoid(a) >= 0.3026) != (sigmoid(b) >= 0.3026)
         )
         print(
-            f"  {name:<14} максимум {max(deltas):.4f}, среднее {sum(deltas) / len(deltas):.4f}, "
+            f"  {name:<18} максимум {max(deltas):.4f}, среднее {sum(deltas) / len(deltas):.4f}, "
             f"смен решения по порогу 0.3026: {flips} из {len(deltas)}"
         )
 

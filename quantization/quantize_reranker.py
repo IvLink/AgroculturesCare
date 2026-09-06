@@ -26,35 +26,66 @@ from onnxruntime.quantization import QuantType, quantize_dynamic
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SOURCE = PROJECT_ROOT / "model" / "reranker" / "fp32" / "model.onnx"
-TARGET = PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8.onnx"
+TARGETS = {
+    # (per_channel, reduce_range) -> файл
+    #
+    # per_channel: одна шкала на весь тензор против шкалы на каждый выходной канал.
+    # reduce_range: квантовать в 7 бит вместо 8 (диапазон -64..63). Обход давней проблемы
+    #   переполнения на некоторых Intel-процессорах; на ARM не нужен.
+    #
+    # Третий вариант подобран не наугад: сверка значений с авторской сборкой показала
+    # максимальное расхождение ровно 63 — подпись 7-битного диапазона (см. diff_builds.py).
+    (False, False): PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8.onnx",
+    (True, False): PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8_perchannel.onnx",
+    (True, True): PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8_perchannel_reduced.onnx",
+}
 
 
-def directory_size(path: Path, stem: str) -> int:
-    """Модель может лежать в нескольких файлах — считаем сам граф плюс его внешние данные."""
-    return sum(f.stat().st_size for f in path.parent.glob(f"{stem}*") if f.is_file())
+def model_size(path: Path) -> int:
+    """
+    Граф плюс его внешние данные.
+
+    Считаем по ПОЛНОМУ имени файла как префиксу, а не по stem: рядом лежат `model.onnx`,
+    `model.onnx_data` и квантованные `model_dynamic_int8.onnx*`, и glob по `model*` захватил бы
+    их все скопом. Поймано на этом же скрипте после того, как в папке появился второй результат.
+    """
+    return sum(f.stat().st_size for f in path.parent.glob(f"{path.name}*") if f.is_file())
 
 
 def main() -> None:
     if not SOURCE.exists():
         raise SystemExit(f"Нет исходной модели: {SOURCE}\nСкачать: см. docs/ml-concepts.md")
 
-    before = directory_size(SOURCE, SOURCE.stem)
-    print(f"вход:  {SOURCE.name} + внешние данные, {before / 1024**3:.2f} ГБ")
+    before = model_size(SOURCE)
+    print(f"вход:  {SOURCE.name} + внешние данные, {before / 1024**3:.2f} ГБ\n")
 
-    started = time.monotonic()
-    quantize_dynamic(
-        model_input=SOURCE,
-        model_output=TARGET,
-        weight_type=QuantType.QInt8,
-        # Веса вынесены в отдельный файл и не влезают в 2 ГБ лимита protobuf — без этого флага
-        # квантизация упрётся в него при сохранении.
-        use_external_data_format=True,
-    )
-    elapsed = time.monotonic() - started
+    for (per_channel, reduce_range), target in TARGETS.items():
+        # Старый результат надо СНОСИТЬ, а не перезаписывать: при сохранении с внешними данными
+        # ONNX ДОПИСЫВАЕТ в существующий файл. Поймано вживую — повторный прогон сделал
+        # model_dynamic_int8.onnx.data ровно вдвое больше (1137 МиБ вместо 543), приклеив вторую
+        # копию весов. Размер тогда врёт, а вслед за ним и все выводы о сжатии.
+        for stale in target.parent.glob(f"{target.name}*"):
+            stale.unlink()
 
-    after = directory_size(TARGET, TARGET.stem)
-    print(f"выход: {TARGET.name} + внешние данные, {after / 1024**3:.2f} ГБ")
-    print(f"сжатие: {before / after:.2f}x, время: {elapsed:.0f} с")
+        started = time.monotonic()
+        quantize_dynamic(
+            model_input=SOURCE,
+            model_output=target,
+            weight_type=QuantType.QInt8,
+            per_channel=per_channel,
+            reduce_range=reduce_range,
+            # Веса вынесены в отдельный файл и не влезают в 2 ГБ лимита protobuf — без этого
+            # флага квантизация упрётся в него при сохранении.
+            use_external_data_format=True,
+        )
+        elapsed = time.monotonic() - started
+
+        after = model_size(target)
+        print(
+            f"per_channel={str(per_channel):<5} reduce_range={str(reduce_range):<5} -> "
+            f"{target.name}: "
+            f"{after / 1024**2:.1f} МиБ, сжатие {before / after:.2f}x, {elapsed:.0f} с"
+        )
 
 
 if __name__ == "__main__":
