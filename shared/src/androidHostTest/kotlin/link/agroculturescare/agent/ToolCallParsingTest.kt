@@ -413,6 +413,35 @@ class MalformedToolCallShapesTest {
 
 
     /**
+     * Псевдо-тег с мусором внутри: `</args:}>`. Дословная выдача POCO F3 на вопросе про
+     * крапчатость.
+     *
+     * Форма пробивала обе прежние защиты: TAG_REMNANT_REGEX её не ловит (внутри двоеточие и
+     * скобка), а посимвольная чистка углов оставляла `}` из середины мусора — и эта скобка
+     * закрывала внешний объект не там, где надо. Вызов не выполнялся, сырой JSON уходил
+     * пользователю.
+     */
+    @Test
+    fun parsesCallWhoseClosingTagCarriesGarbageInside() {
+        val call = toolCallsOf(
+            """<tool_call>{"tool": "searchKnowledge", "args": {"query": "крапчатость листьев томата"}</args:}>"""
+        ).single()
+
+        assertEquals("searchKnowledge", call.tool)
+        assertTrue(call.args.contains("крапчатость листьев томата"), "Получили: ${call.args}")
+    }
+
+    /** Угловые скобки ВНУТРИ строки — часть аргумента: выбрасывать между ними нечего. */
+    @Test
+    fun keepsAngleBracketedTextInsideStringArguments() {
+        val call = toolCallsOf(
+            """<tool_call>{"tool": "webSearch", "args": {"query": "температура <25> ночью"}}</tool_call>"""
+        ).single()
+
+        assertTrue(call.args.contains("температура <25> ночью"), "Получили: ${call.args}")
+    }
+
+    /**
      * Пачка вызовов, у которой последний объект оборван на полуслове: генерация упёрлась в потолок
      * токенов. Дословная выдача POCO F3 на вопросе про крапчатость.
      *

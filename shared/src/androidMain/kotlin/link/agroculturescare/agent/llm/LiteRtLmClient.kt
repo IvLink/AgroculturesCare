@@ -440,10 +440,31 @@ private fun repairJson(json: String): String {
     var inString = false
     var escaped = false
 
-    for (index in source.indices) {
+    var index = 0
+    while (index < source.length) {
         val char = source[index]
         var skip = false
         var emit = char
+
+        /*
+         * Псевдо-тег выбрасывается ЦЕЛИКОМ, от `<` до ближайшего `>`, а не по одному символу.
+         *
+         * Дословная выдача POCO F3: `{"tool": ..., "args": {"query": "..."}</args:}>`. Здесь мусор
+         * содержит `}`, и посимвольная чистка оставляла его — эта скобка закрывала внешний объект
+         * не там, где надо, а буквы `/args:` доезжали до парсера и делали JSON невалидным.
+         * TAG_REMNANT_REGEX такую форму тоже не ловит: у неё внутри двоеточие и скобка.
+         *
+         * Обоснование то же, что и раньше: вне строки `<` и `>` в JSON не встречаются вовсе,
+         * значит всё между ними — обломок разметки. Внутри строки не трогаем, запрос вида
+         * "температура > 25" цел. Если закрывающего `>` нет, выбрасываем один символ, как прежде,
+         * чтобы не съесть остаток вызова.
+         */
+        if (!inString && !escaped && char == '<') {
+            val closeIndex = source.indexOf('>', index + 1)
+            index = if (closeIndex >= 0) closeIndex + 1 else index + 1
+            continue
+        }
+
         when {
             escaped -> escaped = false
             inString && char == '\\' -> escaped = true
@@ -467,17 +488,15 @@ private fun repairJson(json: String): String {
                 skip = nextMeaningfulChar(source, index + 1)?.let { it == '}' || it == ']' } ?: true
             }
             /*
-             * Обломок тега. Закрывающий тег модель пишет не только с опечаткой (`<tool_call|>`),
-             * но и одним голым `>` — реальная выдача: `<tool_call>{"tool": ..., "args": {...}>`.
-             * TOOL_CALL_TAG_REGEX такое не ловит (там нет имени тега), и символ доезжал до
-             * парсера, превращая починенный объект в `{...}>}`.
-             *
-             * Вне строки `<` и `>` в JSON не встречаются вовсе, поэтому выбросить их безопасно;
-             * внутри строки они уцелеют — запрос вида "температура > 25" не пострадает.
+             * Одинокий `>` без открывающего `<` — тоже реальная выдача:
+             * `<tool_call>{"tool": ..., "args": {...}>`. Закрывающий тег выродился в один символ,
+             * TOOL_CALL_TAG_REGEX его не ловит (там нет имени тега), и он доезжал до парсера,
+             * превращая починенный объект в `{...}>}`.
              */
-            char == '<' || char == '>' -> skip = true
+            char == '>' -> skip = true
         }
         if (!skip) repaired.append(emit)
+        index++
     }
 
     if (inString) repaired.append('"')
