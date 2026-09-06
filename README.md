@@ -12,6 +12,18 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
     Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
     folder is the appropriate location.
 
+### Documentation
+
+- [docs/ml-concepts.md](docs/ml-concepts.md) — **start here.** Every concept this project touches,
+  from tensors to OpenCL, tied to the code and the measured numbers: retrieval, reranking,
+  quantization, KV-cache, runtimes, and the mistakes that cost the most.
+- [docs/function-calling.md](docs/function-calling.md) — the agent, prompted tool calling, and the
+  six malformed shapes the model actually produces.
+- [docs/memory-profiling.md](docs/memory-profiling.md) — what fits on a 6 GB phone and why.
+- [docs/gpu-backend.md](docs/gpu-backend.md) — GPU vs CPU, measured.
+- [docs/rag-cross-contamination.md](docs/rag-cross-contamination.md) — why the reranker is off.
+- [docs/eval-questions.md](docs/eval-questions.md) — the eval set.
+
 ### Running the apps
 
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
