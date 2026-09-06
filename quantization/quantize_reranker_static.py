@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import time
+from contextlib import chdir
 from pathlib import Path
 
 import numpy as np
@@ -142,7 +143,14 @@ def main() -> None:
         #
         # Поэтому выводим формы файловым API: infer_shapes_path работает с путями, а не с объектом
         # в памяти, и большие модели с внешними данными ему по зубам.
-        onnx.shape_inference.infer_shapes_path(str(SOURCE), str(PREPROCESSED))
+        #
+        # chdir — не украшательство. Сохраняя модель с внешними данными, ONNX кладёт их файл
+        # относительно ТЕКУЩЕЙ РАБОЧЕЙ ДИРЕКТОРИИ и под сгенерированным именем вида
+        # `de3417da-aa33-11f1-8695-7085c2c065af.data`. Запуск из корня репозитория оставил там
+        # 2.27 ГБ мусора, который потом уехал в коммит и был отвергнут GitHub'ом (лимит 100 МБ).
+        # Работаем из папки с моделями, чтобы всё побочное падало туда же, где и остальное.
+        with chdir(SOURCE.parent):
+            onnx.shape_inference.infer_shapes_path(SOURCE.name, PREPROCESSED.name)
         print(f"вывод форм: {time.monotonic() - started:.0f} с, {model_size(PREPROCESSED) / 1024**3:.2f} ГБ")
     else:
         print("вывод форм: пропущен, файл уже есть")
