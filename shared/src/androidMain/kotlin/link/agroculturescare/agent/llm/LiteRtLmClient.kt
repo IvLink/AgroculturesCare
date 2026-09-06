@@ -54,6 +54,21 @@ private val TAG_REMNANT_REGEX = Regex("""</?[A-Za-z][A-Za-z0-9_-]*\s*[|/]?>""")
  */
 private const val MAX_TOOL_RESULT_CHARS = 1000
 
+/**
+ * До скольки символов ужимается СТАРЫЙ результат инструмента, когда бюджет истории связал.
+ *
+ * Раньше он просто выбрасывался целиком, и это оказалось причиной зацикливания агента. Арифметика:
+ * окно 4096 минус 512 на генерацию — 3584 токена, по 2 символа это 7168; системный промпт с
+ * описанием инструментов занимает ~4900, на всю историю остаётся ~2270 символов. При
+ * [MAX_TOOL_RESULT_CHARS] = 1000 это ДВА результата. Третий вытеснял первый, модель переставала
+ * видеть, что уже искала «Карбіон», и запрашивала его снова — и так по кругу, пока не кончались
+ * итерации (eval-вопрос [8], воспроизведено дважды).
+ *
+ * 250 символов хватает, чтобы помнить сам факт и заголовок выдачи — то есть чтобы не повторять
+ * запрос, — и при этом в тот же бюджет влезает вдвое больше ходов.
+ */
+private const val COMPACT_TOOL_RESULT_CHARS = 250
+
 /** Запас под генерацию (см. MAX_OUTPUT_TOKENS в GemmaEngine) — её тоже надо куда-то положить. */
 private const val GENERATION_HEADROOM_TOKENS = 512
 
@@ -213,7 +228,7 @@ private fun renderPrompt(prompt: Prompt, tools: List<ToolDescriptor>): String {
 
     return buildString {
         append(header)
-        history.forEach { message -> appendLine(renderMessage(message)) }
+        history.forEach { line -> appendLine(line) }
         append("Ассистент:")
     }
 }
@@ -221,23 +236,41 @@ private fun renderPrompt(prompt: Prompt, tools: List<ToolDescriptor>): String {
 /**
  * Оставляет исходный вопрос пользователя и столько последних ходов, сколько влезает в бюджет.
  *
- * Выбрасываются именно СТАРЫЕ результаты инструментов: свежие нужны, чтобы ответить, а вопрос
- * нужен, чтобы вообще понимать, на что отвечаем. Это не суммаризация — потерянное потеряно; для
- * агента с двумя-тремя шагами этого достаточно, для длинных диалогов понадобится честное сжатие
- * истории (в Koog для этого есть HistoryCompressionStrategy).
+ * Возвращает уже отрисованные строки, а не сообщения, потому что решение «сколько оставить» и
+ * решение «насколько подробно» — одно и то же решение: старый результат инструмента не
+ * выбрасывается, а ужимается до [COMPACT_TOOL_RESULT_CHARS] и только потом, если и так не влез,
+ * отбрасывается вместе со всем, что старше.
+ *
+ * Так было не всегда. Раньше старое просто выбрасывалось, и агент зацикливался: факт «Карбіон уже
+ * искали» исчезал из контекста, модель запрашивала его заново, каждый круг съедал два шага из
+ * двенадцати, и вопрос падал по maxIterations. Сжатие вместо выбрасывания держит вдвое больше
+ * ходов в том же окне — см. [COMPACT_TOOL_RESULT_CHARS].
+ *
+ * Это по-прежнему не суммаризация: ужатое ужато, отброшенное потеряно. Для длинных диалогов
+ * понадобится честное сжатие истории (в Koog для этого есть HistoryCompressionStrategy).
  */
-internal fun trimHistory(messages: List<Message>, budgetChars: Int): List<Message> {
-    if (messages.isEmpty()) return messages
+internal fun trimHistory(messages: List<Message>, budgetChars: Int): List<String> {
+    if (messages.isEmpty()) return emptyList()
 
-    val question = messages.first()
-    var used = renderMessage(question).length
-    val recent = ArrayDeque<Message>()
+    val question = renderMessage(messages.first())
+    var used = question.length
+    val recent = ArrayDeque<String>()
 
     for (message in messages.drop(1).reversed()) {
-        val cost = renderMessage(message).length + 1
-        if (used + cost > budgetChars) break
-        recent.addFirst(message)
-        used += cost
+        val full = renderMessage(message)
+        if (used + full.length + 1 <= budgetChars) {
+            recent.addFirst(full)
+            used += full.length + 1
+            continue
+        }
+        /*
+         * Полностью не влез — пробуем ужатым. Помогает только результатам инструментов: у всего
+         * остального renderMessage от лимита не зависит и вернёт ту же строку, тогда обрываем.
+         */
+        val compact = renderMessage(message, COMPACT_TOOL_RESULT_CHARS)
+        if (compact.length == full.length || used + compact.length + 1 > budgetChars) break
+        recent.addFirst(compact)
+        used += compact.length + 1
     }
 
     return listOf(question) + recent
@@ -247,6 +280,10 @@ private fun renderToolsInstructions(tools: List<ToolDescriptor>): String = build
     appendLine("У тебя есть доступ к инструментам. Чтобы вызвать инструмент, ответь СТРОГО в формате:")
     appendLine("<tool_call>{\"tool\": \"имя_инструмента\", \"args\": {...}}</tool_call>")
     appendLine("Не добавляй никакого другого текста рядом с этим тегом, если вызываешь инструмент.")
+    appendLine(
+        "За один ответ выполняется не больше $MAX_TOOL_CALLS_PER_RESPONSE вызовов. Если нужно " +
+            "больше — запроси ОСТАВШИЕСЯ следующим ответом, не повторяя уже выполненные."
+    )
     appendLine("Если ни один инструмент не нужен, ответь обычным текстом без тега <tool_call>.")
     appendLine()
     appendLine("Доступные инструменты:")
@@ -274,11 +311,14 @@ private fun renderType(type: ToolParameterType): String = when (type) {
     is ToolParameterType.AnyOf -> "один из нескольких типов"
 }
 
-internal fun renderMessage(message: Message): String = when (message) {
+internal fun renderMessage(
+    message: Message,
+    toolResultLimit: Int = MAX_TOOL_RESULT_CHARS
+): String = when (message) {
     is Message.User -> {
         val toolResults = message.parts.filterIsInstance<MessagePart.Tool.Result>()
         if (toolResults.isNotEmpty()) {
-            toolResults.joinToString("\n") { "Результат инструмента [${it.tool}]: ${truncate(it.output)}" }
+            toolResults.joinToString("\n") { "Результат инструмента [${it.tool}]: ${truncate(it.output, toolResultLimit)}" }
         } else {
             "Пользователь: ${message.textContent()}"
         }
@@ -474,7 +514,63 @@ private fun parseToolCalls(payload: String): List<MessagePart.Tool.Call> {
     }
 
     val asArray = runCatching { TOOL_CALL_JSON.parseToJsonElement("[$repaired]") }.getOrNull() as? JsonArray
-    return asArray?.mapNotNull { item -> (item as? JsonObject)?.let(::toToolCall) } ?: emptyList()
+    if (asArray != null) return asArray.mapNotNull { item -> (item as? JsonObject)?.let(::toToolCall) }
+
+    /*
+     * Последняя попытка: разобрать объекты по одному.
+     *
+     * Разбор JSON — всё или ничего, и один битый объект уносил с собой всю пачку. Дословная выдача
+     * POCO F3 на вопросе про крапчатость (третий объект оборван на полуслове, генерация упёрлась в
+     * потолок токенов):
+     *
+     *     {"tool": "searchKnowledge", "args": {"query": "крапчасть листьев томата"}},
+     *     {"tool": "webSearch", "args": {"query": "фунгицид для томата купить"}},
+     *     {"tool_call": "calculateDose", "args": {"areaValue":
+     *
+     * Первые два вызова исправны, но не выполнялся ни один: агент отдавал пользователю сырой JSON
+     * вместо ответа. Теперь целые объекты выполняются, битый отбрасывается.
+     */
+    return splitTopLevelObjects(repaired).mapNotNull { chunk ->
+        val element = runCatching { TOOL_CALL_JSON.parseToJsonElement(repairJson(chunk)) }.getOrNull()
+        (element as? JsonObject)?.let(::toToolCall)
+    }
+}
+
+/**
+ * Режет строку на объекты верхнего уровня по балансу фигурных скобок, не заглядывая внутрь строк.
+ * Оборванный хвост тоже возвращается — вдруг [repairJson] его починит; если нет, он просто не
+ * разберётся и выпадет.
+ */
+private fun splitTopLevelObjects(source: String): List<String> {
+    val objects = mutableListOf<String>()
+    var depth = 0
+    var start = -1
+    var inString = false
+    var escaped = false
+
+    for (index in source.indices) {
+        val char = source[index]
+        when {
+            escaped -> escaped = false
+            inString && char == '\\' -> escaped = true
+            char == '"' -> inString = !inString
+            inString -> Unit
+            char == '{' -> {
+                if (depth == 0) start = index
+                depth++
+            }
+            char == '}' -> {
+                depth--
+                if (depth == 0 && start >= 0) {
+                    objects += source.substring(start, index + 1)
+                    start = -1
+                }
+            }
+        }
+    }
+    if (depth > 0 && start >= 0) objects += source.substring(start)
+
+    return objects
 }
 
 /**

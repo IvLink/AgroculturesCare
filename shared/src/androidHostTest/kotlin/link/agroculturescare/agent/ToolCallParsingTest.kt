@@ -317,13 +317,20 @@ class ToolResultTruncationTest {
  * Вытеснение старого контекста: окно модели 4096 токенов, и без этого сессия упирается в
  * `FAILED_PRECONDITION: Prefill input length exceeds available state` (замерено на eval-прогоне).
  */
+/**
+ * Обрезка истории под окно контекста. Возвращает уже отрисованные строки: решение «что оставить» и
+ * решение «насколько подробно» здесь одно и то же.
+ */
 class TrimHistoryTest {
 
     @Test
     fun keepsEverythingWhenBudgetIsEnough() {
         val messages = listOf(user("вопрос"), toolResult("searchKnowledge", "результат"))
 
-        assertEquals(messages, trimHistory(messages, budgetChars = 10_000))
+        val trimmed = trimHistory(messages, budgetChars = 10_000)
+
+        assertEquals(2, trimmed.size)
+        assertTrue(trimmed[1].contains("результат"), "Получили: ${trimmed[1]}")
     }
 
     @Test
@@ -333,23 +340,63 @@ class TrimHistoryTest {
         val trimmed = trimHistory(messages, budgetChars = 50)
 
         assertEquals(1, trimmed.size, "Вопрос должен остаться даже когда всё остальное не влезло")
-        assertTrue(trimmed.single().textContent().contains("исходный вопрос"))
+        assertTrue(trimmed.single().contains("исходный вопрос"))
     }
 
+    /**
+     * Главное свойство: при нехватке бюджета старый результат УЖИМАЕТСЯ, а не исчезает.
+     *
+     * Именно исчезновение зацикливало агента — модель переставала видеть, что запрос уже
+     * выполнялся, и повторяла его, пока не кончались итерации (eval-вопрос [8]).
+     */
     @Test
-    fun dropsOldestResultsAndKeepsRecentOnes() {
+    fun compactsTheOldResultInsteadOfDroppingIt() {
         val messages = listOf(
             user("вопрос"),
-            toolResult("searchKnowledge", "СТАРОЕ ${"х".repeat(400)}"),
-            toolResult("webSearch", "СВЕЖЕЕ ${"y".repeat(400)}")
+            toolResult("searchKnowledge", "СТАРОЕ " + "х".repeat(1000)),
+            toolResult("webSearch", "СВЕЖЕЕ " + "y".repeat(1000))
         )
 
-        val trimmed = trimHistory(messages, budgetChars = 600)
+        val trimmed = trimHistory(messages, budgetChars = 1500)
 
-        assertEquals(2, trimmed.size)
-        // У сообщения с результатом инструмента нет текстовых частей, поэтому смотрим сам результат.
-        val survived = trimmed[1].parts.filterIsInstance<MessagePart.Tool.Result>().single()
-        assertTrue(survived.output.contains("СВЕЖЕЕ"), "Ожидали, что уцелеет свежий результат")
+        assertEquals(3, trimmed.size, "Старый результат должен уцелеть в ужатом виде: $trimmed")
+        assertTrue(trimmed[1].contains("СТАРОЕ"), "Получили: ${trimmed[1]}")
+        assertTrue(trimmed[1].contains("обрезано"), "Старый результат обязан быть ужат: ${trimmed[1]}")
+        assertTrue(
+            trimmed[1].length < trimmed[2].length,
+            "Ужатый старый должен быть короче полного свежего: ${trimmed[1].length} против ${trimmed[2].length}"
+        )
+        assertTrue(trimmed[2].contains("СВЕЖЕЕ"), "Свежий результат обязан остаться полным")
+    }
+
+    /** Если не влезает даже ужатым — отбрасываем его и всё, что старше. */
+    @Test
+    fun dropsWhatDoesNotFitEvenCompacted() {
+        val messages = listOf(
+            user("вопрос"),
+            toolResult("searchKnowledge", "СТАРОЕ " + "х".repeat(1000)),
+            toolResult("webSearch", "СВЕЖЕЕ " + "y".repeat(1000))
+        )
+
+        val trimmed = trimHistory(messages, budgetChars = 1100)
+
+        assertEquals(2, trimmed.size, "Получили: $trimmed")
+        assertTrue(trimmed[1].contains("СВЕЖЕЕ"), "Ожидали, что уцелеет свежий результат")
+    }
+
+    /** Ужимать нечего у обычного текста — такое сообщение либо влезает целиком, либо отбрасывается. */
+    @Test
+    fun doesNotPretendToCompactPlainText() {
+        val messages = listOf(
+            user("вопрос"),
+            assistant("рассуждение ассистента " + "з".repeat(2000)),
+            toolResult("webSearch", "СВЕЖЕЕ")
+        )
+
+        val trimmed = trimHistory(messages, budgetChars = 300)
+
+        assertEquals(2, trimmed.size, "Получили: $trimmed")
+        assertTrue(trimmed[1].contains("СВЕЖЕЕ"))
     }
 
     @Test
@@ -364,6 +411,25 @@ class TrimHistoryTest {
  */
 class MalformedToolCallShapesTest {
 
+
+    /**
+     * Пачка вызовов, у которой последний объект оборван на полуслове: генерация упёрлась в потолок
+     * токенов. Дословная выдача POCO F3 на вопросе про крапчатость.
+     *
+     * Разбор JSON — всё или ничего, поэтому один битый объект уносил с собой и два исправных: не
+     * выполнялось ничего, а пользователь получал сырой JSON вместо ответа.
+     */
+    @Test
+    fun executesTheIntactCallsWhenTheLastOneIsCutOff() {
+        val calls = toolCallsOf(
+            """{"tool": "searchKnowledge", "args": {"query": "крапчасть листьев томата"}}, """ +
+                """{"tool": "webSearch", "args": {"query": "фунгицид для томата купить"}}, """ +
+                """{"tool_call": "calculateDose", "args": {"areaValue":"""
+        )
+
+        assertEquals(listOf("searchKnowledge", "webSearch"), calls.map { it.tool })
+        assertTrue(calls.first().args.contains("крапчасть листьев томата"), "Получили: ${calls.first().args}")
+    }
     /**
      * Дословная выдача с прогона: открывающий тег на месте, а закрывающий написан с опечаткой
      * (`<tool_call|>`), из-за чего мусорный хвост попадал внутрь JSON и ломал разбор.
