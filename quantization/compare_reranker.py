@@ -33,6 +33,7 @@ BUILDS = {
     "наша per-tensor": PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8.onnx",
     "наша per-channel": PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8_perchannel.onnx",
     # per_channel=True + reduce_range=True — рецепт авторов, воспроизведён побайтово.
+    "static int8": PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_static_int8.onnx",
     "наша = авторская": PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_dynamic_int8_perchannel_reduced.onnx",
 }
 
@@ -87,19 +88,19 @@ def main() -> None:
         session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
         logits, elapsed = score_all(session, pairs)
         results[name] = logits
-        print(f"{name:<18} {build_size(path) / 1024**2:8.1f} МиБ   {elapsed * 1000:7.1f} мс на все пары")
+        print(f"{name:<20} {build_size(path) / 1024**2:8.1f} МиБ   {elapsed * 1000:7.1f} мс на все пары")
 
     reference = results.get("fp32 (эталон)")
     print()
-    header = f"{'#':<3} {'вопрос':<36}" + "".join(f"{name:>24}" for name in results)
+    header = f"{'#':<3} {'вопрос':<28}" + "".join(f"{name:>22}" for name in results)
     print(header)
     print("-" * len(header))
 
     for index, pair in enumerate(pairs):
-        row = f"{index:<3} {pair['query'][:34]:<36}"
+        row = f"{index:<3} {pair['query'][:26]:<28}"
         for name, logits in results.items():
             value = logits[index]
-            row += f"{value:>10.4f} / {sigmoid(value):.3f}".rjust(24)
+            row += f"{value:>10.4f} / {sigmoid(value):.3f}".rjust(22)
         print(row)
 
     if reference is None:
@@ -114,7 +115,7 @@ def main() -> None:
             1 for a, b in zip(logits, reference) if (sigmoid(a) >= 0.3026) != (sigmoid(b) >= 0.3026)
         )
         print(
-            f"  {name:<18} максимум {max(deltas):.4f}, среднее {sum(deltas) / len(deltas):.4f}, "
+            f"  {name:<20} максимум {max(deltas):.4f}, среднее {sum(deltas) / len(deltas):.4f}, "
             f"смен решения по порогу 0.3026: {flips} из {len(deltas)}"
         )
 
