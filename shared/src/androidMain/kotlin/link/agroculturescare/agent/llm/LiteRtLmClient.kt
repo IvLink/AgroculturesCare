@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import link.agroculturescare.llm.GemmaEngine
@@ -476,8 +477,26 @@ private fun parseToolCalls(payload: String): List<MessagePart.Tool.Call> {
     return asArray?.mapNotNull { item -> (item as? JsonObject)?.let(::toToolCall) } ?: emptyList()
 }
 
+/**
+ * Под каким ключом лежит имя инструмента. Штатный — `tool`, но в пакетном вызове модель с третьего
+ * объекта сбивается на `tool_call`, то есть на имя обёртывающего тега. Дословная выдача POCO F3 на
+ * eval-вопросе [8] («какой из препаратов выбрать», четыре webSearch подряд):
+ *
+ *     {"tool": "webSearch", "args": {"query":"Карбіон купить"}},
+ *     {"tool": "webSearch", "args": {"query":"Ревус Топ купить"}},
+ *     {"tool_call": "webSearch", "args": {"query":"Вальтер купить"}},
+ *     {"tool_call": "webSearch", "args": {"query":"Курзат Р купить"}}
+ *
+ * Два последних вызова молча пропадали. Агент не получал их результатов, повторял те же запросы и
+ * упирался в maxIterations — вопрос падал с AIAgentMaxNumberOfIterationsReachedException, дважды
+ * подряд. Симптом выглядел как нехватка бюджета шагов, причина была в разборе.
+ */
+private val TOOL_NAME_KEYS = listOf("tool", "tool_call")
+
 private fun toToolCall(element: JsonObject): MessagePart.Tool.Call? {
-    val toolName = element["tool"]?.jsonPrimitive?.contentOrNull ?: return null
+    val toolName = TOOL_NAME_KEYS.firstNotNullOfOrNull { key ->
+        (element[key] as? JsonPrimitive)?.contentOrNull
+    } ?: return null
 
     /*
      * Штатная форма — аргументы во вложенном "args". Но модель их периодически кладёт на верхний
@@ -485,7 +504,7 @@ private fun toToolCall(element: JsonObject): MessagePart.Tool.Call? {
      * случае инструмент вызывался вообще без аргументов, то есть заведомо впустую.
      */
     val args = element["args"] as? JsonObject
-        ?: JsonObject(element.filterKeys { it != "tool" })
+        ?: JsonObject(element.filterKeys { it !in TOOL_NAME_KEYS })
 
     return MessagePart.Tool.Call(tool = toolName, args = args)
 }

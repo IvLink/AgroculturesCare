@@ -74,6 +74,19 @@ private fun conversationConfig() = ConversationConfig(
 )
 
 /**
+ * Один файл весов на оба бэкенда.
+ *
+ * У litert-community есть отдельная GPU-сборка `gemma-4-E2B-it-gpu.litertlm` — на 580 МБ легче и
+ * с виду ровно то, что нужно. На POCO F3 она выдаёт мусор: вперемешку деванагари, иероглифные
+ * скобки и обрывки слов (`<удаफ्राЦена/>`). Виноват не Adreno: тот же GPU-бэкенд на ЭТИХ весах
+ * отвечает связно, см. GpuWeightsProbeTest — проба гоняет один вопрос тремя парами
+ * «бэкенд + веса» и разделяет причины.
+ *
+ * Поэтому GPU работает на CPU-сборке, а `-gpu` файл не используется вовсе.
+ */
+private const val MODEL_FILE_NAME = "gemma-4-E2B-it.litertlm"
+
+/**
  * Обёртка над LiteRT-LM: держит одну [Conversation] (сессию) на весь свой жизненный цикл,
  * поэтому история диалога и KV-cache переживают несколько вызовов ask()/askStream() подряд.
  * Чтобы начать разговор с чистого листа (сбросить KV-cache) — [resetSession].
@@ -135,7 +148,7 @@ class GemmaEngine(private val engine: Engine, val backend: LlmBackend = LlmBacke
         fun fromFile(
             context: Context,
             backend: LlmBackend = LlmBackend.CPU,
-            modelFileName: String = backend.modelFileName
+            modelFileName: String = MODEL_FILE_NAME
         ): GemmaEngine {
             val modelFile = File(context.filesDir, modelFileName)
             check(modelFile.exists()) {

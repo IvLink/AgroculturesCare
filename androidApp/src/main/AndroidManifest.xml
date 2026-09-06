@@ -36,6 +36,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          С Android 12 приложение обязано перечислить вендорные нативные библиотеки, которые
+          собирается загружать. Без этой строки LLM_BACKEND=GPU не работает даже там, где OpenCL
+          есть: на POCO F3 /vendor/lib64/libOpenCL.so присутствует и перечислен в
+          /vendor/etc/public.libraries.txt, но System.load() отвечает «not accessible for the
+          namespace "clns-4"», а LiteRT-LM превращает это в невнятное «Can not find OpenCL library
+          on this device». Проверено обеими сторонами — см. OpenClAvailabilityProbeTest.
+
+          required="false": на устройстве без OpenCL APK обязан ставиться и работать на CPU.
+        -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
     </application>
 
 </manifest>

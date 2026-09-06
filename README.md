@@ -157,25 +157,11 @@ they carry a different title, so a different slot.
 
 ### On-device LLM (LiteRT-LM)
 
-`shared` uses LiteRT-LM with **Gemma 4 E2B** for on-device text generation. The model is too large
-for `assets`/git — download it manually and push it to the app's private storage on the
-device/emulator (not `adb push`-able directly: internal storage requires `run-as` on a debug build).
-
-**Which file depends on the backend**, and the two are not interchangeable — `LlmBackend.modelFileName`
-holds the mapping:
-
-| `LLM_BACKEND` | File | Size |
-|---|---|---|
-| `CPU` (default) | [gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm) | 2.59 GB |
-| `GPU` | [gemma-4-E2B-it-gpu.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-gpu.litertlm) | 2.01 GB |
-
-They are not interchangeable in both directions: the GPU file carries `backend_constraint: gpu_artisan`
-and will not run on CPU, while the CPU file loads under a GPU backend without complaint and only
-diverges at the first inference. The GPU build is also **text-only** — it drops the vision and audio
-encoders the CPU build carries, which is where its 580 MB go. That costs nothing here: images reach
-the pipeline as YOLO labels, never as pixels handed to Gemma.
-
-Push it onto the device, then copy it into the app's `filesDir`:
+`shared` uses LiteRT-LM with **Gemma 4 E2B** for on-device text generation. The model (2.59 GB) is
+too large for `assets`/git — download
+[gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm)
+manually and push it to the app's private storage (not `adb push`-able directly: internal storage
+requires `run-as` on a debug build):
 
 ```sh
 adb push gemma-4-E2B-it.litertlm /data/local/tmp/
@@ -185,7 +171,7 @@ adb shell rm /data/local/tmp/gemma-4-E2B-it.litertlm
 
 For instrumented tests the target is the test app instead: `run-as link.agroculturescare.shared.test`.
 
-The backend is chosen once, from `LLM_BACKEND` in `local.properties`, and reaches the app through
+**Backend.** `LLM_BACKEND` in `local.properties` (`CPU` | `GPU`) reaches the app through
 `BuildConfig`/`ConfigModule` and the instrumented tests through the generated `TestSecrets` — the
 same route as `RERANK_MODE`. Defaults to `CPU`.
 
@@ -194,10 +180,34 @@ same route as `RERANK_MODE`. Defaults to `CPU`.
 LLM_BACKEND=CPU
 ```
 
-**`GPU` needs an OpenCL driver on the device**, and the Android emulator has none — the run dies
-with `Can not find OpenCL library on this device` on the *first inference*, not at load time.
-Nothing falls back silently, which is the one good thing here: a GPU run that reports success
-really did run on the GPU. See [docs/gpu-backend.md](docs/gpu-backend.md).
+Measured on a POCO F3 (Adreno 650), same weights, `maxNumTokens = 4096`:
+
+| | CPU | GPU |
+|---|---|---|
+| prefill | 122.5 tok/s | 173.8–232.8 tok/s |
+| decode | 13.94 tok/s | 13.14–13.55 tok/s |
+| time to first token (agent-sized prompt) | 8.36 s | 4.44–5.91 s |
+| engine load, warm cache | 1.9 s | 15.5–20.9 s |
+| peak PSS (`GemmaSmokeTest`) | 2042 MB | 1874 MB |
+
+GPU roughly doubles prefill and saves ~170 MB, and pays for it with a **13-second-slower engine
+load that does not go away** — its `mldrift_weight_cache.bin` stays at 336 bytes, so the weights are
+re-uploaded to the GPU on every start. `CPU` remains the default until that trade is decided against
+real session lengths; all instrumented tests pass on both.
+
+**Do not use the `-gpu` model build.** litert-community publishes
+`gemma-4-E2B-it-gpu.litertlm` (2.01 GB, text-only, `backend_constraint: gpu_artisan`), and on the
+POCO F3 it emits garbage — Devanagari, CJK brackets and word fragments (`<удаफ्राЦена/>`). The GPU
+execution path is fine; the build is not. `GpuWeightsProbeTest` separates the two by running one
+question through three backend/weights pairs.
+
+**`GPU` needs OpenCL, declared in the manifest.** The emulator has no OpenCL driver at all. A phone
+that has one still refuses to load it unless the app declares
+`<uses-native-library android:name="libOpenCL.so" android:required="false"/>` — Android 12+
+requirement; without it `System.load` reports `not accessible for the namespace "clns-4"` and
+LiteRT-LM turns that into a misleading `Can not find OpenCL library on this device`. Nothing falls
+back to CPU silently, so a green GPU run really did run on the GPU. See
+[docs/gpu-backend.md](docs/gpu-backend.md).
 
 ### Web search (Serper)
 

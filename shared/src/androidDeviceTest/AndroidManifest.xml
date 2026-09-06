@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  С Android 12 (API 31) приложение обязано перечислить вендорные нативные библиотеки, которые
+  собирается загружать, — иначе динамический загрузчик их просто не видит. Замерено на POCO F3:
+  файл /vendor/lib64/libOpenCL.so есть и перечислен в /vendor/etc/public.libraries.txt, но
+  System.load() отвечает «not accessible for the namespace "clns-4"», а LiteRT-LM превращает это
+  в невнятное «Can not find OpenCL library on this device».
+
+  required="false" — на устройстве без OpenCL (эмулятор) APK обязан ставиться и работать на CPU.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+    </application>
+</manifest>

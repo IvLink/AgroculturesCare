@@ -212,6 +212,38 @@ class MultipleToolCallsTest {
         assertTrue(call.args.contains("томат | фунгицид"), "Получили: ${call.args}")
     }
 
+    /**
+     * В пакетном вызове модель с третьего объекта сбивается с ключа "tool" на "tool_call" — имя
+     * обёртывающего тега. Дословная выдача POCO F3 на eval-вопросе про выбор из четырёх препаратов.
+     *
+     * Здесь чужой ключ стоит ПЕРВЫМ, и это не искусственность, а единственная форма, в которой
+     * дефект виден: исполняется максимум [MAX_TOOL_CALLS_PER_RESPONSE] вызова, поэтому объект,
+     * оказавшийся третьим, всё равно не дошёл бы до инструмента. А первый — теряется целиком.
+     */
+    @Test
+    fun parsesCallWhoseKeyIsTheTagNameInstead() {
+        val calls = toolCallsOf(
+            """<tool_call>{"tool_call": "webSearch", "args": {"query":"Вальтер купить"}},""" +
+                """{"tool": "searchKnowledge", "args": {"query":"фитофтороз"}}</tool_call>"""
+        )
+
+        assertEquals(listOf("webSearch", "searchKnowledge"), calls.map { it.tool })
+        assertTrue(calls.first().args.contains("Вальтер купить"), "Получили: ${calls.first().args}")
+    }
+
+    /**
+     * Тот же чужой ключ, но аргументы на верхнем уровне — тогда "tool_call" обязан выпасть из них
+     * так же, как выпадает "tool", иначе имя инструмента уедет в запрос.
+     */
+    @Test
+    fun doesNotLeakTheTagNameKeyIntoTopLevelArguments() {
+        val call = toolCallsOf("""<tool_call>{"tool_call": "searchKnowledge", "query": "антракноз"}</tool_call>""").single()
+
+        assertEquals("searchKnowledge", call.tool)
+        assertTrue(call.args.contains("антракноз"), "Получили: ${call.args}")
+        assertTrue(!call.args.contains("searchKnowledge"), "Имя инструмента просочилось в аргументы: ${call.args}")
+    }
+
     @Test
     fun parsesSeveralSeparateToolCallBlocks() {
         val calls = toolCallsOf(
