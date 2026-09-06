@@ -121,7 +121,7 @@ class AgentIntegrationTest {
          * когда механизм не сработал.
          */
         assertTrue(
-            !answer.contains("tool_call") && !answer.contains("\"tool\"") && !answer.trimStart().startsWith("{"),
+            !looksLikeUnexecutedToolCall(answer),
             "Агент вернул невыполненный вызов инструмента вместо ответа — значит <tool_call> не " +
                 "распарсился (сырую выдачу модели ищи в logcat, LiteRtLmClient): $answer"
         )

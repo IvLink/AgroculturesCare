@@ -24,7 +24,12 @@ import link.agroculturescare.llm.MAX_CONTEXT_TOKENS
 
 private const val TOOL_CALL_OPEN = "<tool_call>"
 private const val TOOL_CALL_CLOSE = "</tool_call>"
-private val TOOL_CALL_JSON = Json { ignoreUnknownKeys = true }
+/*
+ * isLenient — не послабление ради удобства, а разбор реальной выдачи: модель пишет ключ без
+ * кавычек (`{query: "антракноз"}` вместо `{"query": ...}`). Строгий парсер на этом падал, и вызов
+ * терялся целиком.
+ */
+private val TOOL_CALL_JSON = Json { ignoreUnknownKeys = true; isLenient = true }
 
 /** Любая разметка вида <tool_call>, </tool_call> и её опечатки вроде <tool_call|>. */
 private val TOOL_CALL_TAG_REGEX = Regex("</?tool_call[^>]*>")
@@ -171,7 +176,7 @@ class LiteRtLmClient(private val engine: GemmaEngine) : LLMClient() {
         println("продолжение сессии: $fitsInSession, отправлено символов: ${text.length}")
         println("raw response: $rawResponse")
         println("=====================================")
-        parseAssistantMessage(rawResponse)
+        parseAssistantMessage(rawResponse, tools.map { it.name })
     }
 
     override suspend fun moderate(prompt: Prompt, model: LLModel): ModerationResult =
@@ -280,6 +285,19 @@ private fun renderToolsInstructions(tools: List<ToolDescriptor>): String = build
     appendLine("У тебя есть доступ к инструментам. Чтобы вызвать инструмент, ответь СТРОГО в формате:")
     appendLine("<tool_call>{\"tool\": \"имя_инструмента\", \"args\": {...}}</tool_call>")
     appendLine("Не добавляй никакого другого текста рядом с этим тегом, если вызываешь инструмент.")
+    /*
+     * Формулировка проверена вживую, и «улучшать» её без замера нельзя.
+     *
+     * Пробовали заменить на «вызывай РОВНО ОДИН инструмент» — в расчёте на то, что весь пойманный
+     * за день брак разбора это формы ПАКЕТА вызовов, а одиночный вызов модель пишет корректно.
+     * Вышло наоборот: модель перестала попадать в формат вовсе и начала выносить имя инструмента
+     * ЗА пределы JSON — `<tool_call>searchKnowledge,{"query": "фитофтороз"}</tool_call>`. Пять
+     * вопросов eval-набора из десяти вернули невыполненный вызов вместо ответа.
+     *
+     * Урок не в конкретных словах: 2B-модель держится за образец рядом с примером формата, и
+     * перефразировка соседней строки её сбивает. Менять — только с прогоном eval, и смотреть на
+     * ответы, а не на зелёный цвет.
+     */
     appendLine(
         "За один ответ выполняется не больше $MAX_TOOL_CALLS_PER_RESPONSE вызовов. Если нужно " +
             "больше — запроси ОСТАВШИЕСЯ следующим ответом, не повторяя уже выполненные."
@@ -338,9 +356,23 @@ internal fun renderMessage(
     is Message.System -> ""
 }
 
-internal fun parseAssistantMessage(rawText: String): Message.Assistant {
-    val toolCalls = extractToolCallPayloads(rawText)
-        .flatMap { parseToolCalls(it) }
+/**
+ * [toolNames] нужны для одной конкретной формы брака — имени инструмента ЗА пределами JSON:
+ *
+ *     <tool_call>webSearch{query: "фунгицид для томата купить"}</tool_call>
+ *     <tool_call>searchKnowledge,{"query": "фитофтороз томата"}</tool_call>
+ *
+ * Опознать такое по одной только форме нельзя: «слово, за которым идёт `{`» встречается и в
+ * обычном тексте. Поэтому сверяемся со списком реальных инструментов — он есть у вызывающего кода
+ * (Koog передаёт его в execute). Пустой список по умолчанию оставлен для host-тестов, которые
+ * проверяют формы, не зависящие от имён.
+ */
+internal fun parseAssistantMessage(
+    rawText: String,
+    toolNames: List<String> = emptyList()
+): Message.Assistant {
+    val toolCalls = extractToolCallPayloads(rawText, toolNames)
+        .flatMap { parseToolCalls(it, toolNames) }
         .take(MAX_TOOL_CALLS_PER_RESPONSE)
 
     return if (toolCalls.isNotEmpty()) {
@@ -362,7 +394,7 @@ internal fun parseAssistantMessage(rawText: String): Message.Assistant {
  * Блоков может быть несколько: модель иногда планирует сразу несколько инструментов, и Koog
  * это штатно поддерживает (несколько [MessagePart.Tool.Call] в одном ответе).
  */
-private fun extractToolCallPayloads(rawText: String): List<String> {
+private fun extractToolCallPayloads(rawText: String, toolNames: List<String>): List<String> {
     val payloads = mutableListOf<String>()
     var searchFrom = 0
 
@@ -409,10 +441,29 @@ private fun extractToolCallPayloads(rawText: String): List<String> {
      * JSON его не осилит, там остаются буквы.
      */
     val withoutMarkup = stripCodeFences(rawText.replace(TOOL_CALL_TAG_REGEX, "").trim())
-    val start = BARE_TOOL_CALL_REGEX.find(withoutMarkup)?.range?.first ?: return emptyList()
+    val start = BARE_TOOL_CALL_REGEX.find(withoutMarkup)?.range?.first
+        ?: nameOutsideJsonIndex(withoutMarkup, toolNames)
+        ?: return emptyList()
 
     return listOf(withoutMarkup.substring(start).replace(TAG_REMNANT_REGEX, "").trim())
 }
+
+/**
+ * Где в тексте начинается вызов, у которого имя инструмента вынесено ЗА пределы JSON.
+ *
+ * Дословная выдача POCO F3, конец связного ответа про чёрную ножку:
+ *
+ *     Для получения актуальной информации ... я проведу поиск в интернете.
+ *
+ *     webSearch{query: "фунгицид для томата купить"}</call>
+ *
+ * [BARE_TOOL_CALL_REGEX] такое не находит — там нет `{"tool"`, — и весь ответ вместе с сырым
+ * вызовом уезжал пользователю. Опознаём по списку реальных инструментов, а не по форме «слово плюс
+ * скобка»: последняя встречается и в обычном тексте.
+ */
+private fun nameOutsideJsonIndex(text: String, toolNames: List<String>): Int? = toolNames
+    .mapNotNull { name -> Regex("""\b${Regex.escape(name)}\s*,?\s*\{""").find(text)?.range?.first }
+    .minOrNull()
 
 private fun stripCodeFences(text: String): String {
     var result = text.trim()
@@ -523,8 +574,28 @@ private fun stripToolCallMarkup(text: String): String =
  * выдавала `{...}, {...}, {...}` внутри одного тега (см. docs/function-calling.md). Поэтому сначала
  * пробуем разобрать как есть, а если не вышло — как элементы массива.
  */
-private fun parseToolCalls(payload: String): List<MessagePart.Tool.Call> {
-    val repaired = repairJson(payload)
+/**
+ * Возвращает имя инструмента внутрь JSON, если модель вынесла его наружу.
+ *
+ *     webSearch{query: "фунгицид купить"}     ->  {"tool": "webSearch", "args": {query: "..."}}
+ *     searchKnowledge,{"query": "фитофтороз"} ->  {"tool": "searchKnowledge", "args": {...}}
+ *
+ * Обе формы — дословная выдача POCO F3. Сверяемся со списком реальных инструментов: без него
+ * пришлось бы считать вызовом любое слово перед `{`, а такое встречается и в обычном тексте.
+ * Незакавыченный ключ (`query:` вместо `"query":`) разбирается сам — у [TOOL_CALL_JSON] включён
+ * isLenient.
+ */
+private fun liftNameIntoJson(payload: String, toolNames: List<String>): String {
+    val trimmed = payload.trim()
+    val name = toolNames.firstOrNull { trimmed.startsWith(it) } ?: return payload
+    val rest = trimmed.removePrefix(name).trimStart().removePrefix(",").trimStart()
+    if (!rest.startsWith("{")) return payload
+
+    return """{"tool": "$name", "args": $rest}"""
+}
+
+private fun parseToolCalls(payload: String, toolNames: List<String>): List<MessagePart.Tool.Call> {
+    val repaired = repairJson(liftNameIntoJson(payload, toolNames))
 
     when (val element = runCatching { TOOL_CALL_JSON.parseToJsonElement(repaired) }.getOrNull()) {
         is JsonObject -> return listOfNotNull(toToolCall(element))
@@ -549,9 +620,43 @@ private fun parseToolCalls(payload: String): List<MessagePart.Tool.Call> {
      * Первые два вызова исправны, но не выполнялся ни один: агент отдавал пользователю сырой JSON
      * вместо ответа. Теперь целые объекты выполняются, битый отбрасывается.
      */
-    return splitTopLevelObjects(repaired).mapNotNull { chunk ->
+    val oneByOne = splitTopLevelObjects(repaired).mapNotNull { chunk ->
         val element = runCatching { TOOL_CALL_JSON.parseToJsonElement(repairJson(chunk)) }.getOrNull()
         (element as? JsonObject)?.let(::toToolCall)
+    }
+    if (oneByOne.isNotEmpty()) return oneByOne
+
+    return fanOutExtraArgumentSets(repaired)
+}
+
+/**
+ * Начало вызова: `{"tool": "имя", "args":`. Кавычки и `tool_call` вместо `tool` допускаются —
+ * обе вольности модель себе позволяет, и обе уже встречались живьём.
+ */
+private val CALL_HEADER_REGEX =
+    Regex("""^\s*\{\s*"?tool(?:_call)?"?\s*:\s*"?([A-Za-z_][A-Za-z0-9_]*)"?\s*,\s*"?args"?\s*:\s*""")
+
+/**
+ * Разбирает вызов, к которому модель дописала лишние наборы аргументов вместо новых вызовов.
+ *
+ * Дословная выдача POCO F3 на eval-вопросе [8] («какой из четырёх препаратов выбрать»), и это не
+ * случайность: при жадном декодировании форма воспроизводится на этом вопросе стабильно.
+ *
+ *     {"tool": "webSearch", "args": {"query": "Карбіон купить"},
+ *                                   {"query": "Ревус Топ купить"},
+ *                                   {"query": "Вальтер купить"}}
+ *
+ * После первого набора идут объекты там, где обязан быть ключ, — это не JSON, и починить его
+ * скобками нельзя. Но намерение однозначно: тот же инструмент, несколько наборов аргументов.
+ * Разворачиваем в отдельные вызовы; лишние отсечёт [MAX_TOOL_CALLS_PER_RESPONSE].
+ */
+private fun fanOutExtraArgumentSets(repaired: String): List<MessagePart.Tool.Call> {
+    val header = CALL_HEADER_REGEX.find(repaired) ?: return emptyList()
+    val toolName = header.groupValues[1]
+
+    return splitTopLevelObjects(repaired.substring(header.range.last + 1)).mapNotNull { chunk ->
+        val element = runCatching { TOOL_CALL_JSON.parseToJsonElement(repairJson(chunk)) }.getOrNull()
+        (element as? JsonObject)?.let { MessagePart.Tool.Call(tool = toolName, args = it) }
     }
 }
 

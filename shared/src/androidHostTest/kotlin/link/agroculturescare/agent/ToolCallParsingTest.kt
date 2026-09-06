@@ -170,6 +170,15 @@ private fun toolCallsOf(rawText: String): List<MessagePart.Tool.Call> =
     parseAssistantMessage(rawText).parts.filterIsInstance<MessagePart.Tool.Call>()
 
 /**
+ * Разбор с известным списком инструментов. Нужен там, где имя инструмента вынесено за пределы
+ * JSON: отличить `webSearch{...}` от обычного слова перед скобкой можно только по списку.
+ */
+private fun toolCallsOf(rawText: String, toolNames: List<String>): List<MessagePart.Tool.Call> =
+    parseAssistantMessage(rawText, toolNames).parts.filterIsInstance<MessagePart.Tool.Call>()
+
+private val REAL_TOOL_NAMES = listOf("searchKnowledge", "webSearch", "calculateDose")
+
+/**
  * Koog штатно поддерживает несколько tool call'ов в одном ответе. Модель этим пользуется, а
  * парсер раньше брал только первый — на eval-прогоне это превращало весь ответ в мусор.
  */
@@ -411,6 +420,72 @@ class TrimHistoryTest {
  */
 class MalformedToolCallShapesTest {
 
+
+    /**
+     * Модель дописала лишние наборы аргументов вместо новых вызовов. Дословная выдача POCO F3 на
+     * eval-вопросе про выбор из четырёх препаратов — форма воспроизводится там стабильно.
+     *
+     * После первого набора идут объекты там, где обязан быть ключ. Это не JSON и скобками не
+     * чинится, но намерение однозначно: тот же инструмент, разные аргументы.
+     */
+    @Test
+    fun fansOutExtraArgumentSetsIntoSeparateCalls() {
+        val calls = toolCallsOf(
+            """{"tool": "webSearch", "args": {"query": "Карбіон фунгицид купить"}, """ +
+                """{"query": "Ревус Топ фунгицид купить"}, {"query": "Вальтер фунгицид купить"}}"""
+        )
+
+        assertEquals(listOf("webSearch", "webSearch"), calls.map { it.tool })
+        assertTrue(calls[0].args.contains("Карбіон"), "Получили: ${calls[0].args}")
+        assertTrue(calls[1].args.contains("Ревус Топ"), "Получили: ${calls[1].args}")
+    }
+
+    /**
+     * Имя инструмента вынесено ЗА пределы JSON, ключ без кавычек. Дословная выдача POCO F3 на
+     * вопросе про чёрную ножку — вызов стоял в конце связного текста, без открывающего тега:
+     *
+     *     ...я проведу поиск в интернете.
+     *
+     *     webSearch{query: "фунгицид для томата купить"}</call>
+     *
+     * Не находилось ничего: BARE_TOOL_CALL_REGEX ищет `{"tool"`, а его здесь нет. Весь ответ
+     * вместе с сырым вызовом уезжал пользователю.
+     */
+    @Test
+    fun parsesCallWhoseNameSitsOutsideTheJson() {
+        val calls = toolCallsOf(
+            "Информация о затратах не найдена в базе знаний.\n\n" +
+                "Для получения актуальной информации я проведу поиск в интернете.\n\n" +
+                """webSearch{query: "фунгицид для томата купить"}</call>""",
+            REAL_TOOL_NAMES
+        )
+
+        assertEquals(listOf("webSearch"), calls.map { it.tool })
+        assertTrue(calls.single().args.contains("фунгицид для томата купить"), "Получили: ${calls.single().args}")
+    }
+
+    /** Та же форма, но с запятой после имени и внутри тега — тоже живая выдача. */
+    @Test
+    fun parsesCallWhoseNameIsSeparatedByAComma() {
+        val calls = toolCallsOf(
+            """<tool_call>searchKnowledge,{"query": "фитофтороз томата"}</tool_call>""",
+            REAL_TOOL_NAMES
+        )
+
+        assertEquals(listOf("searchKnowledge"), calls.map { it.tool })
+        assertTrue(calls.single().args.contains("фитофтороз томата"), "Получили: ${calls.single().args}")
+    }
+
+    /**
+     * Слово перед скобкой, которое НЕ является инструментом, вызовом не считается — иначе обычный
+     * текст начал бы исполняться. Ровно поэтому опознание идёт по списку, а не по форме.
+     */
+    @Test
+    fun doesNotTreatAnArbitraryWordBeforeABraceAsACall() {
+        val text = """Формула такая: площадь{га} умножается на норму."""
+
+        assertEquals(emptyList(), toolCallsOf(text, REAL_TOOL_NAMES))
+    }
 
     /**
      * Псевдо-тег с мусором внутри: `</args:}>`. Дословная выдача POCO F3 на вопросе про

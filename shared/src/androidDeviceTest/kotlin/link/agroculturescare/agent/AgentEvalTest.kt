@@ -166,11 +166,12 @@ class AgentEvalTest {
             if (answer.isBlank()) failures += "[$index] ${question.text} -> пустой ответ"
 
             /*
-             * Невыполненный вызов инструмента — это не ответ, а поломка разбора. Раньше он
-             * проходил: eval требовал лишь «не упало и не пусто», а сырой <tool_call> оба условия
-             * выполняет. Ровно так дефект и просочился (см. docs/function-calling.md).
+             * Невыполненный вызов инструмента — это не ответ, а поломка разбора. Раньше eval
+             * требовал лишь «не упало и не пусто», а сырой <tool_call> оба условия выполняет
+             * (см. docs/function-calling.md). Формы, которые проверка обязана ловить, перечислены
+             * в [looksLikeUnexecutedToolCall].
              */
-            if (answer.contains("tool_call") || answer.contains("\"tool\"")) {
+            if (looksLikeUnexecutedToolCall(answer)) {
                 failures += "[$index] ${question.text} -> вернулся невыполненный вызов инструмента: " +
                     answer.take(200)
             }
@@ -196,3 +197,29 @@ private fun createHttpClient(): HttpClient = HttpClient(CIO) {
         socketTimeoutMillis = 15_000L
     }
 }
+
+private val TOOL_NAMES = listOf("searchKnowledge", "webSearch", "calculateDose")
+
+/**
+ * Похож ли «ответ» на невыполненный вызов инструмента.
+ *
+ * Проверка `contains("tool_call") || contains("\"tool\"")` оказалась дырявой: модель выносит имя
+ * инструмента ЗА пределы JSON, и тогда в тексте нет ни одной из этих подстрок. Дословная выдача
+ * POCO F3 — пять вопросов eval-набора из десяти:
+ *
+ *     searchKnowledge,{"query": "фитофтороз томата"}
+ *     searchKnowledge{query: "антракноз"}
+ *     webSearch{"query": "фунгицид томат крапчатость листьев купить"}
+ *
+ * Прогон при этом был ЗЕЛЁНЫМ и вдобавок «ускорился» вдвое — агент обрывался на первом же шаге.
+ * То есть проверка пропустила ровно тот случай, ради которого писалась.
+ *
+ * Имя инструмента ищем только вплотную к открывающей скобке: в связном ответе модель может
+ * упомянуть инструмент словами («я искал через searchKnowledge, но ничего не нашёл»), и такой
+ * текст — нормальный ответ, а не поломка.
+ */
+internal fun looksLikeUnexecutedToolCall(answer: String): Boolean =
+    answer.contains("tool_call") ||
+        answer.contains("\"tool\"") ||
+        answer.trimStart().startsWith("{") ||
+        TOOL_NAMES.any { name -> Regex("""\b${Regex.escape(name)}\s*,?\s*[{(]""").containsMatchIn(answer) }
