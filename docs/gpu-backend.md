@@ -115,9 +115,19 @@ dlopen failed: library "/vendor/lib64/libOpenCL.so" needed or dlopened by
 
 ## Что проверено
 
-POCO F3, `LLM_BACKEND=GPU`, по одному классу на процесс: **9 классов из 9 зелёные**, включая
-`AgentEvalTest` (все 10 вопросов), `AgentIntegrationTest`, `RagIntegrationTest` и живой
-`WebSearchLiveTest`. Пик PSS за весь набор — 2115 МБ. Host-тесты: 108, ноль падений.
+POCO F3, по одному классу на процесс.
+
+`LLM_BACKEND=GPU`: **9 классов из 9 зелёные**, включая `AgentEvalTest` (все 10 вопросов),
+`AgentIntegrationTest`, `RagIntegrationTest` и живой `WebSearchLiveTest`. Пик PSS за весь набор —
+2115 МБ. Host-тесты: 110, ноль падений.
+
+`LLM_BACKEND=CPU`: **8 классов из 9**. `AgentEvalTest` дважды подряд падает на вопросе [8]
+(«какой из четырёх препаратов выбрать») с `AIAgentMaxNumberOfIterationsReachedException` за 205 с.
+К бэкенду это отношения не имеет — механизм виден в логе: модель просит 4 × `webSearch`,
+исполняются 2 (`MAX_TOOL_CALLS_PER_RESPONSE`, осознанный лимит), она выдаёт не-ответ и просит те же
+четыре снова. Каждый круг съедает два шага из двенадцати и не двигает дело. Комментарий к
+`maxIterations = 12` в `AgentModule` утверждает, что итераций хватает; замер это опровергает.
+Чинить надо взаимодействие лимита вызовов с бюджетом шагов, отдельной работой и с замером.
 
 ## Ограничения
 
