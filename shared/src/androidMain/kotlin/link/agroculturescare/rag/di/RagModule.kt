@@ -25,7 +25,7 @@ import org.koin.dsl.module
  * RagRepository — единственная реализация, без интерфейса, поэтому регистрируется напрямую.
  */
 internal val ragDataModule: Module.() -> Unit = {
-    single { MultilingualE5Embedder.fromAssets(get()) }
+    single { MultilingualE5Embedder.fromFiles(get()) }
     single { VectorStore(get()) }
     /*
      * Бэкенд — тем же способом, что и RerankMode ниже: кладёт его в граф приложение

@@ -67,7 +67,7 @@ class AgentIntegrationTest {
         val context = instrumentation.targetContext
         val testDataModule = module {
             single<Context> { context }
-            single { MultilingualE5Embedder.fromAssets(get()) }
+            single { MultilingualE5Embedder.fromFiles(get()) }
             single { VectorStore(get(), dbName = "agent_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
             single { PdfReader(get()) }

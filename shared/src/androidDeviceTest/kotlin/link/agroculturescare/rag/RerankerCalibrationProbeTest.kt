@@ -76,7 +76,7 @@ class RerankerCalibrationProbeTest {
         val vectorStore = VectorStore(context, dbName = "calibration_${System.currentTimeMillis()}")
         val reranker = BgeReranker.fromFiles(context)
         val repository = RagRepository(
-            embedder = MultilingualE5Embedder.fromAssets(context),
+            embedder = MultilingualE5Embedder.fromFiles(context),
             vectorStore = vectorStore,
             llm = lazy { GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND)) },
             pdfReader = PdfReader(context),

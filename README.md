@@ -79,12 +79,32 @@ adb logcat -d -s System.out
 
 `shared` uses ONNX Runtime with `intfloat/multilingual-e5-small` for on-device text embeddings
 (100+ languages, including Russian — replaced `all-MiniLM-L6-v2`, whose tokenizer had zero
-Cyrillic tokens and couldn't do semantic search on Russian text at all). Both the model and its
-tokenizer are gitignored (too large for git, ~118 MB + ~17 MB) — download them manually and place
-them at `shared/src/androidMain/assets/`:
+Cyrillic tokens and couldn't do semantic search on Russian text at all). Both files are gitignored,
+but they are delivered differently:
 
-- Model: [model_quantized.onnx](https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/onnx/model_quantized.onnx) → `shared/src/androidMain/assets/model_quantized.onnx`
-- Tokenizer: [tokenizer.json](https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/tokenizer.json) → `shared/src/androidMain/assets/tokenizer.json`
+- **Model** (118 MB) — [model_quantized.onnx](https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/onnx/model_quantized.onnx),
+  pushed to the device by hand like Gemma and the reranker:
+  ```sh
+  adb push model_quantized.onnx /data/local/tmp/
+  adb shell run-as link.agroculturescare cp /data/local/tmp/model_quantized.onnx /data/data/link.agroculturescare/files/
+  adb shell rm /data/local/tmp/model_quantized.onnx
+  ```
+  For instrumented tests the target is the test app: `run-as link.agroculturescare.shared.test`.
+- **Tokenizer** (17 MB) — [tokenizer.json](https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/tokenizer.json)
+  → `shared/src/androidMain/assets/tokenizer.json`, and it stays in `assets`.
+
+The split is not inconsistency. The model was the one being stored twice: ONNX Runtime needs a file
+path (reading 118 MB into a `ByteArray` crashed the app with `OutOfMemoryError`), so it had to be
+unpacked from the APK into `filesDir` anyway — 83.5 MB compressed inside the APK plus 118 MB beside
+it. Measured A/B on the same commit, moving it out cuts **the app APK from 439.3 MB to 355.7 MB and
+the test APK from 432.7 MB to 349.1 MB**. The tokenizer is streamed straight into a string, so it
+is never duplicated, it costs 4.3 MB compressed, both the embedder *and* the reranker need it, and
+a host test reads it from that exact path (`RerankerTokenizerFidelityTest`) — making it manual
+would put two components behind a third manual step and break the only tokenizer check that runs
+without a device.
+
+Once the in-app HTTP download exists (Gemma needs it regardless, see the TODO in `GemmaEngine`),
+all three models go through it and the question closes.
 
 The tokenizer is SentencePiece Unigram (XLM-RoBERTa-style), not WordPiece — see
 `shared/src/androidMain/kotlin/link/agroculturescare/embeddings/UnigramTokenizer.kt`. E5 models

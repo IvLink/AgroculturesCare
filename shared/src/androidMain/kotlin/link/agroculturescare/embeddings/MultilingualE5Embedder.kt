@@ -4,6 +4,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
+import java.io.File
 import kotlin.math.sqrt
 
 /**
@@ -82,30 +83,38 @@ class MultilingualE5Embedder(
     }
 
     companion object {
-        fun fromAssets(
+        /**
+         * Модель лежит в filesDir и кладётся на устройство руками — как Gemma и reranker,
+         * см. README. Токенизатор при этом остаётся в assets, и это не непоследовательность:
+         *
+         * - дублируется именно модель. ONNX Runtime нужен путь к файлу (чтение 118 МБ в ByteArray
+         *   валило приложение в OutOfMemoryError), поэтому из assets её всё равно приходилось
+         *   распаковывать в filesDir — и на устройстве она лежала дважды, 83.5 МБ сжатой в APK
+         *   плюс 118 МБ рядом. Токенизатор читается потоком в строку, второй копии не возникает;
+         * - 17 МБ токенизатора (4.3 МБ в сжатом виде) в APK ничего не решают, а 118 МБ решают;
+         * - токенизатор нужен ОБЕИМ моделям, и эмбеддеру, и reranker'у: сделав его ручным, мы бы
+         *   поставили два компонента в зависимость от третьего ручного шага;
+         * - и его читает host-тест по относительному пути (`RerankerTokenizerFidelityTest`) —
+         *   единственная проверка токенизатора, которой не нужно устройство.
+         *
+         * Когда появится докачка моделей по HTTP (она всё равно нужна под Gemma, см. TODO в
+         * GemmaEngine), все три модели поедут через неё и вопрос закроется сам.
+         */
+        fun fromFiles(
             context: Context,
-            modelAsset: String = "model_quantized.onnx",
+            modelFileName: String = "model_quantized.onnx",
             tokenizerAsset: String = "tokenizer.json"
         ): MultilingualE5Embedder {
+            val modelFile = File(context.filesDir, modelFileName)
+            check(modelFile.exists()) {
+                "Нет модели эмбеддера: ${modelFile.absolutePath} — см. README, как её туда положить"
+            }
+
             val environment = OrtEnvironment.getEnvironment()
-            // Модель — 118MB: чтение всего файла в ByteArray (как раньше для 23MB MiniLM) валит
-            // приложение в OutOfMemoryError на дефолтном heap limit — грузим по пути к файлу,
-            // ONNX Runtime читает его нативно, без копии в Java-куче.
-            val modelFile = extractAssetToFile(context, modelAsset)
             val session = environment.createSession(modelFile.absolutePath)
             val tokenizerJson = context.assets.open(tokenizerAsset).use { it.reader().readText() }
             val tokenizer = UnigramTokenizer.fromTokenizerJson(tokenizerJson)
             return MultilingualE5Embedder(session, tokenizer, environment)
-        }
-
-        private fun extractAssetToFile(context: Context, assetName: String): java.io.File {
-            val outFile = java.io.File(context.filesDir, assetName)
-            if (!outFile.exists()) {
-                context.assets.open(assetName).use { input ->
-                    outFile.outputStream().use { output -> input.copyTo(output) }
-                }
-            }
-            return outFile
         }
     }
 }

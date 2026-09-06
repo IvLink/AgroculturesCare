@@ -59,7 +59,7 @@ class RetrievalModeProbeTest {
         println("решение по умолчанию на этом устройстве: ${availability.explain()}")
 
         val vectorStore = VectorStore(context, dbName = "modes_${System.currentTimeMillis()}")
-        val embedder = MultilingualE5Embedder.fromAssets(context)
+        val embedder = MultilingualE5Embedder.fromFiles(context)
         val reranker = BgeReranker.fromFiles(context)
 
         fun repository(withReranker: Boolean) = RagRepository(

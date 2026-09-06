@@ -14,7 +14,7 @@ class MultilingualE5EmbeddingSmokeTest {
     @Test
     fun embedsTextInto384NormalizedDimensions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val embedder = MultilingualE5Embedder.fromAssets(context)
+        val embedder = MultilingualE5Embedder.fromFiles(context)
 
         val embedding = embedder.embedPassage("Leaves showing yellow spots and wilting")
 
@@ -33,7 +33,7 @@ class MultilingualE5EmbeddingSmokeTest {
     @Test
     fun embedsRussianTextWithMeaningfulSemanticSimilarity() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val embedder = MultilingualE5Embedder.fromAssets(context)
+        val embedder = MultilingualE5Embedder.fromFiles(context)
 
         val query = embedder.embedQuery("Какой возбудитель фитофтороза томата?")
         val relevant = embedder.embedPassage(

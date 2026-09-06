@@ -59,7 +59,7 @@ class GroundednessProbeTest {
         val llm = lazy { GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND)) }
         val reranker = if (availability.isEnabled) BgeReranker.fromFiles(context) else null
         val repository = RagRepository(
-            embedder = MultilingualE5Embedder.fromAssets(context),
+            embedder = MultilingualE5Embedder.fromFiles(context),
             vectorStore = vectorStore,
             llm = llm,
             pdfReader = PdfReader(context),

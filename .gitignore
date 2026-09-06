@@ -49,8 +49,7 @@ google-services.json
 # Android Profiling
 *.hprof
 
-# ONNX embedding model + tokenizer (too large for git, see README "On-device embeddings")
-shared/src/androidMain/assets/model_quantized.onnx
+# Tokenizer for the embedder and the reranker (17 MB, too large for git — see README)
 shared/src/androidMain/assets/tokenizer.json
 # LiteRT-LM Gemma model (too large for git, see README "On-device LLM")
 /model/

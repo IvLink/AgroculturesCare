@@ -46,7 +46,7 @@ class SingleCallReproTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val resolver = DefaultExceptionsResolver()
 
-        val embedder = MultilingualE5Embedder.fromAssets(context)
+        val embedder = MultilingualE5Embedder.fromFiles(context)
         val vectorStore = VectorStore(context, dbName = "single_call_repro_${System.currentTimeMillis()}")
         val engine = GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND))
         /*
