@@ -68,6 +68,13 @@ adb shell am instrument -w -e class link.agroculturescare.rag.PipelineStageProbe
 
 The cross-encoder probes need `model_int8.onnx` in `filesDir` (see the reranker section below).
 
+**Probe output goes to logcat, not to the `am instrument` stream.** Everything a test `println`s is
+only visible as `System.out`, so read it separately:
+
+```
+adb logcat -d -s System.out
+```
+
 ### On-device embeddings (ONNX)
 
 `shared` uses ONNX Runtime with `intfloat/multilingual-e5-small` for on-device text embeddings
@@ -150,18 +157,41 @@ they carry a different title, so a different slot.
 
 ### On-device LLM (LiteRT-LM)
 
-`shared` uses LiteRT-LM with **Gemma 4 E2B** for on-device text generation.
-The model file (~2.6 GB, generic CPU/GPU build) is too large for `assets`/git — download it manually and push it
-to the app's private storage on the device/emulator (not `adb push`-able directly: internal storage requires
-`run-as` on a debug build):
+`shared` uses LiteRT-LM with **Gemma 4 E2B** for on-device text generation. The model is too large
+for `assets`/git — download it manually and push it to the app's private storage on the
+device/emulator (not `adb push`-able directly: internal storage requires `run-as` on a debug build).
 
-- Model: [gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm) — use this exact file, not `-gpu`/`-web`/the NPU-specific variants
-- Push it onto the device, then copy it into the app's `filesDir`:
-  ```sh
-  adb push gemma-4-E2B-it.litertlm /data/local/tmp/
-  adb shell run-as link.agroculturescare cp /data/local/tmp/gemma-4-E2B-it.litertlm /data/data/link.agroculturescare/files/
-  adb shell rm /data/local/tmp/gemma-4-E2B-it.litertlm
-  ```
+**Which file depends on the backend**, and the two are not interchangeable — `LlmBackend.modelFileName`
+holds the mapping:
+
+| `LLM_BACKEND` | File | Size |
+|---|---|---|
+| `CPU` (default) | [gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm) | 2.59 GB |
+| `GPU` | [gemma-4-E2B-it-gpu.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-gpu.litertlm) | 2.01 GB |
+
+Push it onto the device, then copy it into the app's `filesDir`:
+
+```sh
+adb push gemma-4-E2B-it.litertlm /data/local/tmp/
+adb shell run-as link.agroculturescare cp /data/local/tmp/gemma-4-E2B-it.litertlm /data/data/link.agroculturescare/files/
+adb shell rm /data/local/tmp/gemma-4-E2B-it.litertlm
+```
+
+For instrumented tests the target is the test app instead: `run-as link.agroculturescare.shared.test`.
+
+The backend is chosen once, from `LLM_BACKEND` in `local.properties`, and reaches the app through
+`BuildConfig`/`ConfigModule` and the instrumented tests through the generated `TestSecrets` — the
+same route as `RERANK_MODE`. Defaults to `CPU`.
+
+```properties
+# local.properties
+LLM_BACKEND=CPU
+```
+
+**`GPU` needs an OpenCL driver on the device**, and the Android emulator has none — the run dies
+with `Can not find OpenCL library on this device` on the *first inference*, not at load time.
+Nothing falls back silently, which is the one good thing here: a GPU run that reports success
+really did run on the GPU. See [docs/gpu-backend.md](docs/gpu-backend.md).
 
 ### Web search (Serper)
 

@@ -1,6 +1,7 @@
 package link.agroculturescare.rag
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -8,6 +9,7 @@ import kotlin.test.assertTrue
 import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.rag.rerank.RerankCandidate
@@ -76,7 +78,7 @@ class RerankerCalibrationProbeTest {
         val repository = RagRepository(
             embedder = MultilingualE5Embedder.fromAssets(context),
             vectorStore = vectorStore,
-            llm = lazy { GemmaEngine.fromFile(context) },
+            llm = lazy { GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND)) },
             pdfReader = PdfReader(context),
             reranker = reranker
         )

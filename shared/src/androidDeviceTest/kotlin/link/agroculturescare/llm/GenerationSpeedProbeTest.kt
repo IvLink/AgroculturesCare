@@ -1,7 +1,10 @@
 package link.agroculturescare.llm
 
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.agent.di.AGENT_SYSTEM_PROMPT
 import kotlin.test.assertTrue
 import org.junit.Test
@@ -21,12 +24,21 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class GenerationSpeedProbeTest {
 
+    @OptIn(ExperimentalApi::class)
     @Test
     fun measuresGenerationSpeedAndOutputCap() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val engine = GemmaEngine.fromFile(context)
+        /*
+         * Включать ДО создания движка: иначе рантайм не собирает статистику и benchmark()
+         * вернёт нули. Флаг глобальный и живёт в процессе, поэтому место ему здесь, в пробе, а
+         * не в GemmaEngine — приложению эти замеры не нужны.
+         */
+        ExperimentalFlags.enableBenchmark = true
 
-        println("========== GENERATION PROBE ==========")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val backend = llmBackendOf(LLM_BACKEND)
+        val engine = GemmaEngine.fromFile(context, backend)
+
+        println("========== GENERATION PROBE (бэкенд: $backend) ==========")
 
         // Короткий ответ: базовая стоимость вызова (префилл + чуть-чуть генерации).
         val shortStart = System.currentTimeMillis()
@@ -128,6 +140,30 @@ class GenerationSpeedProbeTest {
         println("[агентский промпт] ${bigMs}мс при том же потолке 192 (короткий промпт был ${biggerMs}мс)")
         println("[агентский промпт] токенов в сессии: ${engine.tokenCount()}")
         println("[агентский промпт] ответ: ${bigAnswer.take(200)}")
+        println("======================================")
+
+        /*
+         * Цифры самого рантайма — то, чем сравниваются бэкенды. Относятся к последнему вызову,
+         * то есть к агентскому промпту: у него самый большой префилл, а именно на префилле GPU и
+         * должен выигрывать — он параллелится, в отличие от пословного декодирования.
+         *
+         * Нули здесь означают одно: не выставлен ExperimentalFlags.enableBenchmark до создания
+         * движка. Это не «ноль токенов в секунду».
+         */
+        val runtime = engine.benchmark()
+        println("[рантайм] бэкенд: $backend")
+        println(
+            "[рантайм] загрузка движка: ${"%.1f".format(runtime.initTimeInSecond)}с, " +
+                "до первого токена: ${"%.2f".format(runtime.timeToFirstTokenInSecond)}с"
+        )
+        println(
+            "[рантайм] префилл: ${runtime.lastPrefillTokenCount} токенов, " +
+                "${"%.1f".format(runtime.lastPrefillTokensPerSecond)} ток/с"
+        )
+        println(
+            "[рантайм] декод: ${runtime.lastDecodeTokenCount} токенов, " +
+                "${"%.2f".format(runtime.lastDecodeTokensPerSecond)} ток/с"
+        )
         println("======================================")
 
         engine.close()

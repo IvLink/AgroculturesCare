@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.llm.LlmBackend
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.rag.rerank.RerankAvailability
@@ -26,7 +27,12 @@ import org.koin.dsl.module
 internal val ragDataModule: Module.() -> Unit = {
     single { MultilingualE5Embedder.fromAssets(get()) }
     single { VectorStore(get()) }
-    single { GemmaEngine.fromFile(get()) }
+    /*
+     * Бэкенд — тем же способом, что и RerankMode ниже: кладёт его в граф приложение
+     * (ConfigModule читает LLM_BACKEND из local.properties), а инструментированные тесты
+     * shared собирают граф сами. Умолчание — CPU: GPU есть не на всяком устройстве.
+     */
+    single { GemmaEngine.fromFile(get(), getOrNull<LlmBackend>() ?: LlmBackend.CPU) }
     single { PdfReader(get()) }
     ragRepositoryModule()
 }

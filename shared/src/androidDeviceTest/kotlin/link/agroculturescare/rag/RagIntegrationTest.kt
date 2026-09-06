@@ -6,10 +6,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.RERANK_MODE
 import link.agroculturescare.rag.di.ragRepositoryModule
 import link.agroculturescare.rag.rerank.RerankMode
@@ -39,7 +41,7 @@ class RagIntegrationTest {
             single<Context> { context }
             single { MultilingualE5Embedder.fromAssets(get()) }
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
-            single { GemmaEngine.fromFile(get()) }
+            single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
             single { PdfReader(get()) }
             // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
             single { RerankMode.valueOf(RERANK_MODE) }
@@ -80,7 +82,7 @@ class RagIntegrationTest {
             single<Context> { context }
             single { MultilingualE5Embedder.fromAssets(get()) }
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
-            single { GemmaEngine.fromFile(get()) }
+            single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
             single { PdfReader(get()) }
             // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
             single { RerankMode.valueOf(RERANK_MODE) }
@@ -137,7 +139,7 @@ class RagIntegrationTest {
             single<Context> { context }
             single { MultilingualE5Embedder.fromAssets(get()) }
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
-            single { GemmaEngine.fromFile(get()) }
+            single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
             single { PdfReader(get()) }
             // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
             single { RerankMode.valueOf(RERANK_MODE) }

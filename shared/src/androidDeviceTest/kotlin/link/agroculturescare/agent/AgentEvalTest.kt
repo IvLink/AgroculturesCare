@@ -17,6 +17,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.agent.di.AGENT_SYSTEM_PROMPT
 import link.agroculturescare.agent.llm.LiteRtLmClient
 import link.agroculturescare.agent.llm.LiteRtLmProvider
@@ -31,6 +32,7 @@ import link.agroculturescare.document.PdfReader
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.RERANK_MODE
 import link.agroculturescare.rag.di.ragRepositoryModule
 import link.agroculturescare.rag.rerank.RerankMode
@@ -104,7 +106,7 @@ class AgentEvalTest {
             single<Context> { context }
             single { MultilingualE5Embedder.fromAssets(get()) }
             single { VectorStore(get(), dbName = "agent_eval_test_${System.currentTimeMillis()}") }
-            single { GemmaEngine.fromFile(get()) }
+            single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
             single { PdfReader(get()) }
             // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
             single { RerankMode.valueOf(RERANK_MODE) }

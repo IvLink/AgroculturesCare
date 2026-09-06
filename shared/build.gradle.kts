@@ -17,6 +17,9 @@ val serperApiKey: String = localProperties.getProperty("SERPER_API_KEY") ?: ""
 /** Переключатель cross-encoder'а — тот же, что читает androidApp (см. его build.gradle.kts). */
 val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "OFF"
 
+/** Бэкенд Gemma (CPU/GPU) — тот же, что читает androidApp. */
+val llmBackend: String = localProperties.getProperty("LLM_BACKEND") ?: "CPU"
+
 /*
  * Кладёт SERPER_API_KEY в исходники инструментированных тестов.
  *
@@ -28,6 +31,15 @@ val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "OFF"
 val generateTestSecrets by tasks.registering {
     val key = serperApiKey
     val rerank = rerankMode
+    val backend = llmBackend
+    /*
+     * Значения — входы задачи, иначе Gradle считает её актуальной по одному наличию выходного
+     * файла: правка local.properties не перегенерировала бы TestSecrets, и прогон молча шёл бы со
+     * старым бэкендом (поймано вживую при переключении GPU -> CPU).
+     */
+    inputs.property("serperApiKey", key)
+    inputs.property("rerankMode", rerank)
+    inputs.property("llmBackend", backend)
     val outputDir = layout.buildDirectory.dir("generated/testSecrets")
     outputs.dir(outputDir)
     doLast {
@@ -46,6 +58,13 @@ val generateTestSecrets by tasks.registering {
              * которой в приложении нет.
              */
             internal const val RERANK_MODE: String = "$rerank"
+
+            /**
+             * Бэкенд Gemma из local.properties (LLM_BACKEND). Тестам он нужен по той же причине,
+             * что и RERANK_MODE: иначе переключение на GPU меняло бы приложение, но не прогон, и
+             * «зелёные тесты на GPU» на деле остались бы прогоном на CPU.
+             */
+            internal const val LLM_BACKEND: String = "$backend"
             """.trimIndent() + "\n"
         )
     }

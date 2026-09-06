@@ -2,14 +2,28 @@ package link.agroculturescare.llm
 
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.BenchmarkInfo
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+
+/**
+ * Перевод конфига в тип LiteRT-LM. Живёт здесь, а не рядом с [LlmBackend], чтобы само
+ * перечисление осталось без импортов LiteRT-LM и его можно было разбирать в host-тесте.
+ *
+ * `Backend.GPU()` параметров не принимает: какой именно API рантайм возьмёт под капотом
+ * (OpenCL или Vulkan — в нативной библиотеке есть оба), решает ml_drift, а не мы.
+ */
+private fun LlmBackend.toLiteRt(): Backend = when (this) {
+    LlmBackend.CPU -> Backend.CPU()
+    LlmBackend.GPU -> Backend.GPU()
+}
 
 /**
  * Потолок генерации на один ответ. Без него один вызов уходил в бесконечную генерацию и упирался
@@ -64,7 +78,7 @@ private fun conversationConfig() = ConversationConfig(
  * поэтому история диалога и KV-cache переживают несколько вызовов ask()/askStream() подряд.
  * Чтобы начать разговор с чистого листа (сбросить KV-cache) — [resetSession].
  */
-class GemmaEngine(private val engine: Engine) : AutoCloseable {
+class GemmaEngine(private val engine: Engine, val backend: LlmBackend = LlmBackend.CPU) : AutoCloseable {
 
     private var conversation: Conversation = engine.createConversation(conversationConfig())
 
@@ -80,6 +94,21 @@ class GemmaEngine(private val engine: Engine) : AutoCloseable {
     fun askStream(prompt: String): Flow<String> =
         conversation.sendMessageAsync(prompt, maxOutputToken = MAX_OUTPUT_TOKENS)
             .map { it.contents.toString() }
+
+    /**
+     * Замер самого рантайма: скорость префилла и декодирования, время до первого токена.
+     *
+     * Нужен, потому что сравнивать CPU и GPU по секундомеру вокруг ask() — значит мерить сумму
+     * префилла, генерации и накладных расходов теста, а выигрыш у GPU распределён по этим частям
+     * неравномерно (префилл параллелится, декодирование — нет). Здесь цифры разделены, и считает
+     * их сам LiteRT-LM.
+     *
+     * Заполняется, только если ДО создания движка выставлен `ExperimentalFlags.enableBenchmark`;
+     * иначе поля нулевые. Флаг выставляют пробы, а не приложение: это диагностика, и включать её
+     * в продукте значило бы платить за замеры, которые никто не читает.
+     */
+    @OptIn(ExperimentalApi::class)
+    fun benchmark(): BenchmarkInfo = conversation.getBenchmarkInfo()
 
     /** Число токенов в KV-cache текущей сессии (prefill + decode) — растёт с каждым сообщением. */
     fun tokenCount(): Int = conversation.getTokenCount()
@@ -105,7 +134,8 @@ class GemmaEngine(private val engine: Engine) : AutoCloseable {
         // prompt) into filesDir before this is ever called — not implemented yet.
         fun fromFile(
             context: Context,
-            modelFileName: String = "gemma-4-E2B-it.litertlm"
+            backend: LlmBackend = LlmBackend.CPU,
+            modelFileName: String = backend.modelFileName
         ): GemmaEngine {
             val modelFile = File(context.filesDir, modelFileName)
             check(modelFile.exists()) {
@@ -114,12 +144,12 @@ class GemmaEngine(private val engine: Engine) : AutoCloseable {
             val engine = Engine(
                 EngineConfig(
                     modelPath = modelFile.absolutePath,
-                    backend = Backend.CPU(),
+                    backend = backend.toLiteRt(),
                     maxNumTokens = MAX_CONTEXT_TOKENS
                 )
             )
             engine.initialize()
-            return GemmaEngine(engine)
+            return GemmaEngine(engine, backend)
         }
     }
 }

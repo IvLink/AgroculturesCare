@@ -3,6 +3,7 @@ package link.agroculturescare.llm
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.toList
+import link.agroculturescare.LLM_BACKEND
 import kotlinx.coroutines.runBlocking
 import kotlin.test.assertTrue
 import org.junit.Test
@@ -18,7 +19,7 @@ class GemmaSmokeTest {
     @Test
     fun answersASimplePrompt() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val engine = GemmaEngine.fromFile(context)
+        val engine = GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND))
 
         val answer = try {
             engine.ask("Reply with only the word: pong")
@@ -32,7 +33,7 @@ class GemmaSmokeTest {
     @Test
     fun remembersContextAcrossTurnsInTheSameSession() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val engine = GemmaEngine.fromFile(context)
+        val engine = GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND))
 
         val secondAnswer = try {
             engine.ask("Remember this word: Zorblax. Reply with only: ok")
@@ -50,7 +51,7 @@ class GemmaSmokeTest {
     @Test
     fun streamsResponseAsMultipleChunks() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val engine = GemmaEngine.fromFile(context)
+        val engine = GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND))
 
         val chunks = try {
             engine.askStream("Count from one to five.").toList()

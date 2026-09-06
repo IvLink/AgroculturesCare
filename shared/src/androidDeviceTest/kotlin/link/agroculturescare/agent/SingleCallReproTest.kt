@@ -10,6 +10,7 @@ import kotlin.lazyOf
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.agent.di.AGENT_SYSTEM_PROMPT
 import link.agroculturescare.agent.llm.LiteRtLmClient
 import link.agroculturescare.agent.llm.gemma4E2B
@@ -20,6 +21,7 @@ import link.agroculturescare.document.PdfReader
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.vectorstore.VectorStore
@@ -46,7 +48,7 @@ class SingleCallReproTest {
 
         val embedder = MultilingualE5Embedder.fromAssets(context)
         val vectorStore = VectorStore(context, dbName = "single_call_repro_${System.currentTimeMillis()}")
-        val engine = GemmaEngine.fromFile(context)
+        val engine = GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND))
         /*
          * Без cross-encoder'а: тест меряет стоимость ОДНОГО вызова модели, а поиск здесь ни разу
          * не выполняется — хранилище намеренно пустое. Загрузка 571 МБ реранкера в этот замер
