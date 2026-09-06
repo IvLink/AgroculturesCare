@@ -38,7 +38,7 @@ class GenerationSpeedProbeTest {
         val backend = llmBackendOf(LLM_BACKEND)
         val engine = GemmaEngine.fromFile(context, backend)
 
-        println("========== GENERATION PROBE (бэкенд: $backend) ==========")
+        println("========== GENERATION PROBE (запрошен: $backend, работает: ${engine.backend}) ==========")
 
         // Короткий ответ: базовая стоимость вызова (префилл + чуть-чуть генерации).
         val shortStart = System.currentTimeMillis()
@@ -151,7 +151,7 @@ class GenerationSpeedProbeTest {
          * движка. Это не «ноль токенов в секунду».
          */
         val runtime = engine.benchmark()
-        println("[рантайм] бэкенд: $backend")
+        println("[рантайм] бэкенд: ${engine.backend} (в конфиге $backend)")
         println(
             "[рантайм] загрузка движка: ${"%.1f".format(runtime.initTimeInSecond)}с, " +
                 "до первого токена: ${"%.2f".format(runtime.timeToFirstTokenInSecond)}с"

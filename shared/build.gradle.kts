@@ -18,7 +18,7 @@ val serperApiKey: String = localProperties.getProperty("SERPER_API_KEY") ?: ""
 val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "OFF"
 
 /** Бэкенд Gemma (CPU/GPU) — тот же, что читает androidApp. */
-val llmBackend: String = localProperties.getProperty("LLM_BACKEND") ?: "CPU"
+val llmBackend: String = localProperties.getProperty("LLM_BACKEND") ?: "AUTO"
 
 /*
  * Кладёт SERPER_API_KEY в исходники инструментированных тестов.

@@ -48,13 +48,14 @@ val serperApiKey: String = localProperties.getProperty("SERPER_API_KEY") ?: ""
 val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "OFF"
 
 /*
- * LLM_BACKEND — на чём исполнять Gemma: CPU или GPU. По умолчанию CPU.
+ * LLM_BACKEND — на чём исполнять Gemma: AUTO, CPU или GPU. По умолчанию AUTO: GPU там, где есть
+ * пригодный OpenCL, иначе CPU.
  *
  * Тоже из local.properties, и по той же причине, что RERANK_MODE: доступность GPU зависит от
  * устройства (ml_drift нужен OpenCL или Vulkan, в эмуляторе их в гостевой системе нет), поэтому
  * бэкенд — вход сборки, а не константа в коде.
  */
-val llmBackend: String = localProperties.getProperty("LLM_BACKEND") ?: "CPU"
+val llmBackend: String = localProperties.getProperty("LLM_BACKEND") ?: "AUTO"
 
 android {
     namespace = "link.agroculturescare"

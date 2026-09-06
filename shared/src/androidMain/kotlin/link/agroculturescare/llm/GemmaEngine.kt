@@ -17,13 +17,28 @@ import kotlinx.coroutines.flow.map
  * Перевод конфига в тип LiteRT-LM. Живёт здесь, а не рядом с [LlmBackend], чтобы само
  * перечисление осталось без импортов LiteRT-LM и его можно было разбирать в host-тесте.
  *
- * `Backend.GPU()` параметров не принимает: какой именно API рантайм возьмёт под капотом
- * (OpenCL или Vulkan — в нативной библиотеке есть оба), решает ml_drift, а не мы.
+ * `Backend.GPU()` параметров не принимает: какой именно API рантайм возьмёт под капотом,
+ * решает ml_drift, а не мы. Для LLM это OpenCL — Vulkan в библиотеке есть, но не для этого пути.
  */
 private fun LlmBackend.toLiteRt(): Backend = when (this) {
     LlmBackend.CPU -> Backend.CPU()
     LlmBackend.GPU -> Backend.GPU()
+    LlmBackend.AUTO -> error("AUTO обязан быть разрешён через resolveLlmBackend до этого места")
 }
+
+/**
+ * Видит ли ПРИЛОЖЕНИЕ библиотеку OpenCL. Не «есть ли она на устройстве» — это разные вопросы.
+ *
+ * На POCO F3 файл `/vendor/lib64/libOpenCL.so` существует и перечислен в
+ * `/vendor/etc/public.libraries.txt`, но без строки `<uses-native-library>` в манифесте загрузчик
+ * его приложению не отдаёт: «not accessible for the namespace "clns-4"». LiteRT-LM оба случая
+ * сваливает в одно невнятное `Can not find OpenCL library on this device`.
+ *
+ * Проверяем тем же способом, каким библиотеку грузит рантайм, а не угадыванием путей: угаданный
+ * список отказал бы от GPU там, где GPU работает. Успех здесь не гарантирует, что GPU-путь
+ * доработает до конца, — поэтому в [LlmBackend.AUTO] есть ещё и откат по исключению.
+ */
+private fun isOpenClAvailable(): Boolean = runCatching { System.loadLibrary("OpenCL") }.isSuccess
 
 /**
  * Потолок генерации на один ответ. Без него один вызов уходил в бесконечную генерацию и упирался
@@ -91,7 +106,7 @@ private const val MODEL_FILE_NAME = "gemma-4-E2B-it.litertlm"
  * поэтому история диалога и KV-cache переживают несколько вызовов ask()/askStream() подряд.
  * Чтобы начать разговор с чистого листа (сбросить KV-cache) — [resetSession].
  */
-class GemmaEngine(private val engine: Engine, val backend: LlmBackend = LlmBackend.CPU) : AutoCloseable {
+class GemmaEngine(private val engine: Engine, val backend: LlmBackend) : AutoCloseable {
 
     private var conversation: Conversation = engine.createConversation(conversationConfig())
 
@@ -147,13 +162,31 @@ class GemmaEngine(private val engine: Engine, val backend: LlmBackend = LlmBacke
         // prompt) into filesDir before this is ever called — not implemented yet.
         fun fromFile(
             context: Context,
-            backend: LlmBackend = LlmBackend.CPU,
+            backend: LlmBackend = LlmBackend.AUTO,
             modelFileName: String = MODEL_FILE_NAME
         ): GemmaEngine {
             val modelFile = File(context.filesDir, modelFileName)
             check(modelFile.exists()) {
                 "Модель не найдена: ${modelFile.absolutePath} — см. README, как её туда положить"
             }
+            val resolved = resolveLlmBackend(backend, isOpenClAvailable())
+
+            /*
+             * Откат только для AUTO, и только по исключению. Загрузка библиотеки — необходимое
+             * условие, но не достаточное: драйвер может оказаться слишком старым, и это выяснится
+             * уже внутри nativeCreateEngine. Явно выбранный GPU обязан падать громко: иначе
+             * «зелёный прогон на GPU» перестанет что-либо означать.
+             */
+            return runCatching { open(modelFile, resolved) }
+                .recoverCatching { failure ->
+                    if (backend != LlmBackend.AUTO || resolved != LlmBackend.GPU) throw failure
+                    println("GPU-бэкенд не завёлся (${failure.message}), продолжаем на CPU")
+                    open(modelFile, LlmBackend.CPU)
+                }
+                .getOrThrow()
+        }
+
+        private fun open(modelFile: File, backend: LlmBackend): GemmaEngine {
             val engine = Engine(
                 EngineConfig(
                     modelPath = modelFile.absolutePath,
@@ -161,7 +194,10 @@ class GemmaEngine(private val engine: Engine, val backend: LlmBackend = LlmBacke
                     maxNumTokens = MAX_CONTEXT_TOKENS
                 )
             )
-            engine.initialize()
+            runCatching { engine.initialize() }.onFailure {
+                runCatching { engine.close() }
+                throw it
+            }
             return GemmaEngine(engine, backend)
         }
     }

@@ -30,9 +30,10 @@ internal val ragDataModule: Module.() -> Unit = {
     /*
      * Бэкенд — тем же способом, что и RerankMode ниже: кладёт его в граф приложение
      * (ConfigModule читает LLM_BACKEND из local.properties), а инструментированные тесты
-     * shared собирают граф сами. Умолчание — CPU: GPU есть не на всяком устройстве.
+     * shared собирают граф сами. Умолчание — AUTO: GPU там, где есть пригодный OpenCL,
+     * иначе CPU (см. resolveLlmBackend).
      */
-    single { GemmaEngine.fromFile(get(), getOrNull<LlmBackend>() ?: LlmBackend.CPU) }
+    single { GemmaEngine.fromFile(get(), getOrNull<LlmBackend>() ?: LlmBackend.AUTO) }
     single { PdfReader(get()) }
     ragRepositoryModule()
 }

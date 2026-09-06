@@ -171,29 +171,36 @@ adb shell rm /data/local/tmp/gemma-4-E2B-it.litertlm
 
 For instrumented tests the target is the test app instead: `run-as link.agroculturescare.shared.test`.
 
-**Backend.** `LLM_BACKEND` in `local.properties` (`CPU` | `GPU`) reaches the app through
+**Backend.** `LLM_BACKEND` in `local.properties` (`AUTO` | `CPU` | `GPU`) reaches the app through
 `BuildConfig`/`ConfigModule` and the instrumented tests through the generated `TestSecrets` — the
-same route as `RERANK_MODE`. Defaults to `CPU`.
+same route as `RERANK_MODE`. Defaults to `AUTO`.
 
 ```properties
 # local.properties
-LLM_BACKEND=CPU
+LLM_BACKEND=AUTO
 ```
+
+`AUTO` takes the GPU where OpenCL loads and the CPU everywhere else, and falls back to the CPU if
+the GPU engine still refuses to start. `CPU` and `GPU` are explicit: **`GPU` never falls back** —
+a silent downgrade would make a green GPU run mean nothing, which is exactly what the backend
+measurements rest on. `GemmaEngine.backend` reports what actually runs, and the probes print it.
 
 Measured on a POCO F3 (Adreno 650), same weights, `maxNumTokens = 4096`:
 
 | | CPU | GPU |
 |---|---|---|
-| prefill | 122.5 tok/s | 173.8–232.8 tok/s |
-| decode | 13.94 tok/s | 13.14–13.55 tok/s |
-| time to first token (agent-sized prompt) | 8.36 s | 4.44–5.91 s |
+| prefill | 122.5 tok/s | 169–233 tok/s |
+| decode | 13.9 tok/s | 13.1–14.1 tok/s |
+| time to first token (agent-sized prompt) | 8.4 s | 4.4–6.1 s |
 | engine load, warm cache | 1.9 s | 15.5–20.9 s |
 | peak PSS (`GemmaSmokeTest`) | 2042 MB | 1874 MB |
+| **full eval, 10 questions** | **561 s** | **391 s** |
 
-GPU roughly doubles prefill and saves ~170 MB, and pays for it with a **13-second-slower engine
-load that does not go away** — its `mldrift_weight_cache.bin` stays at 336 bytes, so the weights are
-re-uploaded to the GPU on every start. `CPU` remains the default until that trade is decided against
-real session lengths; all instrumented tests pass on both.
+GPU roughly doubles prefill — which is what an agent loop spends its time on, since every step
+re-prefills — and saves ~170 MB. It pays for that with a **13-second-slower engine load that does
+not go away**: its `mldrift_weight_cache.bin` stays at 336 bytes, so the weights are re-uploaded on
+every start. Over a session that cost is paid once and the prefill win repeats, which is why `AUTO`
+prefers the GPU.
 
 **Do not use the `-gpu` model build.** litert-community publishes
 `gemma-4-E2B-it-gpu.litertlm` (2.01 GB, text-only, `backend_constraint: gpu_artisan`), and on the
@@ -205,8 +212,7 @@ question through three backend/weights pairs.
 that has one still refuses to load it unless the app declares
 `<uses-native-library android:name="libOpenCL.so" android:required="false"/>` — Android 12+
 requirement; without it `System.load` reports `not accessible for the namespace "clns-4"` and
-LiteRT-LM turns that into a misleading `Can not find OpenCL library on this device`. Nothing falls
-back to CPU silently, so a green GPU run really did run on the GPU. See
+LiteRT-LM turns that into a misleading `Can not find OpenCL library on this device`. See
 [docs/gpu-backend.md](docs/gpu-backend.md).
 
 ### Web search (Serper)

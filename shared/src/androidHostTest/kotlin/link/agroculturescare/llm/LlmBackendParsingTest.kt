@@ -16,9 +16,10 @@ import kotlin.test.assertTrue
 class LlmBackendParsingTest {
 
     @Test
-    fun `reads both backends`() {
+    fun `reads every backend`() {
         assertEquals(LlmBackend.CPU, llmBackendOf("CPU"))
         assertEquals(LlmBackend.GPU, llmBackendOf("GPU"))
+        assertEquals(LlmBackend.AUTO, llmBackendOf("AUTO"))
     }
 
     /** `LLM_BACKEND = gpu ` — обычное форматирование в properties, а не намерение сломать сборку. */
@@ -45,5 +46,50 @@ class LlmBackendParsingTest {
     @Test
     fun `rejects an empty value`() {
         assertFailsWith<IllegalStateException> { llmBackendOf("") }
+    }
+}
+
+/**
+ * Таблица решений «на чём считать». Три входа сходятся в два исхода, и главное свойство здесь —
+ * асимметрия: AUTO отступает на CPU, а явно выбранный GPU не отступает никогда.
+ */
+class LlmBackendResolutionTest {
+
+    @Test
+    fun `auto takes the gpu when opencl is there`() {
+        assertEquals(LlmBackend.GPU, resolveLlmBackend(LlmBackend.AUTO, openClAvailable = true))
+    }
+
+    /** Эмулятор: OpenCL нет вовсе. Приложение обязано работать, а не падать. */
+    @Test
+    fun `auto falls back to the cpu without opencl`() {
+        assertEquals(LlmBackend.CPU, resolveLlmBackend(LlmBackend.AUTO, openClAvailable = false))
+    }
+
+    /**
+     * Явный GPU не переигрывается даже когда OpenCL не видно. Молчаливый откат превратил бы
+     * «зелёный прогон на GPU» в строчку, которая ничего не значит, — а замеры бэкендов держатся
+     * ровно на том, что этого не происходит.
+     */
+    @Test
+    fun `explicit gpu is never downgraded`() {
+        assertEquals(LlmBackend.GPU, resolveLlmBackend(LlmBackend.GPU, openClAvailable = false))
+    }
+
+    @Test
+    fun `explicit cpu ignores an available gpu`() {
+        assertEquals(LlmBackend.CPU, resolveLlmBackend(LlmBackend.CPU, openClAvailable = true))
+    }
+
+    @Test
+    fun `never returns auto`() {
+        for (mode in LlmBackend.entries) {
+            for (available in listOf(true, false)) {
+                assertTrue(
+                    resolveLlmBackend(mode, available) != LlmBackend.AUTO,
+                    "resolveLlmBackend($mode, $available) вернул AUTO — дальше по коду это ошибка"
+                )
+            }
+        }
     }
 }
