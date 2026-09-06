@@ -169,6 +169,12 @@ holds the mapping:
 | `CPU` (default) | [gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm) | 2.59 GB |
 | `GPU` | [gemma-4-E2B-it-gpu.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-gpu.litertlm) | 2.01 GB |
 
+They are not interchangeable in both directions: the GPU file carries `backend_constraint: gpu_artisan`
+and will not run on CPU, while the CPU file loads under a GPU backend without complaint and only
+diverges at the first inference. The GPU build is also **text-only** — it drops the vision and audio
+encoders the CPU build carries, which is where its 580 MB go. That costs nothing here: images reach
+the pipeline as YOLO labels, never as pixels handed to Gemma.
+
 Push it onto the device, then copy it into the app's `filesDir`:
 
 ```sh

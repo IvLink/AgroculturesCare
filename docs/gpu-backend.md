@@ -45,6 +45,33 @@ litert-community публикует **две** сборки, и они не вз
 1080:tf_lite_audio_adapter  1188:cpu 1196:backend_constraint
 ```
 
+## Что внутри GPU-сборки
+
+Заголовок `gemma-4-E2B-it-gpu.litertlm` (SHA256 сверен с HF:
+`a53a5900…02ba5cf5`, 2 008 432 640 байт) выглядит совсем не так, как у CPU-сборки:
+
+```
+156:0.0                          164:gpu_artisan_weights_version
+220:gpu_artisan                  236:backend_constraint
+284:tf_lite_artisan_text_decoder 320:model_type
+```
+
+Одна секция вместо десяти, и два следствия.
+
+**GPU-файл жёстко привязан к GPU** — `backend_constraint: gpu_artisan` стоит прямо на секции
+декодера. То есть перепутать файлы можно только в одну сторону: CPU-файл с GPU-бэкендом
+инициализируется молча (проверено), а GPU-файл на CPU не пойдёт вовсе. Связка в
+`LlmBackend.modelFileName` — не удобство, а обязательное условие.
+
+**GPU-сборка только текстовая.** У CPU-файла есть `tf_lite_vision_encoder`,
+`tf_lite_vision_adapter`, `tf_lite_audio_encoder_hw`, `tf_lite_audio_adapter` и мультимодальный
+`tf_lite_mtp_drafter`; у GPU-файла — ничего из этого. Заодно объясняются те самые 580 МБ разницы.
+
+Для нашей архитектуры это ничего не стоит: по плану изображение идёт мимо Gemma —
+`CameraX -> YOLO26/ONNX -> метка болезни -> запрос -> RAG -> Gemma`, то есть картинку модель не
+видит и не должна. Но записать это надо здесь, а не выяснять потом: переход на GPU закрывает путь
+к мультимодальной Gemma на этом файле.
+
 ## GPU требует OpenCL, и в эмуляторе его нет
 
 Прогон `GemmaSmokeTest` с `LLM_BACKEND=GPU` на эмуляторе (API 37, `-gpu host`):
