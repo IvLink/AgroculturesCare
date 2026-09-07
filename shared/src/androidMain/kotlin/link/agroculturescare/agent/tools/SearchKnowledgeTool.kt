@@ -7,6 +7,7 @@ import ai.koog.serialization.typeToken
 import kotlinx.serialization.Serializable
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.rag.model.SearchKnowledgeParams
+import link.agroculturescare.agent.llm.MAX_TOOL_RESULT_CHARS
 import link.agroculturescare.rag.retrieval.buildContext
 
 @Serializable
@@ -41,7 +42,13 @@ class SearchKnowledgeTool(
         val documents = result.getOrElse { exception ->
             return "Поиск по локальной базе знаний сейчас недоступен: ${exception.message}"
         }
-        return buildContext(documents)
+        /*
+         * Бюджет модели известен инструменту намеренно. Без него результат резался по хвосту уже у
+         * клиента: на живом вопросе про лечение крапчатости так пропали «Симптомы» и «Меры борьбы»,
+         * а модель об этом даже не узнала. buildContext вместо этого кладёт фрагменты целиком и
+         * прямо перечисляет, что не поместилось.
+         */
+        return buildContext(documents, budgetChars = MAX_TOOL_RESULT_CHARS)
     }
 
     override fun encodeResultToString(result: String, serializer: JSONSerializer): String = result

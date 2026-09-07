@@ -113,6 +113,107 @@ class ContextBuilderTest {
         )
     }
 
+    /*
+     * Живой сбой, из-за которого бюджет вообще появился: на вопросе «чем лечить крапчатость
+     * листьев» поиск нашёл и «Симптомы», и «Меры борьбы», но результат резался по хвосту на 1000
+     * символов — и до модели доходили только «Возбудитель» с «Условиями развития». Молча.
+     */
+    @Test
+    fun keepsEverySectionRepresentedWithinBudget() {
+        val documents = listOf(
+            document("A".repeat(400), title = "Крапчатость листьев", section = "Возбудитель болезни"),
+            document("B".repeat(400), title = "Крапчатость листьев", section = "Симптомы"),
+            document("C".repeat(400), title = "Крапчатость листьев", section = "Меры борьбы")
+        )
+
+        val context = buildContext(documents, budgetChars = 800)
+
+        assertTrue(context.contains("[section=Меры борьбы]"), "Раздел про лечение обязан дойти: $context")
+        assertTrue(context.contains("[section=Симптомы]"), "Раздел про симптомы обязан дойти: $context")
+        assertTrue(context.contains("C"), "От «Мер борьбы» должен остаться текст, а не одна шапка: $context")
+        assertTrue(context.length <= 800, "Бюджет превышен: ${context.length}")
+    }
+
+    /*
+     * Смысл именно РАВНОГО дележа: длинный раздел не должен съедать место короткого только потому,
+     * что стоит выше по рангу.
+     */
+    @Test
+    fun keepsShortFragmentsWholeAndCutsOnlyTheLongOnes() {
+        val documents = listOf(
+            document("короткий", title = "Фитофтороз", section = "Возбудитель болезни"),
+            document("D".repeat(2000), title = "Фитофтороз", section = "Условия развития болезни"),
+            document("E".repeat(2000), title = "Фитофтороз", section = "Меры борьбы")
+        )
+
+        val context = buildContext(documents, budgetChars = 900)
+
+        assertTrue(context.contains("короткий"), "Короткий фрагмент влезал целиком: $context")
+        assertTrue(context.contains("D"), "Длинному фрагменту тоже полагается доля: $context")
+        assertTrue(context.contains("E"), "И второму длинному тоже: $context")
+        assertTrue(context.length <= 900, "Бюджет превышен: ${context.length}")
+    }
+
+    @Test
+    fun dropsFragmentsThatCannotGetAUsefulShareAndNamesThem() {
+        val documents = (1..8).map { index ->
+            document("F".repeat(300), title = "Фитофтороз", section = "Раздел $index")
+        }
+
+        val context = buildContext(documents, budgetChars = 600)
+
+        assertTrue(context.contains("не поместилось"), "О выброшенных надо сказать: $context")
+        assertTrue(context.length <= 600, "Бюджет превышен: ${context.length}")
+    }
+
+    @Test
+    fun saysNothingAboutOmissionsWhenEverythingFits() {
+        val context = buildContext(
+            listOf(document("короткий текст", title = "Фитофтороз", section = "Меры борьбы")),
+            budgetChars = 1000
+        )
+
+        assertTrue(!context.contains("не поместилось"), "Нечего было терять, получили: $context")
+        assertTrue(!context.contains("…"), "Ничего не резали, получили: $context")
+    }
+
+    @Test
+    fun namesTheRecordOnceWhenEveryFragmentComesFromIt() {
+        val context = buildContext(
+            listOf(
+                document("текст один", title = "Фитофтороз", section = "Симптомы", page = 51),
+                document("текст два", title = "Фитофтороз", section = "Меры борьбы", page = 51)
+            ),
+            budgetChars = 1000
+        )
+
+        assertEquals(
+            1,
+            Regex("\\[title=Фитофтороз]").findAll(context).count(),
+            "Одна запись — одна шапка, повторение съедает бюджет: $context"
+        )
+        assertTrue(context.contains("[section=Меры борьбы]"), "Разделы обязаны остаться у каждого: $context")
+    }
+
+    /*
+     * Заголовок повторяется в шапке И внутри текста: DocumentChunk.retrievalText() приписывает его
+     * спереди ради эмбеддинга. Модели второй экземпляр не нужен, а бюджет он ест.
+     */
+    @Test
+    fun stripsTheTitleAnchorFromTheFragmentText() {
+        val context = buildContext(
+            listOf(document("Фитофтороз\n\nМеры борьбы: обработка", title = "Фитофтороз", section = "Меры борьбы")),
+            budgetChars = 1000
+        )
+
+        assertEquals(
+            1,
+            Regex("Фитофтороз").findAll(context).count(),
+            "Название записи должно встречаться один раз: $context"
+        )
+        assertTrue(context.contains("Меры борьбы: обработка"), "Сам текст обязан остаться: $context")
+    }
+
     @Test
     fun omitsMissingMetadataMarkers() {
         val context = buildContext(listOf(document("просто текст", title = null, section = null)))
