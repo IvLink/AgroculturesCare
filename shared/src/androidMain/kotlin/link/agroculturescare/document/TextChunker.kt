@@ -31,16 +31,31 @@ fun splitIntoChunks(pages: List<DocumentPage>): List<DocumentChunk> {
     }
 
     /*
-     * Раздел, с которого в этом документе ЭМПИРИЧЕСКИ начинается любая запись —
-     * выводится из самого документа (первый раздел первой встреченной
-     * последовательности), а не хардкодится — см. discoverFirstSection и
-     * её использование в resolveZoneOnStrayTitle.
+     * Словарь разделов документа. Нужен потому, что строка «Заголовок:» в этом справочнике бывает
+     * двух совершенно разных сортов, и структурно они неотличимы:
+     *
+     *   «Симптомы:», «Меры борьбы:» — разделы, они повторяются в каждой записи;
+     *   «Тли:», «Трипсы:», «Цикадки:» — ИМЕНА других записей (вредителей).
+     *
+     * Гистограмма по реальному справочнику (SectionVocabularyProbeTest): 63, 56, 55, 55, 53, 13 у
+     * настоящих разделов против 3, 2, 2, 1 у имён записей. Разрыв между ними — почти на порядок.
+     *
+     * Пока разница не учитывалась, «Тли» считались разделом жёлтой курчавости и уезжали в контекст
+     * под её заголовком, занимая место, на котором должны были стоять «Меры борьбы».
+     */
+    val sectionVocabulary = discoverSectionVocabulary(normalizedPages.map { it.second })
+
+    /*
+     * Раздел, с которого в этом документе ЭМПИРИЧЕСКИ начинается любая запись — выводится из
+     * самого документа, а не хардкодится (см. discoverFirstSection и её использование в
+     * resolveZoneOnStrayTitle).
      */
     val firstSectionMarker = discoverFirstSection(
-        normalizedPages.map { it.second }
+        normalizedPages.map { it.second },
+        sectionVocabulary
     )
 
-    val blocks = splitIntoSectionBlocks(normalizedPages, firstSectionMarker)
+    val blocks = splitIntoSectionBlocks(normalizedPages, firstSectionMarker, sectionVocabulary)
 
     var nextChunkId = 0
     val result = mutableListOf<DocumentChunk>()
@@ -138,13 +153,51 @@ internal fun reattributeStrayEntryBlocks(chunks: List<DocumentChunk>): List<Docu
  * используется дальше как сигнал "эта последовательность блоков начинается
  * с начала записи, а не с середины" (см. resolveZoneOnStrayTitle).
  */
-private fun discoverFirstSection(pageTexts: List<String>): String? {
+private fun discoverFirstSection(pageTexts: List<String>, vocabulary: Set<String>): String? {
     for (text in pageTexts) {
         for (line in text.split('\n')) {
-            detectSectionHeading(line)?.let { return it }
+            detectSectionHeading(line)?.let { if (it in vocabulary) return it }
         }
     }
     return null
+}
+
+/**
+ * Доля от самого частого заголовка, ниже которой строка «Заголовок:» разделом не считается.
+ *
+ * Порог относительный, а не абсолютный: он должен работать и на справочнике из 60 страниц, и на
+ * документе из пяти. На нашем документе 0.1 от 63 — это 6.3, и он проходит ровно по разрыву между
+ * «Переносчик возбудителя болезни» (13) и «Цикадки» (3).
+ */
+private const val SECTION_FREQUENCY_RATIO = 0.1
+
+/**
+ * Абсолютный минимум вхождений. Раздел схемы повторяется по определению: одно вхождение — это не
+ * раздел, а разовая строка (имя записи, подпись, опечатка в названии раздела вроде «Возбудители
+ * болезни:» вместо «Возбудитель болезни:»).
+ *
+ * Нужен вдобавок к относительному порогу, потому что тот меряет ОТРЫВ от лидера и на коротком
+ * документе пропускает всё: в наборе из трёх записей 0.1 от 3 — это 0.3, и разовая строка проходит.
+ */
+private const val MIN_SECTION_OCCURRENCES = 2
+
+/**
+ * Заголовки, которые в документе действительно работают разделами — то есть повторяются.
+ *
+ * Разовый «Заголовок:» — это не раздел схемы, а что-то другое: имя записи, подпись, опечатка в
+ * названии раздела. Такой заголовок не должен продлевать текущую запись, иначе чужой текст
+ * наследует её название (см. splitIntoSectionBlocks).
+ */
+internal fun discoverSectionVocabulary(pageTexts: List<String>): Set<String> {
+    val counts = pageTexts.asSequence()
+        .flatMap { it.split('\n').asSequence() }
+        .mapNotNull { detectSectionHeading(it) }
+        .groupingBy { it }
+        .eachCount()
+
+    val mostFrequent = counts.values.maxOrNull() ?: return emptySet()
+    val threshold = mostFrequent * SECTION_FREQUENCY_RATIO
+    return counts.filterValues { it >= MIN_SECTION_OCCURRENCES && it >= threshold }.keys
 }
 
 private fun normalizeText(text: String): String {
@@ -279,7 +332,8 @@ private fun looksLikeStrayTitleLine(
  */
 private fun splitIntoSectionBlocks(
     pages: List<Pair<Int, String>>,
-    firstSectionMarker: String?
+    firstSectionMarker: String?,
+    sectionVocabulary: Set<String>
 ): List<SectionBlock> {
 
     val blocks = mutableListOf<SectionBlock>()
@@ -340,6 +394,22 @@ private fun splitIntoSectionBlocks(
             val rawLine = lines[index]
             val trimmedLine = rawLine.trim()
             val heading = detectSectionHeading(rawLine)
+
+            /*
+             * Заголовок, которого нет в словаре разделов документа, — это начало ЧЕГО-ТО ДРУГОГО,
+             * а не продолжение текущей записи. Имени новой записи мы не знаем, поэтому title
+             * честно уходит в null: неверное, но правдоподобное название хуже отсутствующего —
+             * фильтр по доминирующей записи (keepTopEntries) отсеет безымянный фрагмент, а под
+             * чужим названием он доехал бы до модели как факт о чужой болезни.
+             */
+            if (heading != null && heading !in sectionVocabulary) {
+                flush(page)
+                startNewZone(null)
+                currentSection = null
+                previousLineEndedSentence = false
+                buffer.append(rawLine).append('\n')
+                continue
+            }
 
             if (heading != null) {
                 flush(page)

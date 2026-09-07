@@ -7,6 +7,19 @@ import java.io.File
 private const val KNOWLEDGE_ASSET = "bolezni-tomat.pdf"
 
 /**
+ * Версия конвейера индексации. Поднимать при КАЖДОМ изменении того, как документ превращается в
+ * записи базы: нарезка (TextChunker), метаданные чанка, модель эмбеддера.
+ *
+ * Без неё отметка о проиндексированности говорит только «этот файл уже разбирали», и правка
+ * chunker'а оставляет в базе записи, нарезанные по старым правилам. Проверено на себе: правило про
+ * словарь разделов заработало в коде, а поиск продолжал возвращать «Тли» под чужим заголовком —
+ * потому что читал старый индекс.
+ *
+ * 2: разделы документа определяются по частоте, имена записей больше не считаются разделами.
+ */
+private const val KNOWLEDGE_INDEX_VERSION = 2
+
+/**
  * Встроенный в APK агросправочник плюс отметка о том, что он уже проиндексирован.
  *
  * Индексация справочника — это сотни forward-pass'ов эмбеддера (на POCO F3 это минуты), а её
@@ -26,7 +39,10 @@ class BundledKnowledge(
 
     private val marker = File(context.filesDir, "knowledge-indexed.txt")
 
-    fun isIndexed(): Boolean = marker.exists() && marker.readText() == assetName
+    /** Что именно считается «уже проиндексированным»: файл И правила, по которым его разбирали. */
+    private val stamp = "$assetName@v$KNOWLEDGE_INDEX_VERSION"
+
+    fun isIndexed(): Boolean = marker.exists() && marker.readText() == stamp
 
     /**
      * Достаёт справочник из assets в файл: PDFBox читает [File], а не поток из APK.
@@ -43,7 +59,7 @@ class BundledKnowledge(
     }
 
     fun markIndexed() {
-        marker.writeText(assetName)
+        marker.writeText(stamp)
     }
 
     fun forgetIndexed() {
