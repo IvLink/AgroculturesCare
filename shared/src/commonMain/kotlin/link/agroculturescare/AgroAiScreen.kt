@@ -1,9 +1,5 @@
 package link.agroculturescare
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,37 +83,32 @@ fun AgroAiScreen(
                     .padding(24.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                AnimatedContent(
-                    targetState = uiState,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    /*
-                     * Ключ — вид состояния, а не само состояние. Thinking меняется раз в секунду
-                     * (счётчик), и без ключа карточка перекрашивалась бы через fade каждую секунду
-                     * всё то время, что агент думает.
-                     */
-                    contentKey = { state -> state::class }
-                ) { state ->
-                    when (state) {
-                        is AgroUiState.PreparingKnowledge -> ProgressCard(
-                            message = "Готовлю базу знаний...\n" +
-                                "Первый запуск: справочник индексируется целиком, это долго."
-                        )
+                /*
+                 * Плоский when, а не AnimatedContent с кросс-фейдом, как было раньше: пока агент
+                 * думает, состояние обновляется раз в секунду (счётчик), и AnimatedContent на
+                 * каждый тик перекрашивал бы карточку — его пришлось бы затыкать contentKey.
+                 * Анимация того не стоит.
+                 */
+                when (uiState) {
+                    is AgroUiState.PreparingKnowledge -> ProgressCard(
+                        message = "Готовлю базу знаний...\n" +
+                            "Первый запуск: справочник индексируется целиком, это долго."
+                    )
 
-                        is AgroUiState.Idle -> QuestionCard(onAsk = onAsk)
+                    is AgroUiState.Idle -> QuestionCard(onAsk = onAsk)
 
-                        is AgroUiState.Thinking -> ProgressCard(
-                            message = "${stageLabel(state.stage)} ${state.elapsedSeconds} с\n" +
-                                state.question,
-                            onCancel = onCancel
-                        )
+                    is AgroUiState.Thinking -> ProgressCard(
+                        message = "${stageLabel(uiState.stage)} ${uiState.elapsedSeconds} с\n" +
+                            uiState.question,
+                        onCancel = onCancel
+                    )
 
-                        is AgroUiState.Answer -> AnswerCard(state = state, onReset = onReset)
+                    is AgroUiState.Answer -> AnswerCard(state = uiState, onReset = onReset)
 
-                        is AgroUiState.Failure -> FailureCard(
-                            message = state.message,
-                            onReset = onReset
-                        )
-                    }
+                    is AgroUiState.Failure -> FailureCard(
+                        message = uiState.message,
+                        onReset = onReset
+                    )
                 }
             }
         }
