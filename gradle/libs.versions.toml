@@ -20,7 +20,13 @@ kotlin = "2.4.10"
 kotlinx-coroutines = "1.11.0"
 ktor = "3.5.2"
 litertlm = "0.16.1"
-material3 = "1.11.0-alpha07"
+# Обязан идти в ногу с composeMultiplatform: material3 живёт отдельной версией, но собран против
+# конкретной foundation. Перекос не ловится ни сборкой, ни тестами — он выстреливает в рантайме на
+# первом же экране с полем ввода: material3 1.11.0-alpha07 (androidx 1.5.0-alpha17) против
+# foundation 1.12.0 давал AbstractMethodError на CustomStyle.applyStyle из TextFieldDefaults, а
+# OutlinedTextField падал на измерении («Collection contains no element matching the predicate»).
+# Поймано живым запуском на POCO F3, см. README.
+material3 = "1.12.0-alpha03"
 objectbox = "5.4.2"
 onnxruntime = "1.29.0"
 pdfboxAndroid = "2.0.27.0"

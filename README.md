@@ -62,6 +62,15 @@ Four things about that wiring are worth knowing:
   press it for, so the question is typed. That text field is the same place Track B will later feed
   the query built from the detected disease.
 
+**Compose Multiplatform pins `material3` on its own version line, and it has to track the rest of
+Compose.** `material3 1.11.0-alpha07` (androidx `1.5.0-alpha17`) against `foundation 1.12.0` builds
+and passes every test, then dies on the first screen with a text field:
+`AbstractMethodError: CustomStyle.applyStyle` from `TextFieldDefaults`, and `OutlinedTextField`
+throwing `Collection contains no element matching the predicate` out of its measure policy. Nothing
+in the source is wrong — material3 was compiled against a different `foundation`. Caught by
+launching the app on the phone, not by the suite: no test renders a text field. Fixed by moving
+material3 to `1.12.0-alpha03`, the line that matches Compose `1.12.0`.
+
 `AppWiringTest` is the only test that builds the production Koin graph and asks it for something.
 It exists because everything else assembles the agent by hand, and that is how a broken
 registration (`AIAgent(...)` returns `GraphAIAgent`, Koin indexes by the returned class,
