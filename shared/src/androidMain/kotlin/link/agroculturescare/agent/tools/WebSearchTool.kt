@@ -3,6 +3,8 @@ package link.agroculturescare.agent.tools
 import ai.koog.agents.core.tools.Tool
 import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.serialization.JSONSerializer
+import link.agroculturescare.agent.llm.WEB_RESULT_CHARS
+import link.agroculturescare.agent.llm.truncate
 import ai.koog.serialization.typeToken
 import kotlinx.serialization.Serializable
 import link.agroculturescare.web.domain.usecase.SearchWebUseCase
@@ -43,7 +45,21 @@ class WebSearchTool(
         if (results.isEmpty()) {
             return "Поиск не вернул результатов. Не делай выводов о цене или наличии."
         }
-        return results.joinToString("\n\n") { r -> "Title: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}" }
+        /*
+         * Режем здесь, а не полагаемся на слепую обрезку клиента: результатов несколько, и обрубок
+         * последнего из них модели ни к чему. Отбор по границе результата оставляет целые записи,
+         * а бюджет webSearch вдвое меньше общего — см. WEB_RESULT_CHARS.
+         */
+        val entries = results.map { r -> "Title: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet}" }
+        val kept = mutableListOf<String>()
+        var used = 0
+        for (entry in entries) {
+            val cost = entry.length + if (kept.isEmpty()) 0 else 2
+            if (kept.isNotEmpty() && used + cost > WEB_RESULT_CHARS) break
+            kept += entry
+            used += cost
+        }
+        return truncate(kept.joinToString("\n\n"), WEB_RESULT_CHARS)
     }
 
     override fun encodeResultToString(result: String, serializer: JSONSerializer): String = result

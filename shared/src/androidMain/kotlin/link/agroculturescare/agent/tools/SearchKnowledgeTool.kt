@@ -7,7 +7,7 @@ import ai.koog.serialization.typeToken
 import kotlinx.serialization.Serializable
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.rag.model.SearchKnowledgeParams
-import link.agroculturescare.agent.llm.MAX_TOOL_RESULT_CHARS
+import link.agroculturescare.agent.llm.KNOWLEDGE_RESULT_CHARS
 import link.agroculturescare.rag.retrieval.buildContext
 
 @Serializable
@@ -48,7 +48,7 @@ class SearchKnowledgeTool(
          * а модель об этом даже не узнала. buildContext вместо этого кладёт фрагменты целиком и
          * прямо перечисляет, что не поместилось.
          */
-        return buildContext(documents, budgetChars = MAX_TOOL_RESULT_CHARS)
+        return buildContext(documents, budgetChars = KNOWLEDGE_RESULT_CHARS)
     }
 
     override fun encodeResultToString(result: String, serializer: JSONSerializer): String = result

@@ -11,6 +11,9 @@ import link.agroculturescare.agent.llm.continuationDelta
 import link.agroculturescare.agent.llm.parseAssistantMessage
 import link.agroculturescare.agent.llm.trimHistory
 import link.agroculturescare.agent.llm.MAX_TOOL_RESULT_CHARS
+import link.agroculturescare.agent.llm.KNOWLEDGE_RESULT_CHARS
+import link.agroculturescare.agent.llm.WEB_RESULT_CHARS
+import link.agroculturescare.agent.llm.historyBudgetChars
 import link.agroculturescare.agent.llm.truncate
 
 private fun toolCallOf(rawText: String): MessagePart.Tool.Call? =
@@ -296,6 +299,32 @@ class MultipleToolCallsTest {
  * Контекст модели — 4096 токенов (замерено ошибкой INVALID_ARGUMENT на eval-прогоне), поэтому
  * вклад одного результата инструмента ограничен.
  */
+class HistoryBudgetTest {
+
+    /*
+     * Живой сбой (eval [5]): модель за один ход просит searchKnowledge и webSearch, оба результата
+     * не помещаются рядом с шапкой, клиент делает ре-рендер и ужимает результат поиска до 250
+     * символов — то есть выбрасывает найденные меры борьбы. Причина была в арифметике: шапка
+     * считалась по цене русского текста (2.0 симв/токен) вместо своей (2.6+), и её вклад
+     * завышался почти вдвое.
+     */
+    @Test
+    fun leavesRoomForTwoToolResultsBesideTheRealHeader() {
+        // Длина реальной шапки с системным промптом и инструкциями (замер на прогонах: 5322-5367).
+        val budget = historyBudgetChars(headerChars = 5340)
+
+        assertTrue(
+            budget >= KNOWLEDGE_RESULT_CHARS + WEB_RESULT_CHARS,
+            "Поиску и вебу вместе обязано хватить места, а бюджет всего $budget"
+        )
+    }
+
+    @Test
+    fun neverGoesNegativeOnAnAbsurdlyLongHeader() {
+        assertEquals(0, historyBudgetChars(headerChars = 1_000_000))
+    }
+}
+
 class ToolResultTruncationTest {
 
     @Test
