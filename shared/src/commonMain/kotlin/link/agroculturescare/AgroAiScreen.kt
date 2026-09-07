@@ -126,6 +126,13 @@ private fun QuestionCard(onAsk: (String) -> Unit) {
                 onValueChange = { question = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Вопрос про болезнь, лечение или препараты") },
+                /*
+                 * singleLine, иначе Enter вставляет перевод строки, хотя на клавиатуре нарисована
+                 * кнопка «отправить»: ImeAction.Send в многострочном поле задаёт вид кнопки, но не
+                 * поведение Enter. Поймано живым вводом с телефона — вопрос уезжал на вторую строку
+                 * вместо отправки.
+                 */
+                singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { onAsk(question) })
             )

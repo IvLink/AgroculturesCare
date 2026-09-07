@@ -115,6 +115,13 @@ for c in <test classes>; do
 done
 ```
 
+**The `am kill-all` line is the whole point of that loop, not decoration.** A separate
+`am instrument` per class already gives each one a fresh process — and that is still not enough,
+because native memory from the previous run has not been returned to the OS by the time the next
+one starts. Skipping it (measured: four classes back to back, no `kill-all`) had the system reap
+Bluetooth, the camera and four other apps before it got to the test process, and the run died
+mid-eval. Leave a running instance of the app itself out of the way too: it holds Gemma.
+
 Classes annotated `@Probe` are diagnostic instruments, not regressions: they print measurements,
 some assert nothing, and the heaviest one takes ~5 minutes. The cross-encoder tests are there
 too — it ships disabled (`RERANK_MODE=OFF`), so running them in the default sweep would only

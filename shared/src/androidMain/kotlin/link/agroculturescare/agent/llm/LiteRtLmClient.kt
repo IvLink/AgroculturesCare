@@ -34,8 +34,13 @@ private val TOOL_CALL_JSON = Json { ignoreUnknownKeys = true; isLenient = true }
 /** Любая разметка вида <tool_call>, </tool_call> и её опечатки вроде <tool_call|>. */
 private val TOOL_CALL_TAG_REGEX = Regex("</?tool_call[^>]*>")
 
-/** Начало голого вызова без открывающего тега — где угодно в тексте, не только в его начале. */
-private val BARE_TOOL_CALL_REGEX = Regex("""\{\s*"tool"""")
+/**
+ * Начало голого вызова без открывающего тега — где угодно в тексте, не только в его начале.
+ *
+ * Варианты ключа перечислены те же, что в [CALL_HEADER_REGEX] и [TOOL_NAME_KEYS]: раньше здесь
+ * стояло буквальное `{"tool"`, и вызов с ключом `tool_name` не находился вовсе.
+ */
+private val BARE_TOOL_CALL_REGEX = Regex("""\{\s*"tool(?:_call|_name)?"\s*:""")
 
 /**
  * Псевдо-теги, которыми модель заканчивает вызов вместо `</tool_call>`: `</args>` — дословная
@@ -732,11 +737,11 @@ private fun parseToolCalls(payload: String, toolNames: List<String>): List<Messa
 }
 
 /**
- * Начало вызова: `{"tool": "имя", "args":`. Кавычки и `tool_call` вместо `tool` допускаются —
- * обе вольности модель себе позволяет, и обе уже встречались живьём.
+ * Начало вызова: `{"tool": "имя", "args":`. Кавычки, `tool_call` и `tool_name` вместо `tool`
+ * допускаются — все три вольности модель себе позволяет, и все три встречались живьём.
  */
 private val CALL_HEADER_REGEX =
-    Regex("""^\s*\{\s*"?tool(?:_call)?"?\s*:\s*"?([A-Za-z_][A-Za-z0-9_]*)"?\s*,\s*"?args"?\s*:\s*""")
+    Regex("""^\s*\{\s*"?tool(?:_call|_name)?"?\s*:\s*"?([A-Za-z_][A-Za-z0-9_]*)"?\s*,\s*"?args"?\s*:\s*""")
 
 /**
  * Разбирает вызов, к которому модель дописала лишние наборы аргументов вместо новых вызовов.
@@ -813,7 +818,16 @@ private fun splitTopLevelObjects(source: String): List<String> {
  * упирался в maxIterations — вопрос падал с AIAgentMaxNumberOfIterationsReachedException, дважды
  * подряд. Симптом выглядел как нехватка бюджета шагов, причина была в разборе.
  */
-private val TOOL_NAME_KEYS = listOf("tool", "tool_call")
+/*
+ * Седьмая форма, найденная прогоном самого приложения, а не тестов: `{"tool_name": ...}`.
+ *
+ *     {"tool_name": "searchKnowledge", "args": {"query": "TYLCV treatment"}}
+ *
+ * Разбор её не узнавал, и сырой JSON уезжал на экран как ответ пользователю. Ни один тест этого не
+ * ловил: в eval-наборе такой формы не встречалось, а живьём она вылезла на первом же вопросе,
+ * заданном руками через UI.
+ */
+private val TOOL_NAME_KEYS = listOf("tool", "tool_call", "tool_name")
 
 private fun toToolCall(element: JsonObject): MessagePart.Tool.Call? {
     val toolName = TOOL_NAME_KEYS.firstNotNullOfOrNull { key ->

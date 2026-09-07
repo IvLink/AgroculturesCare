@@ -453,6 +453,34 @@ class TrimHistoryTest {
  */
 class MalformedToolCallShapesTest {
 
+    /**
+     * Ключ `tool_name` вместо `tool`. Найдено не тестом, а прогоном самого приложения: вопрос был
+     * задан руками через UI, и на экран вместо ответа приехал сырой JSON.
+     *
+     *     {"tool_name": "searchKnowledge", "args": {"query": "TYLCV treatment"}}
+     *
+     * Показательно, почему это прошло мимо всей проверки: eval-набор такой формы не содержит, а
+     * host-тесты проверяют формы, которые мы УЖЕ видели. Новая вылезла на первом же живом вопросе.
+     */
+    @Test
+    fun parsesCallWhoseNameSitsUnderToolNameKey() {
+        val calls = toolCallsOf("""{"tool_name": "searchKnowledge", "args": {"query": "TYLCV treatment"}}""")
+
+        assertEquals(listOf("searchKnowledge"), calls.map { it.tool })
+        assertTrue(calls[0].args.contains("TYLCV"), "Получили: ${calls[0].args}")
+    }
+
+    /** Та же форма без открывающего тега и с лишними наборами аргументов — путь через fanOut. */
+    @Test
+    fun fansOutExtraArgumentSetsUnderToolNameKey() {
+        val calls = toolCallsOf(
+            """{"tool_name": "webSearch", "args": {"query": "фунгицид купить"}, """ +
+                """{"query": "инсектицид купить"}}"""
+        )
+
+        assertEquals(listOf("webSearch", "webSearch"), calls.map { it.tool })
+    }
+
 
     /**
      * Модель дописала лишние наборы аргументов вместо новых вызовов. Дословная выдача POCO F3 на
