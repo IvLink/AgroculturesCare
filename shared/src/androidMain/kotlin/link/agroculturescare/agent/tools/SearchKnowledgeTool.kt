@@ -23,7 +23,7 @@ class SearchKnowledgeTool(
 ) : Tool<SearchKnowledgeArgs, String>(
     argsType = typeToken<SearchKnowledgeArgs>(),
     resultType = typeToken<String>(),
-    name = "searchKnowledge",
+    name = SEARCH_KNOWLEDGE_TOOL,
     description = """
         Ищет информацию в локальной агрономической базе знаний (проиндексированные документы):
         болезни, симптомы, возбудители, условия развития, меры борьбы, лечение, профилактика.

@@ -3,8 +3,10 @@ package link.agroculturescare.agent.di
 import ai.koog.agents.core.agent.AIAgent
 import ai.koog.agents.core.tools.Tool
 import ai.koog.agents.core.tools.ToolRegistry
+import ai.koog.agents.features.eventHandler.feature.handleEvents
 import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
 import kotlinx.coroutines.Dispatchers
+import link.agroculturescare.agent.AgentProgress
 import link.agroculturescare.agent.domain.repository.AgroAgentRepository
 import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
 import link.agroculturescare.agent.llm.LiteRtLmClient
@@ -80,7 +82,15 @@ internal val AGENT_SYSTEM_PROMPT = """
  */
 val agentModule = module {
     single { LiteRtLmClient(get()) }
-    single {
+    single { AgentProgress() }
+    /*
+     * Тип указан явно: AIAgent(...) возвращает GraphAIAgent, а Koin индексирует определение по
+     * КЛАССУ возвращаемого значения. Без этого граф зарегистрировал бы GraphAIAgent, а
+     * AgroAgentRepository просит AIAgent — и сборка репозитория падала бы в рантайме
+     * «No definition found». В тестах это не всплывало: там агент собирается руками, мимо Koin.
+     */
+    single<AIAgent<String, String>> {
+        val progress = get<AgentProgress>()
         AIAgent(
             promptExecutor = MultiLLMPromptExecutor(mapOf(LiteRtLmProvider to get<LiteRtLmClient>())),
             llmModel = gemma4E2B,
@@ -95,7 +105,20 @@ val agentModule = module {
             },
             systemPrompt = AGENT_SYSTEM_PROMPT,
             maxIterations = 12
-        )
+        ) {
+            /*
+             * События нужны экрану: запуск агента на устройстве идёт минуту-другую, и всё это
+             * время `agent.run` молчит. Берём их из Koog, а не расставляем свои отметки вокруг
+             * вызова: отсюда видно, какой инструмент пошёл в работу на самом деле, а наши догадки
+             * об этом разошлись бы с реальностью при первом же сбойном разборе вызова.
+             */
+            handleEvents {
+                onAgentStarting { progress.runStarted() }
+                onToolCallStarting { event -> progress.toolStarted(event.toolName) }
+                onToolCallCompleted { progress.toolFinished() }
+                onToolCallFailed { progress.toolFinished() }
+            }
+        }
     }
     factoryOf(::SearchKnowledgeTool)
     factoryOf(::WebSearchTool)

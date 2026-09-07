@@ -30,7 +30,7 @@ class CalculateDoseTool(
 ) : Tool<CalculateDoseArgs, String>(
     argsType = typeToken<CalculateDoseArgs>(),
     resultType = typeToken<String>(),
-    name = "calculateDose",
+    name = CALCULATE_DOSE_TOOL,
     description = """
         Считает количество препарата (и, опционально, рабочего раствора) на заданную площадь по
         известной норме расхода. Используй ТОЛЬКО когда у тебя уже есть КОНКРЕТНАЯ норма расхода

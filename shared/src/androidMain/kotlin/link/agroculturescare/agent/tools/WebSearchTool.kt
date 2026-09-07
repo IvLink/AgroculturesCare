@@ -25,7 +25,7 @@ class WebSearchTool(
 ) : Tool<WebSearchArgs, String>(
     argsType = typeToken<WebSearchArgs>(),
     resultType = typeToken<String>(),
-    name = "webSearch",
+    name = WEB_SEARCH_TOOL,
     description = """
         Ищет актуальные товарные предложения (цены, магазины) в интернете (Google Shopping).
         Используй для цен, наличия и мест покупки препаратов. Не используй для вопросов о
