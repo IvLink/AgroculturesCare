@@ -97,6 +97,11 @@ class AgentEvalTest {
         val arguments = InstrumentationRegistry.getArguments()
         val from = arguments.getString("evalFrom")?.toIntOrNull() ?: 0
         val to = arguments.getString("evalTo")?.toIntOrNull() ?: EVAL_QUESTIONS.size
+        /*
+         * -e question "..." — прогнать ОДИН произвольный вопрос вместо набора. Нужно, когда
+         * пользователь приносит живой сбой: разбирать его надо на его вопросе, а не на похожем.
+         */
+        val adHoc = arguments.getString("question")?.let { EvalQuestion("вручную", it) }
         // Ключ по умолчанию приезжает из local.properties (см. generateTestSecrets), аргумент
         // инструментации оставлен как переопределение — например, чтобы прогнать без webSearch.
         val serperApiKey = arguments.getString("serperApiKey") ?: SERPER_API_KEY
@@ -147,9 +152,11 @@ class AgentEvalTest {
 
         println("[eval] инструментов: ${tools.size}, webSearch: ${!serperApiKey.isNullOrBlank()}")
 
+        val questions = adHoc?.let { listOf(it) }
+            ?: EVAL_QUESTIONS.subList(from, minOf(to, EVAL_QUESTIONS.size))
+
         val failures = mutableListOf<String>()
-        for (index in from until minOf(to, EVAL_QUESTIONS.size)) {
-            val question = EVAL_QUESTIONS[index]
+        for ((index, question) in questions.withIndex()) {
             val startedAt = System.currentTimeMillis()
             val answer = runCatching { agent.run(question.text) }
                 .getOrElse { exception ->

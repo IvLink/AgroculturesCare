@@ -30,7 +30,7 @@ import org.koin.dsl.module
  * Первый запрос — ДОСЛОВНЫЙ, как его составила модель в живом приложении (опечатка «крапчасть»
  * авторская). Второй — как спросил человек. Разница между ними тоже часть картины.
  */
-private val QUERIES = listOf(
+private val DEFAULT_QUERIES = listOf(
     "томата крапчасть листьев",
     "крапчатость листьев томата чем лечить"
 )
@@ -72,7 +72,11 @@ class ToolResultBudgetProbeTest {
         val tool = SearchKnowledgeTool(koin.get<SearchKnowledgeUseCase>())
         var anyLoss = false
 
-        for (query in QUERIES) {
+        // -e query "..." — прогнать пробу на конкретном вопросе, не трогая исходник.
+        val queries = InstrumentationRegistry.getArguments().getString("query")
+            ?.let { listOf(it) } ?: DEFAULT_QUERIES
+
+        for (query in queries) {
             val full = tool.execute(SearchKnowledgeArgs(query = query))
             val visible = truncate(full)
 
@@ -86,6 +90,7 @@ class ToolResultBudgetProbeTest {
             println("вернул инструмент: ${full.length} символов")
             println("дойдёт до модели: ${visible.length} символов")
             println("разделы найденного: $fullSections")
+            println("длины фрагментов: " + full.split("\n\n---\n\n").map { it.length })
             println("разделы, которые увидит модель: $visibleSections")
             println("ПОТЕРЯНО: $lost")
             println("--- что видит модель ---")

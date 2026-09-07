@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.rag.retrieval.NO_RELEVANT_CONTEXT_MESSAGE
+import link.agroculturescare.agent.llm.MAX_TOOL_RESULT_CHARS
 import link.agroculturescare.rag.retrieval.buildContext
 import link.agroculturescare.rag.retrieval.capPerSection
 
@@ -118,20 +119,26 @@ class ContextBuilderTest {
      * листьев» поиск нашёл и «Симптомы», и «Меры борьбы», но результат резался по хвосту на 1000
      * символов — и до модели доходили только «Возбудитель» с «Условиями развития». Молча.
      */
+    /*
+     * Целая запись справочника — это ~2500 символов, ровно продовый бюджет результата инструмента
+     * (MAX_TOOL_RESULT_CHARS). Проверяем то, что было сломано вживую: на этом бюджете разделы
+     * доходят ЦЕЛИКОМ, а не огрызками. Раньше бюджет был 1000 (заниженная оценка символов на
+     * токен), «Меры борьбы» обрывались на полуслове, и модель отвечала, что мер борьбы нет.
+     */
     @Test
-    fun keepsEverySectionRepresentedWithinBudget() {
+    fun keepsEverySectionWholeAtTheProductionBudget() {
         val documents = listOf(
-            document("A".repeat(400), title = "Крапчатость листьев", section = "Возбудитель болезни"),
-            document("B".repeat(400), title = "Крапчатость листьев", section = "Симптомы"),
-            document("C".repeat(400), title = "Крапчатость листьев", section = "Меры борьбы")
+            document("A".repeat(550), title = "Желтая курчавость", section = "Возбудитель болезни"),
+            document("B".repeat(550), title = "Желтая курчавость", section = "Симптомы"),
+            document("C".repeat(550), title = "Желтая курчавость", section = "Меры борьбы")
         )
 
-        val context = buildContext(documents, budgetChars = 800)
+        val context = buildContext(documents, budgetChars = MAX_TOOL_RESULT_CHARS)
 
-        assertTrue(context.contains("[section=Меры борьбы]"), "Раздел про лечение обязан дойти: $context")
-        assertTrue(context.contains("[section=Симптомы]"), "Раздел про симптомы обязан дойти: $context")
-        assertTrue(context.contains("C"), "От «Мер борьбы» должен остаться текст, а не одна шапка: $context")
-        assertTrue(context.length <= 800, "Бюджет превышен: ${context.length}")
+        assertTrue(context.contains("C".repeat(550)), "«Меры борьбы» обязаны дойти целиком: $context")
+        assertTrue(context.contains("B".repeat(550)), "«Симптомы» тоже: $context")
+        assertTrue(!context.contains("…"), "Резать на этом бюджете нечего: $context")
+        assertTrue(context.length <= MAX_TOOL_RESULT_CHARS, "Бюджет превышен: ${context.length}")
     }
 
     /*

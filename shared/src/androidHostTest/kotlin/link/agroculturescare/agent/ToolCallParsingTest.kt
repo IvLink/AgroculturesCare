@@ -10,6 +10,7 @@ import kotlin.test.assertTrue
 import link.agroculturescare.agent.llm.continuationDelta
 import link.agroculturescare.agent.llm.parseAssistantMessage
 import link.agroculturescare.agent.llm.trimHistory
+import link.agroculturescare.agent.llm.MAX_TOOL_RESULT_CHARS
 import link.agroculturescare.agent.llm.truncate
 
 private fun toolCallOf(rawText: String): MessagePart.Tool.Call? =
@@ -310,7 +311,10 @@ class ToolResultTruncationTest {
 
         val result = truncate(long)
 
-        assertTrue(result.length < 1200, "Ожидали обрезку, получили ${result.length} символов")
+        assertTrue(
+            result.length < MAX_TOOL_RESULT_CHARS + 100,
+            "Ожидали обрезку по бюджету, получили ${result.length} символов"
+        )
         assertTrue(result.contains("обрезано"), "Обрезка должна быть видна модели: $result")
     }
 
