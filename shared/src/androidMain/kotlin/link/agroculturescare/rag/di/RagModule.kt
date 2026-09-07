@@ -1,6 +1,7 @@
 package link.agroculturescare.rag.di
 
 import kotlinx.coroutines.Dispatchers
+import link.agroculturescare.document.BundledKnowledge
 import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -12,6 +13,7 @@ import link.agroculturescare.rag.rerank.RerankMode
 import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
 import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
 import link.agroculturescare.rag.domain.usecase.IndexKnowledgeUseCase
+import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.vectorstore.VectorStore
 import org.koin.core.module.Module
@@ -35,6 +37,7 @@ internal val ragDataModule: Module.() -> Unit = {
      */
     single { GemmaEngine.fromFile(get(), getOrNull<LlmBackend>() ?: LlmBackend.AUTO) }
     single { PdfReader(get()) }
+    factory { BundledKnowledge(get()) }
     ragRepositoryModule()
 }
 
@@ -70,6 +73,14 @@ internal val ragRepositoryModule: Module.() -> Unit = {
 }
 
 internal val ragDomainModule: Module.() -> Unit = {
+    factory {
+        PrepareKnowledgeUseCase(
+            repository = get(),
+            bundled = get(),
+            context = Dispatchers.Default,
+            resolver = get()
+        )
+    }
     factory {
         IndexKnowledgeUseCase(
             repository = get(),

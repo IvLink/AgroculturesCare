@@ -73,6 +73,19 @@ class RagRepository(
         cachedCorpus = null
     }
 
+    /**
+     * Есть ли в базе хоть что-то. Отметка о проиндексированности справочника
+     * ([link.agroculturescare.document.BundledKnowledge]) и сама база — разные файлы, и разойтись
+     * они могут: базу можно потерять, а отметку оставить.
+     */
+    fun hasIndex(): Boolean = vectorStore.count() > 0
+
+    /** Стирает индекс целиком — перед перестройкой, иначе записи задвоятся. */
+    fun clearIndex() {
+        vectorStore.removeAll()
+        invalidateCorpus()
+    }
+
     fun index(text: String) {
         vectorStore.put(label = text, vector = embedder.embedPassage(text))
         invalidateCorpus()
