@@ -19,6 +19,8 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    // AgroViewModel живёт в :shared, но её базовый тип нужен и здесь — на by viewModel<AgroViewModel>().
+    implementation(libs.androidx.lifecycle.viewmodelCompose)
     implementation(libs.koin.android)
 
     implementation(libs.compose.uiToolingPreview)

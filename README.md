@@ -31,6 +31,43 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 - Android app: `./gradlew :androidApp:assembleDebug`
 - iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
 
+The app needs the same model files as the instrumented tests, pushed to `link.agroculturescare`
+instead of the test app (see the model sections below). The knowledge base is not one of them:
+`bolezni-tomat.pdf` ships inside the APK and is indexed into ObjectBox on the first launch —
+minutes on a phone, once. The screen shows that as a state of its own; every later launch goes
+straight to the question field.
+
+### The screen
+
+`MainActivity` -> `AgroViewModel` -> `PrepareKnowledgeUseCase` / `AskAgentUseCase` -> the agent.
+The UI itself (`AgroAiScreen`, commonMain) knows nothing about Koog or LiteRT-LM: it takes a state
+and three callbacks, which is also why the iOS target still compiles without an agent behind it.
+
+Four things about that wiring are worth knowing:
+
+- **The use cases arrive as providers, not values.** Building `AskAgentUseCase` pulls in
+  `GemmaEngine` (2.6 GB, 15 s to load on the GPU backend), and `PrepareKnowledgeUseCase` pulls in
+  the embedder. A ViewModel is constructed on the main thread, so taking them by value would open
+  the app straight into an ANR.
+- **Progress comes from Koog's events, not from guesses.** `agent.run()` is a single suspend call
+  that takes a minute or two and says nothing while it runs. `AgentProgress` is filled from
+  `onToolCallStarting`/`onToolCallCompleted`, so the screen can name the tool running right now and
+  list under the answer which tools actually ran — the answer itself is a bare string and carries no
+  provenance at all.
+- **Cancel talks to the runtime, not to the coroutine.** The time goes into
+  `Conversation.sendMessage`, a blocking native call with no suspension points inside it: cancelling
+  the coroutine changes nothing until that call returns on its own. `AgroAgentRepository` translates
+  cancellation into `GemmaEngine.cancel()` (`cancelProcess`), which is what actually stops it.
+- **There is no Scan button yet.** The detector is Track B; until it exists there is nothing to
+  press it for, so the question is typed. That text field is the same place Track B will later feed
+  the query built from the detected disease.
+
+`AppWiringTest` is the only test that builds the production Koin graph and asks it for something.
+It exists because everything else assembles the agent by hand, and that is how a broken
+registration (`AIAgent(...)` returns `GraphAIAgent`, Koin indexes by the returned class,
+`AgroAgentRepository` asks for `AIAgent`) stayed green in tests while the app would have died on
+its first question.
+
 ### Running tests
 
 Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:

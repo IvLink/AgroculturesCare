@@ -2,4 +2,17 @@ package link.agroculturescare
 
 import androidx.compose.ui.window.ComposeUIViewController
 
-fun MainViewController() = ComposeUIViewController { MainScreen() }
+/*
+ * Заглушки вместо обратных вызовов — не забытая работа, а состояние дел: агент (Koog + LiteRT-LM)
+ * живёт в androidMain, под iOS LiteRT-LM доступен только из Swift и всё ещё Early Preview. Экран
+ * на iOS показывает, что multiplatform-часть собирается и работает, — ровно та роль, которая за
+ * ним и записана в плане.
+ */
+fun MainViewController() = ComposeUIViewController {
+    MainScreen(
+        uiState = AgroUiState.Idle,
+        onAsk = {},
+        onCancel = {},
+        onReset = {}
+    )
+}

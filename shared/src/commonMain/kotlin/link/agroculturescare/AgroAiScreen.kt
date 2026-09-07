@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -24,26 +26,37 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
 /**
- * Чистый UI-слой AgroAI: не знает о CameraX/ONNX/RAG. Превью камеры приходит снаружи
- * (cameraPreview) — на Android его подставляет scan, на iOS сейчас это заглушка,
- * т.к. реальная камера туда ещё не портирована (см. план, Track B).
+ * Чистый UI-слой AgroAI: не знает ни о Koog, ни о LiteRT-LM, ни о CameraX. Всё приходит снаружи —
+ * состояние, обратные вызовы и превью камеры (на Android его подставляет scan, на iOS это
+ * заглушка, т.к. камера туда ещё не портирована — см. план, Track B).
+ *
+ * Кнопки "Сканировать" тут пока нет: детектор болезни — это Track B, и нажимать её было бы не на
+ * что. Вопрос вводится текстом — то самое место, куда Track B потом подставит запрос, собранный по
+ * распознанной болезни (в плане это "Query Builder").
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgroAiScreen(
     uiState: AgroUiState,
-    onStartScan: () -> Unit,
+    onAsk: (String) -> Unit,
+    onCancel: () -> Unit,
     onReset: () -> Unit,
     cameraPreview: @Composable () -> Unit,
     modifier: Modifier = Modifier
@@ -64,7 +77,7 @@ fun AgroAiScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            if (uiState is AgroUiState.Idle || uiState is AgroUiState.Scanning) {
+            if (uiState is AgroUiState.Idle) {
                 cameraPreview()
             }
 
@@ -76,28 +89,32 @@ fun AgroAiScreen(
             ) {
                 AnimatedContent(
                     targetState = uiState,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() }
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    /*
+                     * Ключ — вид состояния, а не само состояние. Thinking меняется раз в секунду
+                     * (счётчик), и без ключа карточка перекрашивалась бы через fade каждую секунду
+                     * всё то время, что агент думает.
+                     */
+                    contentKey = { state -> state::class }
                 ) { state ->
                     when (state) {
-                        is AgroUiState.Idle -> ScanButton(onClick = onStartScan)
-
-                        is AgroUiState.Scanning -> ProgressCard(
-                            message = "Анализ листа камерой...",
-                            onCancel = onReset
+                        is AgroUiState.PreparingKnowledge -> ProgressCard(
+                            message = "Готовлю базу знаний...\n" +
+                                "Первый запуск: справочник индексируется целиком, это долго."
                         )
 
-                        is AgroUiState.ProcessingRAG -> ProgressCard(
-                            message = "Обнаружено: ${state.diseaseName}\nИщу протокол лечения...",
-                            onCancel = onReset
+                        is AgroUiState.Idle -> QuestionCard(onAsk = onAsk)
+
+                        is AgroUiState.Thinking -> ProgressCard(
+                            message = "${stageLabel(state.stage)} ${state.elapsedSeconds} с\n" +
+                                state.question,
+                            onCancel = onCancel
                         )
 
-                        is AgroUiState.GeneratingAnswer -> ProgressCard(
-                            message = "Формирую ответ...",
-                            onCancel = onReset
-                        )
+                        is AgroUiState.Answer -> AnswerCard(state = state, onReset = onReset)
 
-                        is AgroUiState.FinalVerdict -> VerdictCard(
-                            state = state,
+                        is AgroUiState.Failure -> FailureCard(
+                            message = state.message,
                             onReset = onReset
                         )
                     }
@@ -108,19 +125,37 @@ fun AgroAiScreen(
 }
 
 @Composable
-private fun ScanButton(onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-    ) {
-        Text("Сканировать", style = MaterialTheme.typography.headlineSmall)
+private fun QuestionCard(onAsk: (String) -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            var question by remember { mutableStateOf("") }
+
+            OutlinedTextField(
+                value = question,
+                onValueChange = { question = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Вопрос про болезнь, лечение или препараты") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onAsk(question) })
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = { onAsk(question) },
+                enabled = question.isNotBlank(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+            ) {
+                Text("Спросить", style = MaterialTheme.typography.titleMedium)
+            }
+        }
     }
 }
 
+/** onCancel = null — стадия, которую прервать нечем (индексация справочника). */
 @Composable
-private fun ProgressCard(message: String, onCancel: () -> Unit) {
+private fun ProgressCard(message: String, onCancel: (() -> Unit)? = null) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -128,18 +163,20 @@ private fun ProgressCard(message: String, onCancel: () -> Unit) {
                 Spacer(modifier = Modifier.width(24.dp))
                 Text(text = message, style = MaterialTheme.typography.titleMedium)
             }
-            TextButton(
-                onClick = onCancel,
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Text("Отмена")
+            if (onCancel != null) {
+                TextButton(
+                    onClick = onCancel,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Отмена")
+                }
             }
         }
     }
 }
 
 @Composable
-private fun VerdictCard(state: AgroUiState.FinalVerdict, onReset: () -> Unit) {
+private fun AnswerCard(state: AgroUiState.Answer, onReset: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -152,21 +189,25 @@ private fun VerdictCard(state: AgroUiState.FinalVerdict, onReset: () -> Unit) {
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                text = state.title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.error
-            )
+            Text(text = state.question, style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(12.dp))
 
-            Text(text = state.answer, style = MaterialTheme.typography.bodyLarge)
+            Text(text = state.text, style = MaterialTheme.typography.bodyLarge)
             Spacer(modifier = Modifier.height(16.dp))
 
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
 
+            /*
+             * Пустой список — не оговорка, а факт: агент ответил, не заглянув ни в справочник, ни в
+             * интернет. Пользователю это важнее знать, чем нам — об этом умолчать.
+             */
             Text(
-                text = "Источник: ${state.sources}",
+                text = if (state.sources.isEmpty()) {
+                    "Источники: только знания модели, инструменты не вызывались"
+                } else {
+                    "Источники: " + state.sources.joinToString { sourceLabel(it) }
+                },
                 style = MaterialTheme.typography.labelMedium
             )
             Spacer(modifier = Modifier.height(24.dp))
@@ -177,10 +218,57 @@ private fun VerdictCard(state: AgroUiState.FinalVerdict, onReset: () -> Unit) {
                     .fillMaxWidth()
                     .height(56.dp)
             ) {
-                Text("СБРОС / СЛЕДУЮЩИЙ КУСТ")
+                Text("НОВЫЙ ВОПРОС")
             }
         }
     }
+}
+
+@Composable
+private fun FailureCard(message: String, onReset: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = "Не получилось",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.error
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(text = message, style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Button(
+                onClick = onReset,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+            ) {
+                Text("ЕЩЁ РАЗ")
+            }
+        }
+    }
+}
+
+private fun stageLabel(stage: AgentStage): String = when (stage) {
+    AgentStage.Reasoning -> "Думаю,"
+    AgentStage.Knowledge -> "Ищу в справочнике,"
+    AgentStage.Web -> "Смотрю, что есть в продаже,"
+    AgentStage.Dose -> "Считаю дозировку,"
+}
+
+private fun sourceLabel(stage: AgentStage): String = when (stage) {
+    AgentStage.Reasoning -> "знания модели"
+    AgentStage.Knowledge -> "локальный справочник"
+    AgentStage.Web -> "веб-поиск"
+    AgentStage.Dose -> "расчёт дозировки"
 }
 
 /** Заглушка превью камеры — используется там, где реальной камеры ещё нет (iOS, Preview). */

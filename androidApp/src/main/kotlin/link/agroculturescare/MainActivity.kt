@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,8 +18,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import link.agroculturescare.scan.ScanCameraPreview
+import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class MainActivity : ComponentActivity() {
+
+    /*
+     * ViewModel, а не состояние в самом Compose: ответ агента считается минуту-другую, и поворот
+     * экрана посреди этого не должен ни обрывать работу, ни начинать её заново.
+     */
+    private val agroViewModel: AgroViewModel by viewModel()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -42,7 +51,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val uiState by agroViewModel.state.collectAsState()
+
             MainScreen(
+                uiState = uiState,
+                onAsk = agroViewModel::ask,
+                onCancel = agroViewModel::cancel,
+                onReset = agroViewModel::reset,
                 cameraPreview = {
                     if (hasCameraPermission) ScanCameraPreview() else ScanPlaceholder()
                 }
@@ -54,5 +69,10 @@ class MainActivity : ComponentActivity() {
 @Preview
 @Composable
 fun MainScreenAndroidPreview() {
-    MainScreen()
+    MainScreen(
+        uiState = AgroUiState.Idle,
+        onAsk = {},
+        onCancel = {},
+        onReset = {}
+    )
 }
