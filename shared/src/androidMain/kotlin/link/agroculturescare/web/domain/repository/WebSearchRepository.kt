@@ -54,8 +54,12 @@ class WebSearchRepository(
                 WebSearchResult(
                     title = it.title,
                     url = it.link,
+                    /*
+                     * trimEnd('.') — каталог отдаёт цену и с точкой на конце («22,00 грн.»), и без
+                     * неё; склейка через ". " давала «22,00 грн.. Магазин».
+                     */
                     snippet = listOfNotNull(
-                        it.price?.let { price -> "Цена: $price" },
+                        it.price?.let { price -> "Цена: ${price.trim().trimEnd('.')}" },
                         it.source?.let { source -> "Магазин: $source" }
                     ).joinToString(". ")
                 )

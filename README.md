@@ -71,6 +71,37 @@ in the source is wrong — material3 was compiled against a different `foundatio
 launching the app on the phone, not by the suite: no test renders a text field. Fixed by moving
 material3 to `1.12.0-alpha03`, the line that matches Compose `1.12.0`.
 
+**What came back from MiniRAG, and what deliberately did not.** MiniRAG (`E:\AI\MiniRag`, also
+Kotlin + Koog) answered these questions well, so its pipeline is the reference. Re-read line by
+line, four things were missing here and are now in:
+
+- **One tool call per turn.** MiniRAG gets this for free — Ollama gives Gemma native function
+  calling, so it emits one call and composes the next one having seen the result. Prompted tool
+  calling guarantees nothing, so the queue is now enforced (`MAX_TOOL_CALLS_PER_RESPONSE = 1`). The
+  graph shape was never the difference: `agroStrategy` and our `singleRunStrategy()` are the same
+  three nodes.
+- **Links to the products — but written by us, not by the model.** MiniRAG tells the model to emit
+  `[Name](URL) — ориентировочно 450 грн, магазин X`, and on a desktop model that works. Gemma 4 E2B
+  cannot transcribe a 300-character percent-encoded Google Shopping URL: it broke on the third
+  character. It garbles prices and shop names too («287779 грн» for 287,79, «ROZKA» for Rozetka).
+  So the model never sees that data. It gets numbered titles — enough to notice the results are
+  off-topic — and the offers, with real links and prices, are appended to the finished answer from
+  `WebSearchCitations`. The UI renders Markdown, so the links are tappable and `**bold**` stops
+  leaking asterisks into the text.
+- **Five offers, not two.** Both projects ask Serper for 5; ours then truncated the tool result at
+  1000 chars, and a single URL cost more than the title, price and shop together. With the URLs out
+  of the model's view an offer is ~120 chars instead of ~400, and all five fit.
+- **The viral-disease rule.** MiniRAG tells the model that no product kills a virus: take the
+  vector (whitefly, aphid, thrips) from the knowledge base and search for an insecticide against
+  it. That only works if the knowledge search runs first — which is the same fix as the first item.
+
+Left out on purpose: `decomposeQuestion` (MiniRAG splits the question into subqueries with an extra
+LLM call before every search). On a phone that is another 20-40 s per question, and the reason it
+exists there — a section missing from the candidate pool entirely — is not reproduced here:
+measured on "жёлтая курчавость листьев", the pool already carries Возбудитель, Переносчик, Симптомы
+and Меры борьбы. Also left out: the groundedness judge and the threshold calibrator, which are
+eval-time tools in MiniRAG and exist here as `@Probe` tests.
+
 `AppWiringTest` is the only test that builds the production Koin graph and asks it for something.
 It exists because everything else assembles the agent by hand, and that is how a broken
 registration (`AIAgent(...)` returns `GraphAIAgent`, Koin indexes by the returned class,

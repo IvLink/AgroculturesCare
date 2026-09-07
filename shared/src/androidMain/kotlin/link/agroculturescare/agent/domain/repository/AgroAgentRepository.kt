@@ -4,6 +4,8 @@ import ai.koog.agents.core.agent.AIAgent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import link.agroculturescare.agent.WebSearchCitations
+import link.agroculturescare.agent.stripInternalMarkers
 import link.agroculturescare.agent.llm.LiteRtLmClient
 import link.agroculturescare.llm.GemmaEngine
 
@@ -15,6 +17,14 @@ import link.agroculturescare.llm.GemmaEngine
  */
 private const val MIN_RESCUED_ANSWER_CHARS = 300
 
+/**
+ * Во сколько раз лучший ход должен быть длиннее финального, чтобы считать финал обрезанным.
+ *
+ * Три — с запасом: замеренная разница была почти девятикратной (1600 против 180), а нормальный
+ * связный финал по длине сопоставим с лучшим ходом.
+ */
+private const val FULL_ANSWER_RATIO = 3
+
 class AgroAgentRepository(
     private val agent: AIAgent<String, String>,
     /*
@@ -25,7 +35,12 @@ class AgroAgentRepository(
     /*
      * Клиент — чтобы забрать текст, который модель написала, но Koog не принял (см. bestProse).
      */
-    private val client: LiteRtLmClient
+    private val client: LiteRtLmClient,
+    /*
+     * Список найденных товаров со ссылками и ценами дописывается к ответу здесь, а не пишется
+     * моделью: она переписывает данные с ошибками (см. WebSearchCitations).
+     */
+    private val citations: WebSearchCitations
 ) {
 
     /**
@@ -51,6 +66,7 @@ class AgroAgentRepository(
      */
     suspend fun ask(query: String): String = coroutineScope {
         client.beginRun()
+        citations.runStarted()
         val work = async { agent.run(query) }
 
         val answer = try {
@@ -62,8 +78,30 @@ class AgroAgentRepository(
             rescued() ?: throw failure
         }
 
-        answer.ifBlank { rescued().orEmpty() }
+        citations.apply(stripInternalMarkers(complete(answer.ifBlank { rescued().orEmpty() })))
     }
 
     private fun rescued(): String? = client.bestProse().takeIf { it.length >= MIN_RESCUED_ANSWER_CHARS }
+
+    /**
+     * Возвращает то, что модель уже написала, если финальный ответ растерял половину вопроса.
+     *
+     * Составной вопрос («чем лечить и что по стоимости») агент проходит в два хода: сначала пишет
+     * подробный разбор болезни по справочнику, потом ищет товары — и в финальном ответе остаётся
+     * одна фраза про товары. Разбор при этом уже существует, он просто не дошёл до пользователя.
+     * Замерено: 1600 символов про меры борьбы против 180 символов финального ответа.
+     *
+     * Просить модель «ответить на весь вопрос целиком» пробовали — она начинала дословно
+     * пересказывать контекст и упиралась в потолок вывода (см. renderDelta). Склеить два её
+     * собственных ответа дешевле и надёжнее.
+     *
+     * Условие намеренно грубое — [FULL_ANSWER_RATIO]-кратная разница. Финал, сопоставимый по длине
+     * с лучшим ходом, — это нормальный связный ответ, и трогать его незачем.
+     */
+    private fun complete(answer: String): String {
+        val best = client.bestProse()
+        if (best.length < answer.length * FULL_ANSWER_RATIO) return answer
+        if (best.isBlank() || answer.isBlank() || best in answer || answer in best) return answer
+        return "$best\n\n$answer"
+    }
 }

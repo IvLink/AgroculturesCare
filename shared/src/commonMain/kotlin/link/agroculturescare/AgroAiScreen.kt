@@ -190,7 +190,14 @@ private fun AnswerCard(state: AgroUiState.Answer, onReset: () -> Unit) {
             Text(text = state.question, style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(12.dp))
 
-            Text(text = state.text, style = MaterialTheme.typography.bodyLarge)
+            /*
+             * Ответ модели — Markdown: жирные заголовки разделов и ссылки на товары. Сырым текстом
+             * пользователь видел звёздочки, а ссылку нельзя было нажать.
+             */
+            Text(
+                text = markdownToAnnotated(state.text),
+                style = MaterialTheme.typography.bodyLarge
+            )
             Spacer(modifier = Modifier.height(16.dp))
 
             HorizontalDivider()

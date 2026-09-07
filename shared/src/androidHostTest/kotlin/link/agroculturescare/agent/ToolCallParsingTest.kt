@@ -6,18 +6,21 @@ import ai.koog.prompt.message.RequestMetaInfo
 import ai.koog.prompt.message.ResponseMetaInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import link.agroculturescare.agent.llm.continuationDelta
 import link.agroculturescare.agent.llm.parseAssistantMessage
 import link.agroculturescare.agent.llm.trimHistory
 import link.agroculturescare.agent.llm.MAX_TOOL_RESULT_CHARS
 import link.agroculturescare.agent.llm.KNOWLEDGE_RESULT_CHARS
+import link.agroculturescare.agent.llm.MEASURED_HEADER_CHARS
 import link.agroculturescare.agent.llm.WEB_RESULT_CHARS
+import link.agroculturescare.agent.llm.announcedButNotCalled
 import link.agroculturescare.agent.llm.historyBudgetChars
 import link.agroculturescare.agent.llm.truncate
 
 private fun toolCallOf(rawText: String): MessagePart.Tool.Call? =
-    parseAssistantMessage(rawText).parts.filterIsInstance<MessagePart.Tool.Call>().firstOrNull()
+    parseAssistantMessage(rawText, maxCalls = Int.MAX_VALUE).parts.filterIsInstance<MessagePart.Tool.Call>().firstOrNull()
 
 private fun textOf(rawText: String): String =
     parseAssistantMessage(rawText).parts.filterIsInstance<MessagePart.Text>().joinToString("") { it.text }
@@ -171,14 +174,15 @@ class ContinuationDeltaTest {
 }
 
 private fun toolCallsOf(rawText: String): List<MessagePart.Tool.Call> =
-    parseAssistantMessage(rawText).parts.filterIsInstance<MessagePart.Tool.Call>()
+    parseAssistantMessage(rawText, maxCalls = Int.MAX_VALUE).parts.filterIsInstance<MessagePart.Tool.Call>()
 
 /**
  * Разбор с известным списком инструментов. Нужен там, где имя инструмента вынесено за пределы
  * JSON: отличить `webSearch{...}` от обычного слова перед скобкой можно только по списку.
  */
 private fun toolCallsOf(rawText: String, toolNames: List<String>): List<MessagePart.Tool.Call> =
-    parseAssistantMessage(rawText, toolNames).parts.filterIsInstance<MessagePart.Tool.Call>()
+    parseAssistantMessage(rawText, toolNames, maxCalls = Int.MAX_VALUE)
+        .parts.filterIsInstance<MessagePart.Tool.Call>()
 
 private val REAL_TOOL_NAMES = listOf("searchKnowledge", "webSearch", "calculateDose")
 
@@ -197,7 +201,11 @@ class MultipleToolCallsTest {
                 """{"tool": "calculateDose", "args": {}}}"""
         )
 
-        assertEquals(listOf("searchKnowledge", "webSearch"), calls.map { it.tool }, "Больше двух вызовов за шаг не исполняем — не помещаются в окно 4096")
+        assertEquals(
+            listOf("searchKnowledge", "webSearch", "calculateDose"),
+            calls.map { it.tool },
+            "Разбор обязан понять весь пакет; сколько из него ИСПОЛНИТЬ — отдельный вопрос"
+        )
     }
 
     /**
@@ -299,6 +307,27 @@ class MultipleToolCallsTest {
  * Контекст модели — 4096 токенов (замерено ошибкой INVALID_ARGUMENT на eval-прогоне), поэтому
  * вклад одного результата инструмента ограничен.
  */
+class ToolCallPolicyTest {
+
+    /*
+     * Исполняем ОДИН вызов за ход, даже когда модель просит несколько. Это не экономия окна:
+     * товарный запрос нельзя составлять до того, как справочник скажет, что за болезнь и кто её
+     * переносчик. В логе живого прогона searchKnowledge и webSearch стояли с разницей 0.15 с — то
+     * есть веб-запрос составлялся вслепую.
+     */
+    @Test
+    fun executesOnlyTheFirstCallOfABatch() {
+        val message = parseAssistantMessage(
+            """<tool_call>{"tool": "searchKnowledge", "args": {"query": "вершинная гниль"}}, """ +
+                """{"tool": "webSearch", "args": {"query": "фунгицид вершинная гниль купить"}}</tool_call>""",
+            REAL_TOOL_NAMES
+        )
+
+        val calls = message.parts.filterIsInstance<MessagePart.Tool.Call>()
+        assertEquals(listOf("searchKnowledge"), calls.map { it.tool })
+    }
+}
+
 class HistoryBudgetTest {
 
     /*
@@ -310,8 +339,7 @@ class HistoryBudgetTest {
      */
     @Test
     fun leavesRoomForTwoToolResultsBesideTheRealHeader() {
-        // Длина реальной шапки с системным промптом и инструкциями (замер на прогонах: 5322-5367).
-        val budget = historyBudgetChars(headerChars = 5340)
+        val budget = historyBudgetChars(headerChars = MEASURED_HEADER_CHARS)
 
         assertTrue(
             budget >= KNOWLEDGE_RESULT_CHARS + WEB_RESULT_CHARS,
@@ -496,7 +524,7 @@ class MalformedToolCallShapesTest {
                 """{"query": "Ревус Топ фунгицид купить"}, {"query": "Вальтер фунгицид купить"}}"""
         )
 
-        assertEquals(listOf("webSearch", "webSearch"), calls.map { it.tool })
+        assertEquals(listOf("webSearch", "webSearch", "webSearch"), calls.map { it.tool })
         assertTrue(calls[0].args.contains("Карбіон"), "Получили: ${calls[0].args}")
         assertTrue(calls[1].args.contains("Ревус Топ"), "Получили: ${calls[1].args}")
     }
@@ -716,5 +744,110 @@ class MalformedToolCallShapesTest {
     @Test
     fun doesNotTreatPlainJsonWithoutToolFieldAsCall() {
         assertEquals(null, toolCallOf("""{"результат": "просто json в ответе"}"""))
+    }
+}
+
+/**
+ * Модель регулярно ОБЪЯВЛЯЕТ вызов вместо того, чтобы его сделать. Все образцы — дословные
+ * фрагменты ответов с телефона.
+ */
+class AnnouncedCallTest {
+
+    @Test
+    fun spotsAToolNamedButNotCalled() {
+        val answer = "Поскольку вы спрашивали о стоимости, я могу поискать, но для этого " +
+            "потребуется инструмент webSearch."
+
+        assertEquals("webSearch", announcedButNotCalled(answer, REAL_TOOL_NAMES))
+    }
+
+    @Test
+    fun ignoresAnAnswerThatAlreadyContainsACall() {
+        val answer = """Сейчас поищу. <tool_call>{"tool": "webSearch", "args": {"query": "фунгицид"}}</tool_call>"""
+
+        assertNull(announcedButNotCalled(answer, REAL_TOOL_NAMES))
+    }
+
+    /** Упоминание отработавшего инструмента — нормальная часть ответа, а не забытый вызов. */
+    @Test
+    fun ignoresAMentionOfAToolThatIsNotOnTheCandidateList() {
+        val answer = "Я искал через searchKnowledge, но ничего не нашёл."
+
+        assertNull(announcedButNotCalled(answer, REAL_TOOL_NAMES - "searchKnowledge"))
+    }
+
+    @Test
+    fun ignoresAPlainAnswerWithoutAnnouncements() {
+        val answer = "Возбудитель вершинной гнили — кальциевое голодание плода."
+
+        assertNull(announcedButNotCalled(answer, REAL_TOOL_NAMES))
+    }
+}
+
+/**
+ * Восьмая форма брака, найденная eval-прогоном: аргументы без скобок вообще, парами
+ * `ключ="значение"`, закрыто как XML-тег. JSON тут нет ни в каком виде.
+ */
+class BareArgumentCallTest {
+
+    @Test
+    fun parsesArgumentsWrittenWithoutAnyBraces() {
+        val calls = toolCallsOf(
+            """<tool_call>searchKnowledge,query="крапчатость листьев томат лечение"/>""",
+            REAL_TOOL_NAMES
+        )
+
+        assertEquals(listOf("searchKnowledge"), calls.map { it.tool })
+        assertTrue(calls[0].args.contains("крапчатость листьев томат лечение"), "Получили: ${calls[0].args}")
+    }
+
+    /** Та же форма с двоеточием вместо `=` и вовсе без тега — дословная выдача с телефона. */
+    @Test
+    fun parsesBareArgumentsWrittenWithAColon() {
+        val calls = toolCallsOf(
+            """searchKnowledge,query: "крапчатость листьев томат лечение"""",
+            REAL_TOOL_NAMES
+        )
+
+        assertEquals(listOf("searchKnowledge"), calls.map { it.tool })
+        assertTrue(calls[0].args.contains("крапчатость листьев томат лечение"), "Получили: ${calls[0].args}")
+    }
+
+    @Test
+    fun parsesSeveralBareArguments() {
+        val calls = toolCallsOf(
+            """<tool_call>webSearch,query="фунгицид купить",recency="w"</tool_call>""",
+            REAL_TOOL_NAMES
+        )
+
+        assertEquals(listOf("webSearch"), calls.map { it.tool })
+        assertTrue(calls[0].args.contains("фунгицид купить"), "Получили: ${calls[0].args}")
+        assertTrue(calls[0].args.contains("\"w\""), "Получили: ${calls[0].args}")
+    }
+}
+
+/** Формулировки, которыми модель перекладывает вызов на пользователя. Все — с телефона. */
+class AnnouncedCallPhrasingTest {
+
+    @Test
+    fun spotsATooltoldToTheUserInsteadOfCalled() {
+        val answer = "Для получения информации о стоимости препаратов и их покупке, пожалуйста, " +
+            "используйте инструмент `webSearch`."
+
+        assertEquals("webSearch", announcedButNotCalled(answer, listOf("webSearch", "calculateDose")))
+    }
+
+    @Test
+    fun spotsAPromiseWithoutAToolName() {
+        val answer = "Если вам нужна информация о конкретных препаратах, я могу поискать."
+
+        assertEquals("webSearch", announcedButNotCalled(answer, listOf("webSearch")))
+    }
+
+    @Test
+    fun staysQuietWhenTheAnswerIsJustAnAnswer() {
+        val answer = "Возбудитель — вирус ToMoV, переносчик — белокрылка."
+
+        assertNull(announcedButNotCalled(answer, listOf("webSearch", "calculateDose")))
     }
 }

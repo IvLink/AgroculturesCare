@@ -15,13 +15,13 @@ import link.agroculturescare.dose.model.DoseCalculation
 data class CalculateDoseArgs(
     @property:LLMDescription("Размер площади")
     val areaValue: Double,
-    @property:LLMDescription("Единица площади: \"m2\" (кв. метры), \"sotka\" (сотки, 1 сотка = 100 м²) или \"ha\" (гектары)")
+    @property:LLMDescription("\"m2\", \"sotka\" (100 м²) или \"ha\"")
     val areaUnit: String,
-    @property:LLMDescription("Норма расхода препарата НА ОДИН ГЕКТАР, например для \"2 л/га\" это 2.0")
+    @property:LLMDescription("Норма расхода НА ГЕКТАР: для \"2 л/га\" это 2.0")
     val doseRatePerHa: Double,
-    @property:LLMDescription("Единица препарата для вывода: \"l\", \"ml\", \"kg\" или \"g\" (только подпись, не конвертируется)")
+    @property:LLMDescription("Единица препарата: \"l\", \"ml\", \"kg\" или \"g\" (только подпись)")
     val doseUnit: String,
-    @property:LLMDescription("Опционально: норма расхода рабочего раствора в литрах на гектар, например для \"300 л/га\" это 300.0")
+    @property:LLMDescription("Рабочий раствор, л/га: для \"300 л/га\" это 300.0")
     val workingSolutionRatePerHaL: Double? = null
 )
 
@@ -32,11 +32,9 @@ class CalculateDoseTool(
     resultType = typeToken<String>(),
     name = CALCULATE_DOSE_TOOL,
     description = """
-        Считает количество препарата (и, опционально, рабочего раствора) на заданную площадь по
-        известной норме расхода. Используй ТОЛЬКО когда у тебя уже есть КОНКРЕТНАЯ норма расхода
-        (из searchKnowledge, webSearch или напрямую из вопроса пользователя). Не выдумывай норму
-        расхода из общих знаний — если конкретного числа "X л/га" нигде нет, честно скажи
-        пользователю, что нормы расхода нет, и не вызывай этот инструмент.
+        Считает количество препарата и рабочего раствора на площадь по известной норме расхода.
+        Только когда конкретное "X л/га" уже есть из справочника, поиска или вопроса. Нормы нет —
+        честно скажи об этом и не вызывай.
     """.trimIndent()
 ) {
 

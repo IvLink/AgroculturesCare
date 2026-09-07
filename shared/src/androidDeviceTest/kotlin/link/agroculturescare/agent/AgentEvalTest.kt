@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.agent.di.AGENT_SYSTEM_PROMPT
+import link.agroculturescare.agent.WebSearchCitations
 import link.agroculturescare.agent.llm.LiteRtLmClient
 import link.agroculturescare.agent.llm.LiteRtLmProvider
 import link.agroculturescare.agent.llm.gemma4E2B
@@ -129,17 +130,24 @@ class AgentEvalTest {
         koin.get<IndexDocumentUseCase>().execute(IndexDocumentParams(filePath = pdfFile.absolutePath)).getOrThrow()
 
         val gemmaEngine = koin.get<GemmaEngine>()
+        /*
+         * Свои цитаты, а не из графа: тест собирает агента руками, и разделять состояние с
+         * приложением ему незачем. Ссылки подставляются в ответ здесь же — в приложении это
+         * делает AgroAgentRepository, мимо которого eval идёт.
+         */
+        val citations = WebSearchCitations()
         val tools: MutableList<Tool<*, *>> = mutableListOf(
             SearchKnowledgeTool(koin.get<SearchKnowledgeUseCase>()),
             CalculateDoseTool(koin.get<CalculateDoseUseCase>())
         )
         if (!serperApiKey.isNullOrBlank()) {
             tools += WebSearchTool(
-                SearchWebUseCase(
+                useCase = SearchWebUseCase(
                     repository = WebSearchRepository(createHttpClient(), SerperConfig(apiKey = serperApiKey)),
                     context = Dispatchers.Default,
                     resolver = koin.get<ExceptionsResolver>()
-                )
+                ),
+                citations = citations
             )
         }
         val agent = AIAgent(
@@ -158,7 +166,8 @@ class AgentEvalTest {
         val failures = mutableListOf<String>()
         for ((index, question) in questions.withIndex()) {
             val startedAt = System.currentTimeMillis()
-            val answer = runCatching { agent.run(question.text) }
+            citations.runStarted()
+            val answer = runCatching { citations.apply(agent.run(question.text)) }
                 .getOrElse { exception ->
                     failures += "[$index] ${question.text} -> ${exception::class.simpleName}: ${exception.message}"
                     "!!! ИСКЛЮЧЕНИЕ: ${exception::class.simpleName}: ${exception.message}"
@@ -229,4 +238,14 @@ internal fun looksLikeUnexecutedToolCall(answer: String): Boolean =
     answer.contains("tool_call") ||
         answer.contains("\"tool\"") ||
         answer.trimStart().startsWith("{") ||
-        TOOL_NAMES.any { name -> Regex("""\b${Regex.escape(name)}\s*,?\s*[{(]""").containsMatchIn(answer) }
+        TOOL_NAMES.any { name ->
+            /*
+             * После имени инструмента — открывающая скобка ИЛИ пара `ключ=`. Второе добавлено
+             * после того, как проверка пропустила восьмую форму: `searchKnowledge,query="..."/>`
+             * скобок не содержит вовсе, и три вопроса eval-набора вернули сырой вызов при зелёном
+             * прогоне. Разделитель и `=`, и `:` — модель пишет обоими. Опять тот же класс ошибки:
+             * проверка ловила формы, которые мы уже знали.
+             */
+            Regex("""\b${Regex.escape(name)}\s*,?\s*(?:[{(]|[A-Za-z_][A-Za-z0-9_]*\s*[:=])""")
+                .containsMatchIn(answer)
+        }

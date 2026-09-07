@@ -80,18 +80,21 @@ internal const val MAX_TOOL_RESULT_CHARS = 2000
 const val KNOWLEDGE_RESULT_CHARS = MAX_TOOL_RESULT_CHARS
 
 /**
- * Бюджет webSearch — вдвое меньше, и это не обделённость, а цена содержимого. Его выдача состоит из
- * заголовков, сниппетов и ссылок, раздутых Google-редиректами по ~400 символов каждая; полезного
- * текста там на строку, а места оно занимает как целая запись справочника.
+ * Бюджет webSearch. Считан от того, что в нём должно поместиться: пять товарных предложений — как в
+ * MiniRAG (WEB_SEARCH_DEFAULT_LIMIT = 5).
  *
- * Сумма бюджетов не случайна: модель за один ход просит до [MAX_TOOL_CALLS_PER_RESPONSE] = 2
- * инструментов, и оба результата обязаны уместиться рядом с шапкой в одном окне (проверено
- * HistoryBudgetTest). Иначе клиент делает ре-рендер и ужимает СТАРЫЙ результат до
- * [COMPACT_TOOL_RESULT_CHARS] — то есть выбрасывает то, что нашёл поиск. Живой eval-вопрос [5]
- * («крапчатость листьев, чем лечить, что по стоимости») так и терял меры борьбы: модель звала
- * searchKnowledge и webSearch одним ходом, и результат поиска не переживал ре-рендер.
+ * Одно предложение — это номер, название, цена и магазин, около 120 символов. Ссылки в нём нет:
+ * модель их всё равно не переписывает (см. WebSearchCitations), а один URL Google Shopping стоил
+ * дороже, чем всё остальное предложение вместе. 900 символов держат пять с запасом.
+ *
+ * Было 1000 ВМЕСТЕ с URL, и в них влезало ДВА предложения из пяти: пользователь видел два товара
+ * там, где поиск нашёл пять. Остальные отрезались молча.
+ *
+ * Сумма бюджетов важна: к моменту финального ответа в окне лежат ОБА результата — из справочника и
+ * из веба, — рядом с шапкой. Не поместятся — клиент сделает ре-рендер и ужмёт старый результат до
+ * [COMPACT_TOOL_RESULT_CHARS], то есть выбросит то, что нашёл поиск. Проверяет HistoryBudgetTest.
  */
-const val WEB_RESULT_CHARS = 1000
+const val WEB_RESULT_CHARS = 900
 
 /**
  * До скольки символов ужимается СТАРЫЙ результат инструмента, когда бюджет истории связал.
@@ -145,15 +148,24 @@ private const val CONTEXT_BUDGET_TOKENS = MAX_CONTEXT_TOKENS - GENERATION_HEADRO
 private const val CHARS_PER_TOKEN = 2.0
 
 /**
- * Сколько вызовов инструментов исполняем из одного ответа модели.
+ * Сколько вызовов инструментов исполняем из одного ответа модели. ОДИН — и это не экономия окна, а
+ * порядок работы.
  *
- * Модель, получив возможность звать несколько инструментов, разворачивается на всю ширину: на
- * вопросе про четыре препарата она запросила 4 × searchKnowledge, затем 4 × webSearch. В окно
- * 4096 токенов результаты стольких вызовов физически не помещаются, и модель получает обрезанный
- * мусор вместо ответа. Лучше выполнить два и дать ей запросить остальное следующим шагом —
- * итераций на это хватает (см. maxIterations в AgentModule).
+ * Было два, и агент звал searchKnowledge и webSearch ОДНОВРЕМЕННО: в логе оба «Executing tool»
+ * стоят с разницей в 0.15 с. Значит, товарный запрос составлялся вслепую — до того, как поиск по
+ * справочнику скажет, что это за болезнь и кто её переносит. Для вирусной болезни это гарантированно
+ * мусор: фунгицида против вируса не существует, искать надо инсектицид против переносчика, а
+ * переносчика знает только справочник.
+ *
+ * В MiniRAG такой проблемы не было по построению: там Ollama с НАТИВНЫМ function calling выдаёт по
+ * одному вызову за ход, и следующий вызов модель составляет, уже видя результат предыдущего.
+ * Prompted tool calling этого не гарантирует, поэтому очередь задаём мы.
+ *
+ * Модель по-прежнему вправе просить сколько угодно: на вопросе о четырёх препаратах она запрашивала
+ * 4 × searchKnowledge, затем 4 × webSearch. Лишние отсекаются, и она запрашивает их следующим ходом
+ * — итераций хватает (см. maxIterations в AgentModule).
  */
-private const val MAX_TOOL_CALLS_PER_RESPONSE = 2
+private const val MAX_TOOL_CALLS_PER_RESPONSE = 1
 
 /**
  * Символов на токен В ШАПКЕ — системном промпте и инструкции по инструментам.
@@ -178,6 +190,18 @@ private const val HEADER_CHARS_PER_TOKEN = 2.6
  * Две разные оценки в одной формуле — не небрежность, а суть: шапку надо перевести в токены по ЕЁ
  * цене, а остаток вернуть в символы по цене РУССКОГО текста, который в эту историю ляжет.
  */
+/**
+ * Длина шапки — системный промпт, инструкция по формату вызова и описания трёх инструментов.
+ *
+ * Не вычисляется в тесте: собрать её там значило бы продублировать сборку промпта и проверять
+ * копию вместо оригинала. Поэтому число живёт здесь, а [renderPrompt] сверяет с ним реальную длину
+ * на каждом полном рендере и ругается в лог, если промпт разросся. Так оно не может тихо устареть.
+ *
+ * На это число опирается HistoryBudgetTest: от него зависит, поместятся ли рядом с шапкой оба
+ * результата инструментов к моменту финального ответа.
+ */
+internal const val MEASURED_HEADER_CHARS = 4400
+
 internal fun historyBudgetChars(headerChars: Int): Int {
     val headerTokens = (headerChars / HEADER_CHARS_PER_TOKEN).toInt()
     return ((CONTEXT_BUDGET_TOKENS - headerTokens).coerceAtLeast(0) * CHARS_PER_TOKEN).toInt()
@@ -231,9 +255,25 @@ class LiteRtLmClient(private val engine: GemmaEngine) : LLMClient() {
      */
     private var bestProse: String = ""
 
-    /** Начало запуска: текст предыдущего вопроса к нему отношения не имеет. */
+    /**
+     * Сколько вызовов последнего ответа модели мы отбросили сверх лимита.
+     *
+     * Молча отбрасывать нельзя. Модель просит searchKnowledge и webSearch одним ходом, получает
+     * результат ТОЛЬКО поиска — и, не зная, что второй вызов не выполнялся, отвечает «конкретные
+     * цены я назвать не могу, уточните запрос». Замерено на вопросе про вершинную гниль: агент
+     * сходил в справочник, за ценами не вернулся и предложил пользователю спросить ещё раз.
+     */
+    private var droppedCalls: Int = 0
+
+    /** Инструменты, реально вызванные за текущий запуск, и был ли уже подан толчок. */
+    private val calledTools = mutableSetOf<String>()
+    private var nudged = false
+
+    /** Начало запуска: состояние предыдущего вопроса к нему отношения не имеет. */
     fun beginRun() {
         bestProse = ""
+        calledTools.clear()
+        nudged = false
     }
 
     /** Лучший текст этого запуска — страховка на случай, если наружу вышло пусто или исключение. */
@@ -247,7 +287,7 @@ class LiteRtLmClient(private val engine: GemmaEngine) : LLMClient() {
         tools: List<ToolDescriptor>
     ): Message.Assistant = mutex.withLock {
         val delta = continuationDelta(fedMessages, prompt.messages)
-        val deltaText = delta?.let { renderDelta(it) }
+        val deltaText = delta?.let { renderDelta(it, droppedCalls) }
 
         /*
          * Продолжать сессию можно, только пока новый ход помещается в оставшееся окно. Иначе
@@ -264,8 +304,46 @@ class LiteRtLmClient(private val engine: GemmaEngine) : LLMClient() {
             renderPrompt(prompt, tools)
         }
 
-        val rawResponse = engine.ask(text)
+        var rawResponse = engine.ask(text)
         fedMessages = prompt.messages
+
+        /*
+         * Модель регулярно ОБЪЯВЛЯЕТ вызов вместо того, чтобы его сделать: «Поскольку вы
+         * спрашивали о стоимости, я могу поискать, но для этого потребуется инструмент webSearch».
+         * Правило «не пиши "я могу поискать"» есть и в системном промпте, и в напоминании к каждой
+         * дельте — 2B-модель его всё равно нарушает.
+         *
+         * Поэтому один раз за запуск отвечаем ей прямо: инструмент назван, но не вызван — вызови.
+         * Это толчок, а не подделка: аргументы придумывает по-прежнему модель, и если инструмент
+         * ей на самом деле не нужен, она отвечает текстом, как и раньше.
+         */
+        val announced = announcedButNotCalled(rawResponse, tools.map { it.name } - calledTools)
+        if (announced != null && !nudged) {
+            nudged = true
+            println("толчок: модель назвала $announced, но не вызвала его")
+            /*
+             * Без образца формата: он уже есть в шапке, а рядом с текстом модель его копирует в
+             * ответ пользователю (см. renderDelta).
+             */
+            rawResponse = engine.ask(
+                "Ты пообещал поискать, но инструмент не вызвал. Вызови $announced сейчас. " +
+                    "Если он не нужен — ответь по существу, не упоминая инструменты.\nАссистент:"
+            )
+        }
+
+        // Разбираем один раз без лимита, а лимит применяем здесь: заодно видно, сколько отброшено.
+        val allCalls = parseAssistantMessage(rawResponse, tools.map { it.name }, maxCalls = Int.MAX_VALUE)
+            .parts.filterIsInstance<MessagePart.Tool.Call>()
+        droppedCalls = (allCalls.size - MAX_TOOL_CALLS_PER_RESPONSE).coerceAtLeast(0)
+        allCalls.take(MAX_TOOL_CALLS_PER_RESPONSE).forEach { calledTools += it.tool }
+        val parsed = if (allCalls.isEmpty()) {
+            Message.Assistant(content = stripToolCallMarkup(rawResponse), metaInfo = ResponseMetaInfo.Empty)
+        } else {
+            Message.Assistant(
+                parts = allCalls.take(MAX_TOOL_CALLS_PER_RESPONSE),
+                metaInfo = ResponseMetaInfo.Empty
+            )
+        }
 
         val prose = stripToolCallMarkup(rawResponse).trim()
         if (prose.length > bestProse.length) bestProse = prose
@@ -283,7 +361,7 @@ class LiteRtLmClient(private val engine: GemmaEngine) : LLMClient() {
         )
         println("raw response: $rawResponse")
         println("=====================================")
-        parseAssistantMessage(rawResponse, tools.map { it.name })
+        parsed
     }
 
     override suspend fun moderate(prompt: Prompt, model: LLModel): ModerationResult =
@@ -301,6 +379,40 @@ class LiteRtLmClient(private val engine: GemmaEngine) : LLMClient() {
  * Ассистентские сообщения из дельты выбрасываются: это выход самой модели, он уже в KV-cache
  * сессии, и повторная отправка удвоила бы его в контексте.
  */
+/** Слова, которыми модель предваряет НЕсделанный вызов. Все — из живых прогонов. */
+private val ANNOUNCEMENT_MARKERS =
+    listOf("потребуется", "могу поиск", "могу найти", "могу предостав", "нужно воспользоваться",
+        "нужен инструмент", "уточните", "проведу поиск", "выполню поиск", "поищу")
+
+/**
+ * Инструмент, который модель назвала в тексте, но не вызвала, — или null.
+ *
+ * Ищем только среди НЕвызванных за этот запуск: упоминание уже отработавшего инструмента («я искал
+ * через searchKnowledge, но ничего не нашёл») — нормальная часть ответа, а не забытый вызов.
+ */
+internal fun announcedButNotCalled(rawText: String, toolNames: List<String>): String? {
+    if (toolNames.isEmpty()) return null
+    if (rawText.contains(TOOL_CALL_OPEN) || BARE_TOOL_CALL_REGEX.containsMatchIn(rawText)) return null
+    val lowered = rawText.lowercase()
+
+    /*
+     * Имя ещё не вызванного инструмента в тексте — само по себе признак несделанного вызова, без
+     * оглядки на формулировку. Формулировки не кончаются: «потребуется инструмент webSearch»,
+     * «пожалуйста, используйте инструмент webSearch», «я могу поискать». Перечислять их все —
+     * заведомо проигранная гонка, а уже отработавший инструмент в этот список не попадает
+     * (см. calledTools), так что фраза «я искал через searchKnowledge, но не нашёл» толчка не
+     * вызовет.
+     */
+    toolNames.firstOrNull { it.lowercase() in lowered }?.let { return it }
+
+    /*
+     * Имени нет вовсе — «я могу поискать информацию в справочнике» (eval-вопрос [5]). Тут уже
+     * нужна формулировка, а какой инструмент имелся в виду, решит сама модель.
+     */
+    if (ANNOUNCEMENT_MARKERS.none { it in lowered }) return null
+    return toolNames.first()
+}
+
 internal fun continuationDelta(
     fedMessages: List<Message>,
     promptMessages: List<Message>
@@ -316,8 +428,41 @@ internal fun continuationDelta(
 internal fun truncate(output: String, limit: Int = MAX_TOOL_RESULT_CHARS): String =
     if (output.length <= limit) output else output.take(limit) + "… [обрезано, не поместилось в контекст]"
 
-private fun renderDelta(messages: List<Message>): String = buildString {
+private fun renderDelta(messages: List<Message>, droppedCalls: Int): String = buildString {
     messages.forEach { message -> appendLine(renderMessage(message)) }
+    /*
+     * Прямо говорим, что часть запрошенного не выполнена. Без этой строки модель считает, что
+     * получила всё, о чём просила, и отвечает по половине данных, предлагая пользователю уточнить
+     * запрос вместо того, чтобы доспросить инструмент самой.
+     */
+    if (droppedCalls > 0) {
+        appendLine(
+            "Выполнен только первый из запрошенных вызовов. Остальные ($droppedCalls) НЕ выполнены. " +
+                "Если они всё ещё нужны для ответа — запроси их сейчас, по одному."
+        )
+    }
+    /*
+     * Напоминание про инструменты в КАЖДОЙ дельте.
+     *
+     * Инкрементальная отправка экономит префилл, но у неё есть цена: на втором ходу модель видит
+     * только результат инструмента и «Ассистент:» — а формат вызова и список инструментов остались
+     * в начале сессии, за тысячей токенов. 2B-модель туда не дотягивается и ведёт себя так, будто
+     * инструментов больше нет: на вопросе «вершинная гниль, какие препараты и стоимость» она
+     * сходила в справочник, а за ценами не пошла и написала «уточните запрос».
+     *
+     * Просить здесь же «ответь на ВЕСЬ вопрос целиком» пробовали — стало хуже: модель принималась
+     * пересказывать весь контекст справочника дословно, упиралась в потолок вывода на середине
+     * фразы и до цен не доходила вовсе. Замерено, строка убрана.
+     *
+     * И ещё короче, чем хотелось: в первой версии напоминание содержало образец формата вызова.
+     * Модель скопировала его В ОТВЕТ пользователю — «вызовизть его СЕЙЧАС в формате {"tool"...}»
+     * (eval-вопрос [3]). Никаких примеров разметки здесь быть не должно: формат уже в шапке, а
+     * рядом с результатом инструмента он превращается в текст, который модель дословно повторяет.
+     */
+    appendLine(
+        "Если для полного ответа нужен ещё инструмент — вызови его сейчас, не предлагая " +
+            "пользователю уточнить запрос."
+    )
     append("Ассистент:")
 }
 
@@ -331,6 +476,14 @@ private fun renderPrompt(prompt: Prompt, tools: List<ToolDescriptor>): String {
             appendLine(renderToolsInstructions(tools))
             appendLine()
         }
+    }
+
+    if (header.length > MEASURED_HEADER_CHARS) {
+        println(
+            "ВНИМАНИЕ: шапка выросла до ${header.length} символов при заложенных " +
+                "$MEASURED_HEADER_CHARS. Бюджет истории посчитан от меньшего числа — обнови " +
+                "MEASURED_HEADER_CHARS и проверь HistoryBudgetTest."
+        )
     }
 
     val history = trimHistory(
@@ -409,6 +562,14 @@ private fun renderToolsInstructions(tools: List<ToolDescriptor>): String = build
         "За один ответ выполняется не больше $MAX_TOOL_CALLS_PER_RESPONSE вызовов. Если нужно " +
             "больше — запроси ОСТАВШИЕСЯ следующим ответом, не повторяя уже выполненные."
     )
+    /*
+     * Здесь было ещё одно предложение — «следующий вызов составляй, уже видя результат
+     * предыдущего». Убрано после eval-прогона: три вопроса из десяти вернули сырой вызов новой,
+     * невиданной формы `searchKnowledge,query="..."/>` — то есть модель снова перестала попадать в
+     * формат. Ровно то, о чём предупреждает комментарий выше, и предупреждение оказалось верным
+     * второй раз подряд. Очерёдность объясняется в системном промпте и в напоминании к дельте —
+     * подальше от образца формата.
+     */
     appendLine("Если ни один инструмент не нужен, ответь обычным текстом без тега <tool_call>.")
     appendLine()
     appendLine("Доступные инструменты:")
@@ -474,13 +635,21 @@ internal fun renderMessage(
  * (Koog передаёт его в execute). Пустой список по умолчанию оставлен для host-тестов, которые
  * проверяют формы, не зависящие от имён.
  */
+/**
+ * [maxCalls] отделён от разбора намеренно: сколько вызовов МОЖНО распознать и сколько мы решили
+ * ИСПОЛНИТЬ — разные вопросы. Разбор обязан понимать пакет из пяти вызовов (модель их пишет, и
+ * половина пойманных форм брака — именно про пакеты), а исполняем мы один, чтобы следующий вызов
+ * составлялся уже по результату предыдущего. Слив это в одну функцию, мы бы не смогли проверить
+ * разбор пакета, не отключив политику.
+ */
 internal fun parseAssistantMessage(
     rawText: String,
-    toolNames: List<String> = emptyList()
+    toolNames: List<String> = emptyList(),
+    maxCalls: Int = MAX_TOOL_CALLS_PER_RESPONSE
 ): Message.Assistant {
     val toolCalls = extractToolCallPayloads(rawText, toolNames)
         .flatMap { parseToolCalls(it, toolNames) }
-        .take(MAX_TOOL_CALLS_PER_RESPONSE)
+        .take(maxCalls)
 
     return if (toolCalls.isNotEmpty()) {
         Message.Assistant(parts = toolCalls, metaInfo = ResponseMetaInfo.Empty)
@@ -569,7 +738,15 @@ private fun extractToolCallPayloads(rawText: String, toolNames: List<String>): L
  * скобка»: последняя встречается и в обычном тексте.
  */
 private fun nameOutsideJsonIndex(text: String, toolNames: List<String>): Int? = toolNames
-    .mapNotNull { name -> Regex("""\b${Regex.escape(name)}\s*,?\s*\{""").find(text)?.range?.first }
+    .mapNotNull { name ->
+        /*
+         * За именем — либо `{` (аргументы объектом), либо сразу пара `ключ=`/`ключ:` без всяких
+         * скобок: `searchKnowledge,query: "крапчатость листьев томат лечение"`. Вторая форма
+         * приходила без тега <tool_call> вовсе, и весь сырой вызов уезжал пользователю.
+         */
+        Regex("""\b${Regex.escape(name)}\s*,?\s*(?:\{|[A-Za-z_][A-Za-z0-9_]*\s*[:=])""")
+            .find(text)?.range?.first
+    }
     .minOrNull()
 
 private fun stripCodeFences(text: String): String {
@@ -692,13 +869,35 @@ private fun stripToolCallMarkup(text: String): String =
  * Незакавыченный ключ (`query:` вместо `"query":`) разбирается сам — у [TOOL_CALL_JSON] включён
  * isLenient.
  */
+/**
+ * Пара `ключ="значение"` вне всякого JSON — см. [liftNameIntoJson].
+ *
+ * Разделитель и `=`, и `:`: модель пишет обоими, и обе формы приходили живьём —
+ * `searchKnowledge,query="..."` и `searchKnowledge,query: "..."`.
+ */
+private val BARE_ARGUMENT_REGEX =
+    Regex("""([A-Za-z_][A-Za-z0-9_]*)\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|([^,\s>]+))""")
+
 private fun liftNameIntoJson(payload: String, toolNames: List<String>): String {
     val trimmed = payload.trim()
     val name = toolNames.firstOrNull { trimmed.startsWith(it) } ?: return payload
     val rest = trimmed.removePrefix(name).trimStart().removePrefix(",").trimStart()
-    if (!rest.startsWith("{")) return payload
+    if (rest.startsWith("{")) return """{"tool": "$name", "args": $rest}"""
 
-    return """{"tool": "$name", "args": $rest}"""
+    /*
+     * Восьмая форма: аргументы без скобок вообще, парами `ключ="значение"`, и закрыто как XML.
+     * Дословная выдача eval-прогона:
+     *
+     *     <tool_call>searchKnowledge,query="крапчатость листьев томат лечение"/>
+     *
+     * JSON тут нет ни в каком виде, чинить скобками нечего — собираем объект из пар сами.
+     */
+    val args = BARE_ARGUMENT_REGEX.findAll(rest.removeSuffix("/>").removeSuffix(">"))
+        .map { match -> """"${match.groupValues[1]}": "${match.groupValues[2].trim()}"""" }
+        .toList()
+    if (args.isEmpty()) return payload
+
+    return """{"tool": "$name", "args": {${args.joinToString(", ")}}}"""
 }
 
 private fun parseToolCalls(payload: String, toolNames: List<String>): List<MessagePart.Tool.Call> {
