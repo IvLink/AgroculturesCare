@@ -5,6 +5,7 @@ import link.agroculturescare.document.PdfReader
 import link.agroculturescare.document.splitIntoChunks
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.rag.model.KnowledgeAnswer
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.rag.rerank.RELEVANCE_THRESHOLD
@@ -209,10 +210,13 @@ class RagRepository(
      * Каждый вызов — независимый вопрос-ответ: сбрасываем сессию LLM, чтобы контекст,
      * найденный для предыдущего запроса, не примешивался к текущему.
      */
-    fun answer(query: String, maxResults: Int): String {
-        val context = buildContext(search(query, maxResults))
+    fun answer(query: String, maxResults: Int): KnowledgeAnswer {
+        val documents = search(query, maxResults)
         llm.value.resetSession()
-        return llm.value.ask(buildPrompt(context, query))
+        return KnowledgeAnswer(
+            text = llm.value.ask(buildPrompt(buildContext(documents), query)),
+            documents = documents
+        )
     }
 
     /*

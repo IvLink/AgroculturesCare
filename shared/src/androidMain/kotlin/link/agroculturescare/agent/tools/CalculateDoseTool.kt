@@ -4,12 +4,10 @@ import ai.koog.agents.core.tools.Tool
 import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.serialization.JSONSerializer
 import ai.koog.serialization.typeToken
-import java.math.BigDecimal
-import java.math.RoundingMode
 import kotlinx.serialization.Serializable
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.dose.model.CalculateDoseParams
-import link.agroculturescare.dose.model.DoseCalculation
+import link.agroculturescare.dose.formatDose
 
 @Serializable
 data class CalculateDoseArgs(
@@ -49,19 +47,8 @@ class CalculateDoseTool(
         val calculation = useCase.execute(params).getOrElse { exception ->
             return "Ошибка расчёта: ${exception.message}"
         }
-        return formatResult(calculation, args.doseUnit)
+        return formatDose(calculation)
     }
 
     override fun encodeResultToString(result: String, serializer: JSONSerializer): String = result
 }
-
-private fun formatResult(calculation: DoseCalculation, doseUnit: String): String = buildString {
-    append("Площадь: ${formatNumber(calculation.areaHa)} га\n")
-    append("Требуется препарата: ${formatNumber(calculation.productNeeded)} ${calculation.productUnit}")
-    calculation.solutionNeeded?.let { solution ->
-        append("\nТребуется рабочего раствора: ${formatNumber(solution)} л")
-    }
-}
-
-private fun formatNumber(value: Double): String =
-    BigDecimal.valueOf(value).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()

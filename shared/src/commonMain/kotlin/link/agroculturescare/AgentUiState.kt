@@ -13,16 +13,16 @@ enum class AgentStage {
     Dose
 }
 
-sealed interface AgroUiState {
+sealed interface AgentUiState {
 
     /**
      * Первый запуск: индексируем встроенный справочник. Отдельное состояние, потому что это
      * минуты, а не мгновение, и молчащий экран в это время выглядит как зависшее приложение.
      */
-    data object PreparingKnowledge : AgroUiState
+    data object PreparingKnowledge : AgentUiState
 
     /** Ждём вопроса. */
-    data object Idle : AgroUiState
+    data object Idle : AgentUiState
 
     /**
      * Агент работает. [elapsedSeconds] показываем не для красоты: ответ на устройстве занимает
@@ -32,7 +32,7 @@ sealed interface AgroUiState {
         val question: String,
         val stage: AgentStage,
         val elapsedSeconds: Long
-    ) : AgroUiState
+    ) : AgentUiState
 
     /**
      * [sources] — инструменты, которыми агент реально воспользовался за этот запуск. Не догадка по
@@ -42,7 +42,7 @@ sealed interface AgroUiState {
         val question: String,
         val text: String,
         val sources: List<AgentStage>
-    ) : AgroUiState
+    ) : AgentUiState
 
-    data class Failure(val message: String) : AgroUiState
+    data class Failure(val message: String) : AgentUiState
 }

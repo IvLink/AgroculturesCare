@@ -29,14 +29,14 @@ private const val TICK_MILLIS = 1000L
  * получи она их через конструктор — приложение открывалось бы в ANR. С провайдером тяжёлое
  * собирается уже внутри корутины, там, где им и место.
  */
-class AgroViewModel(
+class AgentViewModel(
     private val prepareKnowledge: () -> PrepareKnowledgeUseCase,
     private val askAgent: () -> AskAgentUseCase,
     private val progress: AgentProgress
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow<AgroUiState>(AgroUiState.PreparingKnowledge)
-    val state: StateFlow<AgroUiState> = _state.asStateFlow()
+    private val _state = MutableStateFlow<AgentUiState>(AgentUiState.PreparingKnowledge)
+    val state: StateFlow<AgentUiState> = _state.asStateFlow()
 
     private var running: Job? = null
 
@@ -49,14 +49,14 @@ class AgroViewModel(
 
     private fun prepare() {
         running = viewModelScope.launch {
-            _state.value = AgroUiState.PreparingKnowledge
+            _state.value = AgentUiState.PreparingKnowledge
             _state.value = resolve(prepareKnowledge).execute(Unit)
                 .fold(
                     onSuccess = {
                         knowledgeReady = true
-                        AgroUiState.Idle
+                        AgentUiState.Idle
                     },
-                    onFailure = { failure -> AgroUiState.Failure(describe(failure)) }
+                    onFailure = { failure -> AgentUiState.Failure(describe(failure)) }
                 )
         }
     }
@@ -74,7 +74,7 @@ class AgroViewModel(
              */
             val ticker = launch {
                 while (true) {
-                    _state.value = AgroUiState.Thinking(
+                    _state.value = AgentUiState.Thinking(
                         question = query,
                         stage = progress.state.value.runningTool?.let(::toolStage) ?: AgentStage.Reasoning,
                         elapsedSeconds = startedAt.elapsedNow().inWholeSeconds
@@ -98,13 +98,13 @@ class AgroViewModel(
 
             _state.value = result.fold(
                 onSuccess = { answer ->
-                    AgroUiState.Answer(
+                    AgentUiState.Answer(
                         question = query,
                         text = answer,
                         sources = progress.state.value.usedTools.mapNotNull(::toolStage)
                     )
                 },
-                onFailure = { failure -> AgroUiState.Failure(describe(failure)) }
+                onFailure = { failure -> AgentUiState.Failure(describe(failure)) }
             )
         }
     }
@@ -116,7 +116,7 @@ class AgroViewModel(
     fun cancel() {
         running?.cancel()
         running = null
-        _state.value = AgroUiState.Idle
+        _state.value = AgentUiState.Idle
     }
 
     /**
@@ -134,7 +134,7 @@ class AgroViewModel(
      * такой сброс повторяет индексацию, а не делает вид, что всё готово.
      */
     fun reset() {
-        if (knowledgeReady) _state.value = AgroUiState.Idle else prepare()
+        if (knowledgeReady) _state.value = AgentUiState.Idle else prepare()
     }
 }
 

@@ -26,7 +26,8 @@ class MainActivity : ComponentActivity() {
      * ViewModel, а не состояние в самом Compose: ответ агента считается минуту-другую, и поворот
      * экрана посреди этого не должен ни обрывать работу, ни начинать её заново.
      */
-    private val agroViewModel: AgroViewModel by viewModel()
+    private val diagnosisViewModel: DiagnosisViewModel by viewModel()
+    private val agentViewModel: AgentViewModel by viewModel()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -51,13 +52,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val uiState by agroViewModel.state.collectAsState()
+            val diagnosis by diagnosisViewModel.state.collectAsState()
+            val agent by agentViewModel.state.collectAsState()
 
             MainScreen(
-                uiState = uiState,
-                onAsk = agroViewModel::ask,
-                onCancel = agroViewModel::cancel,
-                onReset = agroViewModel::reset,
+                diagnosis = diagnosis,
+                onDiagnose = diagnosisViewModel::diagnose,
+                onFindProducts = diagnosisViewModel::findProducts,
+                onShowDoseForm = diagnosisViewModel::showDoseForm,
+                onCalculate = diagnosisViewModel::calculate,
+                onResetDiagnosis = diagnosisViewModel::reset,
+                agent = agent,
+                onAsk = agentViewModel::ask,
+                onCancelAgent = agentViewModel::cancel,
+                onResetAgent = agentViewModel::reset,
                 cameraPreview = {
                     if (hasCameraPermission) ScanCameraPreview() else ScanPlaceholder()
                 }
@@ -70,9 +78,15 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreenAndroidPreview() {
     MainScreen(
-        uiState = AgroUiState.Idle,
+        diagnosis = DiagnosisUiState(busy = null),
+        onDiagnose = {},
+        onFindProducts = {},
+        onShowDoseForm = {},
+        onCalculate = { _, _, _, _ -> },
+        onResetDiagnosis = {},
+        agent = AgentUiState.Idle,
         onAsk = {},
-        onCancel = {},
-        onReset = {}
+        onCancelAgent = {},
+        onResetAgent = {}
     )
 }

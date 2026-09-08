@@ -82,7 +82,7 @@ class GroundednessProbeTest {
         println(buildContext(repository.search(query, maxResults = 5)))
         println()
         println("--- ОТВЕТ модели ---")
-        println(repository.answer(query, maxResults = 5))
+        println(repository.answer(query, maxResults = 5).text)
         println("========================================")
 
         reranker?.close()

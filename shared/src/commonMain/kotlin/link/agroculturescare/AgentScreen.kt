@@ -19,15 +19,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,70 +43,46 @@ import androidx.compose.ui.unit.dp
  * что. Вопрос вводится текстом — то самое место, куда Track B потом подставит запрос, собранный по
  * распознанной болезни (в плане это "Query Builder").
  */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Экран свободного вопроса: то, что пользователь напишет сам, уходит агенту Koog, и инструменты
+ * выбирает модель.
+ *
+ * Второй вход, не основной. Основной — пошаговый [DiagnosisScreen], где инструмент вызывает кнопка:
+ * на телефоне двухмиллиардная Gemma пишет вызовы текстом и ошибается (docs/function-calling.md).
+ * Здесь эта ненадёжность остаётся ценой за возможность спросить что угодно.
+ *
+ * Своего Scaffold у экрана нет — тулбар и переключение держит [MainScreen].
+ */
 @Composable
-fun AgroAiScreen(
-    uiState: AgroUiState,
+fun AgentScreen(
+    uiState: AgentUiState,
     onAsk: (String) -> Unit,
     onCancel: () -> Unit,
     onReset: () -> Unit,
-    cameraPreview: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text("AgroAI") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        when (uiState) {
+            is AgentUiState.PreparingKnowledge -> ProgressCard(
+                message = "Готовлю базу знаний...\n" +
+                    "Первый запуск: справочник индексируется целиком, это долго."
             )
-        }
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            if (uiState is AgroUiState.Idle) {
-                cameraPreview()
-            }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                /*
-                 * Плоский when, а не AnimatedContent с кросс-фейдом, как было раньше: пока агент
-                 * думает, состояние обновляется раз в секунду (счётчик), и AnimatedContent на
-                 * каждый тик перекрашивал бы карточку — его пришлось бы затыкать contentKey.
-                 * Анимация того не стоит.
-                 */
-                when (uiState) {
-                    is AgroUiState.PreparingKnowledge -> ProgressCard(
-                        message = "Готовлю базу знаний...\n" +
-                            "Первый запуск: справочник индексируется целиком, это долго."
-                    )
+            is AgentUiState.Idle -> QuestionCard(onAsk = onAsk)
 
-                    is AgroUiState.Idle -> QuestionCard(onAsk = onAsk)
+            is AgentUiState.Thinking -> ProgressCard(
+                message = "${stageLabel(uiState.stage)} ${uiState.elapsedSeconds} с\n" + uiState.question,
+                onCancel = onCancel
+            )
 
-                    is AgroUiState.Thinking -> ProgressCard(
-                        message = "${stageLabel(uiState.stage)} ${uiState.elapsedSeconds} с\n" +
-                            uiState.question,
-                        onCancel = onCancel
-                    )
+            is AgentUiState.Answer -> AnswerCard(state = uiState, onReset = onReset)
 
-                    is AgroUiState.Answer -> AnswerCard(state = uiState, onReset = onReset)
-
-                    is AgroUiState.Failure -> FailureCard(
-                        message = uiState.message,
-                        onReset = onReset
-                    )
-                }
-            }
+            is AgentUiState.Failure -> FailureCard(message = uiState.message, onReset = onReset)
         }
     }
 }
@@ -174,11 +146,10 @@ private fun ProgressCard(message: String, onCancel: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun AnswerCard(state: AgroUiState.Answer, onReset: () -> Unit) {
+private fun AnswerCard(state: AgentUiState.Answer, onReset: () -> Unit) {
     Card(
         modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.8f),
+            .fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
     ) {

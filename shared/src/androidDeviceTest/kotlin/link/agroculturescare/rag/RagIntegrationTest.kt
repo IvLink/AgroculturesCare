@@ -101,7 +101,7 @@ class RagIntegrationTest {
 
         val answer = askKnowledge.execute(
             AskKnowledgeParams(query = "How often should I water basil?", maxResults = 1)
-        ).getOrThrow()
+        ).getOrThrow().text
 
         /*
          * "два" наравне с "two"/"2": промпт ответа портирован из MiniRag и написан по-русски
@@ -171,7 +171,7 @@ class RagIntegrationTest {
 
         val answer = askKnowledge.execute(
             AskKnowledgeParams(query = "Какой возбудитель фитофтороза томата?", maxResults = 3)
-        ).getOrThrow()
+        ).getOrThrow().text
         /*
          * Название возбудителя, а не болезни. Слово «фитофтор» стоит в самом вопросе, поэтому оно
          * есть и в отказе «в контексте нет данных о фитофторозе» — на таком ответе проверка

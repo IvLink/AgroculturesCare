@@ -1,0 +1,179 @@
+package link.agroculturescare
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlin.time.TimeSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.dose.formatDose
+import link.agroculturescare.dose.model.CalculateDoseParams
+import link.agroculturescare.query.QueryBuilder
+import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
+import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.rag.model.AskKnowledgeParams
+import link.agroculturescare.rag.model.RetrievedDocument
+import link.agroculturescare.web.domain.usecase.SearchWebUseCase
+import link.agroculturescare.web.model.SearchWebParams
+
+private const val TICK_MILLIS = 1000L
+
+private const val NO_PRODUCTS_FOR_VIRUS =
+    "Препаратов против самого вируса не существует, а переносчик в справочнике не указан — " +
+        "искать в продаже нечего. Помогают только меры борьбы выше."
+
+/**
+ * Пошаговый поток: диагноз -> препараты -> расчёт.
+ *
+ * Инструмент на каждом шаге вызывает ЭКРАН, а не модель. Koog здесь не участвует: он нужен ровно
+ * для того, чтобы решала модель, а на телефоне двухмиллиардная Gemma этот выбор надёжно не делает
+ * — она пишет вызовы текстом и ошибается (см. docs/function-calling.md и поправку в плане). Агент
+ * остался вторым входом, за кнопкой «Задать свой вопрос».
+ *
+ * Обращение к модели за весь сценарий одно — на шаге 1. Шаг 2 это HTTP-запрос, шаг 3 арифметика.
+ *
+ * Use case'ы приходят провайдерами по той же причине, что и в [AgentViewModel]: их сборка тянет
+ * GemmaEngine и эмбеддер, а ViewModel создаётся на главном потоке.
+ */
+class DiagnosisViewModel(
+    private val prepareKnowledge: () -> PrepareKnowledgeUseCase,
+    private val askKnowledge: () -> AskKnowledgeUseCase,
+    private val searchWeb: () -> SearchWebUseCase,
+    private val calculateDose: () -> CalculateDoseUseCase
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(DiagnosisUiState())
+    val state: StateFlow<DiagnosisUiState> = _state.asStateFlow()
+
+    /** Фрагменты справочника с шага 1 — из них строится товарный запрос шага 2. */
+    private var documents: List<RetrievedDocument> = emptyList()
+    private var running: Job? = null
+    private var knowledgeReady = false
+
+    init {
+        prepare()
+    }
+
+    private fun prepare() {
+        running = viewModelScope.launch {
+            _state.value = DiagnosisUiState(busy = Busy.PreparingKnowledge)
+            resolve(prepareKnowledge).execute(Unit)
+                .onSuccess {
+                    knowledgeReady = true
+                    _state.update { it.copy(busy = null) }
+                }
+                .onFailure { failure -> fail(failure) }
+        }
+    }
+
+    /** Шаг 1. [disease] — то, что даст детектор; пока его нет, это текст из поля. */
+    fun diagnose(disease: String) {
+        val name = disease.trim()
+        if (name.isEmpty() || !knowledgeReady) return
+
+        running = step(Busy.Diagnosing) {
+            _state.value = DiagnosisUiState(busy = Busy.Diagnosing, disease = name)
+            val answer = resolve(askKnowledge)
+                .execute(AskKnowledgeParams(query = QueryBuilder.diagnosisQuery(name)))
+                .getOrThrow()
+            documents = answer.documents
+            _state.update { it.copy(busy = null, diagnosis = answer.text) }
+        }
+    }
+
+    /** Шаг 2. Запрос строится из метаданных найденной записи, а не из текста ответа модели. */
+    fun findProducts() {
+        val query = QueryBuilder.productQuery(_state.value.disease, documents)
+        if (query == null) {
+            _state.update { it.copy(noProducts = NO_PRODUCTS_FOR_VIRUS) }
+            return
+        }
+
+        running = step(Busy.SearchingProducts) {
+            val results = resolve(searchWeb).execute(SearchWebParams(query = query)).getOrThrow()
+            _state.update { current ->
+                current.copy(
+                    busy = null,
+                    offers = results.map { ProductOffer(it.title, it.url, it.snippet) },
+                    noProducts = if (results.isEmpty()) "Поиск не вернул предложений." else null
+                )
+            }
+        }
+    }
+
+    fun showDoseForm() = _state.update { it.copy(doseFormVisible = true) }
+
+    /** Шаг 3. Чистая арифметика — ни модели, ни сети. */
+    fun calculate(areaValue: String, areaUnit: String, doseRate: String, doseUnit: String) {
+        val area = areaValue.replace(',', '.').toDoubleOrNull()
+        val rate = doseRate.replace(',', '.').toDoubleOrNull()
+        if (area == null || rate == null) {
+            _state.update { it.copy(error = "Площадь и норма расхода должны быть числами.") }
+            return
+        }
+
+        running = step(Busy.Calculating) {
+            val result = resolve(calculateDose).execute(
+                CalculateDoseParams(
+                    areaValue = area,
+                    areaUnit = areaUnit,
+                    doseRatePerHa = rate,
+                    doseUnit = doseUnit
+                )
+            ).getOrThrow()
+            _state.update { it.copy(busy = null, doseFormVisible = false, calculation = formatDose(result)) }
+        }
+    }
+
+    /** Сброс к вводу болезни. Индексацию не повторяем, если она уже прошла. */
+    fun reset() {
+        running?.cancel()
+        running = null
+        if (knowledgeReady) _state.value = DiagnosisUiState(busy = null) else prepare()
+    }
+
+    /**
+     * Общая обвязка шага: счётчик секунд, снятие ошибки, перевод исключения в сообщение.
+     *
+     * Тикер опрашивает раз в секунду, а не подписывается на второй источник: на телефоне шаг идёт
+     * десятки секунд, и секундной точности хватает с запасом.
+     */
+    private fun step(busy: Busy, block: suspend () -> Unit): Job = viewModelScope.launch {
+        val startedAt = TimeSource.Monotonic.markNow()
+        _state.update { it.copy(busy = busy, error = null, elapsedSeconds = 0) }
+        val ticker = launch {
+            while (true) {
+                delay(TICK_MILLIS)
+                _state.update { it.copy(elapsedSeconds = startedAt.elapsedNow().inWholeSeconds) }
+            }
+        }
+        try {
+            block()
+        } catch (failure: Throwable) {
+            ensureActive()
+            fail(failure)
+        } finally {
+            ticker.cancel()
+        }
+    }
+
+    private fun fail(failure: Throwable) {
+        _state.update {
+            it.copy(busy = null, error = failure.message?.takeIf(String::isNotBlank) ?: "Не получилось")
+        }
+    }
+
+    /**
+     * Сборка use case'а тянет за собой модель, а `viewModelScope` работает на главном потоке.
+     * Провайдер лишь откладывает загрузку — выполнить её надо там, где блокировка никому не мешает.
+     */
+    private suspend fun <T> resolve(provider: () -> T): T = withContext(Dispatchers.Default) { provider() }
+}
