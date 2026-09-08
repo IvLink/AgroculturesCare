@@ -143,6 +143,12 @@ kotlin {
             implementation(libs.ktor.client.contentNegotiation)
             implementation(libs.ktor.serialization.kotlinxJson)
             implementation(libs.koog.agents)
+            /*
+             * SavedStateHandle: пошаговый экран восстанавливается после того, как систему убила
+             * память. См. DiagnosisViewModel — переход по ссылке магазина открывает Chrome, и
+             * lowmemorykiller сносит наш процесс (1.4 ГБ RSS) прямо во время просмотра товара.
+             */
+            implementation(libs.androidx.lifecycle.viewmodelSavedstate)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -153,6 +159,7 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.kotlinx.serialization.json)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

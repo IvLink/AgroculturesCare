@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +38,9 @@ import androidx.compose.ui.unit.dp
  * Единицы: слева код, который понимает CalculateDoseUseCase, справа подпись для человека. Держать
  * их парой, а не переводить туда-обратно, — иначе перевод рано или поздно разъедется с расчётом.
  */
+/** Одна высота на все крупные кнопки шага: разнобой на экране виден сразу. */
+private val STEP_BUTTON_HEIGHT = 52.dp
+
 private val AREA_UNITS = listOf("m2" to "м²", "sotka" to "сотки", "ha" to "га")
 private val DOSE_UNITS = listOf("l" to "л", "ml" to "мл", "kg" to "кг", "g" to "г")
 
@@ -66,6 +70,26 @@ fun DiagnosisScreen(
         return
     }
 
+    /*
+     * Пока диагноза нет, камера занимает весь экран, а ввод лежит поверх неё внизу: это будущий
+     * экран распознавания, где поле заменит метка от детектора (Track B).
+     */
+    if (state.diagnosis == null && state.error == null) {
+        Box(modifier = modifier.fillMaxSize()) {
+            cameraPreview()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(16.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                DiseaseInput(enabled = state.busy == null, onDiagnose = onDiagnose)
+            }
+        }
+        return
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -77,17 +101,7 @@ fun DiagnosisScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        if (state.diagnosis == null) {
-            /*
-             * Превью камеры стоит там, где потом появится распознавание: детектор (Track B) отдаст
-             * метку болезни в то же место, куда сейчас её вводят руками, и поле уйдёт.
-             */
-            Box(modifier = Modifier.fillMaxWidth().height(180.dp)) { cameraPreview() }
-            Spacer(Modifier.height(12.dp))
-            DiseaseInput(enabled = state.busy == null, onDiagnose = onDiagnose)
-        } else {
-            SectionCard(title = state.disease, body = state.diagnosis)
-        }
+        state.diagnosis?.let { diagnosis -> DiagnosisCard(disease = state.disease, body = diagnosis) }
 
         state.error?.let { message ->
             Spacer(Modifier.height(12.dp))
@@ -131,7 +145,12 @@ fun DiagnosisScreen(
 
         if (state.diagnosis != null && state.busy == null) {
             Spacer(Modifier.height(16.dp))
-            OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = onReset,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(STEP_BUTTON_HEIGHT)
+            ) {
                 Text("НАЧАТЬ ЗАНОВО")
             }
         }
@@ -159,7 +178,7 @@ private fun DiseaseInput(enabled: Boolean, onDiagnose: (String) -> Unit) {
                 enabled = enabled && disease.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(STEP_BUTTON_HEIGHT)
             ) {
                 Text("ОПРЕДЕЛИТЬ")
             }
@@ -210,7 +229,7 @@ private fun DoseForm(onCalculate: (String, String, String, String) -> Unit) {
                 enabled = area.isNotBlank() && rate.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(STEP_BUTTON_HEIGHT)
             ) {
                 Text("ПОСЧИТАТЬ")
             }
@@ -267,6 +286,28 @@ private fun OffersCard(offers: List<ProductOffer>) {
     }
 }
 
+/**
+ * Карточка диагноза. Название болезни вынесено в собственный заголовок и с заглавной буквы: в
+ * первой версии оно шло тем же стилем, что и подписи остальных карточек, и вопрос визуально
+ * терялся в ответе.
+ */
+@Composable
+private fun DiagnosisCard(disease: String, body: String) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = disease.replaceFirstChar { it.uppercaseChar() },
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(4.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(12.dp))
+            Text(markdownToAnnotated(body), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 @Composable
 private fun SectionCard(title: String, body: String, error: Boolean = false) {
     Card(
@@ -291,7 +332,7 @@ private fun StepButton(text: String, onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(STEP_BUTTON_HEIGHT)
     ) {
         Text(text)
     }

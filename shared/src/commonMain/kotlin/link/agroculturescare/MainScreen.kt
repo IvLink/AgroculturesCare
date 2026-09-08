@@ -1,10 +1,11 @@
 package link.agroculturescare
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
 
 /**
@@ -56,8 +58,18 @@ fun MainScreen(
                 TopAppBar(
                     title = { Text(if (agentOpen) "Свой вопрос" else "AgroAI") },
                     actions = {
-                        IconButton(onClick = { agentOpen = !agentOpen }) {
-                            Text(if (agentOpen) "✕" else "?")
+                        /*
+                         * Кружок под знаком: без фона он терялся на светлом тулбаре — на скриншоте
+                         * его было почти не видно.
+                         */
+                        FilledIconButton(
+                            onClick = { agentOpen = !agentOpen },
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Text(
+                                text = if (agentOpen) "✕" else "?",
+                                style = MaterialTheme.typography.titleMedium
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -66,7 +78,19 @@ fun MainScreen(
                 )
             }
         ) { padding ->
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            /*
+             * consumeWindowInsets обязателен рядом с padding(padding): Scaffold уже отдал отступ
+             * под навигационную панель, а imePadding() внутри экрана меряет клавиатуру от самого
+             * низа окна — то есть ВКЛЮЧАЯ ту же панель. Без пометки «этот отступ уже учтён» они
+             * складываются, и над клавиатурой остаётся пустая белая полоса высотой с навбар
+             * (видно на скриншоте формы расчёта).
+             */
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+            ) {
                 if (agentOpen) {
                     AgentScreen(
                         uiState = agent,

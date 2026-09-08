@@ -1,5 +1,6 @@
 package link.agroculturescare
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlin.time.TimeSource
@@ -10,9 +11,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.dose.formatDose
 import link.agroculturescare.dose.model.CalculateDoseParams
@@ -25,6 +29,11 @@ import link.agroculturescare.web.domain.usecase.SearchWebUseCase
 import link.agroculturescare.web.model.SearchWebParams
 
 private const val TICK_MILLIS = 1000L
+
+/** Ключ снимка в SavedStateHandle. См. [DiagnosisSnapshot] — зачем снимок вообще нужен. */
+private const val SNAPSHOT_KEY = "diagnosis"
+
+private val SNAPSHOT_FORMAT = Json { ignoreUnknownKeys = true }
 
 private const val NO_PRODUCTS_FOR_VIRUS =
     "Препаратов против самого вируса не существует, а переносчик в справочнике не указан — " +
@@ -44,6 +53,7 @@ private const val NO_PRODUCTS_FOR_VIRUS =
  * GemmaEngine и эмбеддер, а ViewModel создаётся на главном потоке.
  */
 class DiagnosisViewModel(
+    private val saved: SavedStateHandle,
     private val prepareKnowledge: () -> PrepareKnowledgeUseCase,
     private val askKnowledge: () -> AskKnowledgeUseCase,
     private val searchWeb: () -> SearchWebUseCase,
@@ -59,7 +69,41 @@ class DiagnosisViewModel(
     private var knowledgeReady = false
 
     init {
-        prepare()
+        val restored = restore()
+        if (restored == null) {
+            prepare()
+        } else {
+            documents = restored.documents
+            _state.value = restored.toState()
+        }
+        keepSnapshot()
+    }
+
+    /**
+     * Снимок с прошлой жизни процесса, если он был.
+     *
+     * Базу знаний при восстановлении НЕ готовим: шагам 2 и 3 она не нужна (это HTTP-запрос и
+     * арифметика), а её подготовка — это загрузка эмбеддера и проверка индекса, то есть спиннер
+     * поверх уже готового ответа. Она пройдёт при «Начать заново», как и на первом запуске:
+     * [reset] видит `knowledgeReady == false` и зовёт [prepare].
+     */
+    private fun restore(): DiagnosisSnapshot? {
+        val stored = saved.get<String>(SNAPSHOT_KEY) ?: return null
+        return runCatching { SNAPSHOT_FORMAT.decodeFromString<DiagnosisSnapshot>(stored) }.getOrNull()
+    }
+
+    /**
+     * Держит снимок в актуальном состоянии.
+     *
+     * Пишем по изменению самого снимка, а не по каждому обновлению состояния: тикер шага дёргает
+     * состояние раз в секунду, а в снимке секунд нет, и сериализовать одно и то же незачем.
+     */
+    private fun keepSnapshot() = viewModelScope.launch {
+        _state.map { DiagnosisSnapshot.of(it, documents) }
+            .distinctUntilChanged()
+            .collect { snapshot ->
+                saved[SNAPSHOT_KEY] = snapshot?.let(SNAPSHOT_FORMAT::encodeToString)
+            }
     }
 
     private fun prepare() {

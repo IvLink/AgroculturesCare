@@ -13,8 +13,14 @@ import org.koin.dsl.module
  * эмбеддер (118 МБ), а ViewModel создаётся на главном потоке. См. AgentViewModel.
  */
 val uiModule = module {
+    /*
+     * `it.get()` — это SavedStateHandle: koin-android подставляет его через ParametersHolder
+     * (AndroidParametersHolder), а не из графа. Зачем он — см. DiagnosisSnapshot: наш процесс с
+     * загруженной Gemma убивает lowmemorykiller, стоит открыть ссылку магазина в браузере.
+     */
     viewModel {
         DiagnosisViewModel(
+            saved = it.get(),
             prepareKnowledge = { get() },
             askKnowledge = { get() },
             searchWeb = { get() },
