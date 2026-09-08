@@ -9,6 +9,7 @@ import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.dose.formatDose
 import link.agroculturescare.dose.model.CalculateDoseParams
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.llm.MAX_CONTEXT_TOKENS
 import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.query.QueryBuilder
 import link.agroculturescare.rag.di.ragModule
@@ -41,6 +42,10 @@ private const val DEFAULT_DISEASE = "вершинная гниль"
  * adb shell "am instrument -w -e class link.agroculturescare.StepFlowProbeTest \
  *   -e disease 'жёлтая курчавость листьев' \
  *   link.agroculturescare.shared.test/androidx.test.runner.AndroidJUnitRunner"
+ *
+ * `-e model gemma-4-E4B-it.litertlm` подменяет файл весов, не трогая приложение: план предписывает
+ * пробовать E4B только после того, как MVP работает на E2B, и сравнивать их надо одним и тем же
+ * прогоном, а не двумя разными пробами. Без аргумента берётся модель по умолчанию (E2B).
  */
 @Probe
 @RunWith(AndroidJUnit4::class)
@@ -49,7 +54,16 @@ class StepFlowProbeTest {
     @Test
     fun walksThroughAllThreeSteps() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val disease = InstrumentationRegistry.getArguments().getString("disease") ?: DEFAULT_DISEASE
+        val arguments = InstrumentationRegistry.getArguments()
+        val disease = arguments.getString("disease") ?: DEFAULT_DISEASE
+        val model = arguments.getString("model")
+        /*
+         * Окно контекста замеряется, а не подбирается на глаз: KV-cache стоит ~440 КБ на токен у
+         * E2B (см. MAX_CONTEXT_TOKENS), и у модели покрупнее он же решает, влезет она в телефон
+         * или нет. E4B с окном 4096 на POCO F3 не влезает — lowmemorykiller убивает процесс на
+         * загрузке весов.
+         */
+        val maxTokens = arguments.getString("maxTokens")?.toInt()
 
         val configModule = module {
             single<Context> { context }
@@ -57,13 +71,34 @@ class StepFlowProbeTest {
             single { rerankModeOf(RERANK_MODE) }
             single { llmBackendOf(LLM_BACKEND) }
         }
+        /* Объявлен ПОСЛЕ ragModule — Koin берёт последнее определение. */
+        val modelModule = module {
+            single {
+                GemmaEngine.fromFile(
+                    get(),
+                    llmBackendOf(LLM_BACKEND),
+                    model!!,
+                    maxTokens ?: MAX_CONTEXT_TOKENS
+                )
+            }
+        }
         val koin = koinApplication {
-            modules(configModule, coreModule, doseModule, ragModule, webSearchModule)
+            modules(
+                listOfNotNull(
+                    configModule,
+                    coreModule,
+                    doseModule,
+                    ragModule,
+                    webSearchModule,
+                    modelModule.takeIf { model != null }
+                )
+            )
         }.koin
 
         koin.get<PrepareKnowledgeUseCase>().execute(Unit).getOrThrow()
 
         println("========== STEP FLOW ==========")
+        println("МОДЕЛЬ: ${model ?: "по умолчанию (E2B)"}, окно ${maxTokens ?: MAX_CONTEXT_TOKENS} токенов")
         println("БОЛЕЗНЬ: $disease")
 
         // Шаг 1: справочник + единственный за весь сценарий вызов модели.

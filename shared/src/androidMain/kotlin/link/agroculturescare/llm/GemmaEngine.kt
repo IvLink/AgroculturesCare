@@ -163,7 +163,8 @@ class GemmaEngine(private val engine: Engine, val backend: LlmBackend) : AutoClo
         fun fromFile(
             context: Context,
             backend: LlmBackend = LlmBackend.AUTO,
-            modelFileName: String = MODEL_FILE_NAME
+            modelFileName: String = MODEL_FILE_NAME,
+            maxNumTokens: Int = MAX_CONTEXT_TOKENS
         ): GemmaEngine {
             val modelFile = File(context.filesDir, modelFileName)
             check(modelFile.exists()) {
@@ -177,21 +178,21 @@ class GemmaEngine(private val engine: Engine, val backend: LlmBackend) : AutoClo
              * уже внутри nativeCreateEngine. Явно выбранный GPU обязан падать громко: иначе
              * «зелёный прогон на GPU» перестанет что-либо означать.
              */
-            return runCatching { open(modelFile, resolved) }
+            return runCatching { open(modelFile, resolved, maxNumTokens) }
                 .recoverCatching { failure ->
                     if (backend != LlmBackend.AUTO || resolved != LlmBackend.GPU) throw failure
                     println("GPU-бэкенд не завёлся (${failure.message}), продолжаем на CPU")
-                    open(modelFile, LlmBackend.CPU)
+                    open(modelFile, LlmBackend.CPU, maxNumTokens)
                 }
                 .getOrThrow()
         }
 
-        private fun open(modelFile: File, backend: LlmBackend): GemmaEngine {
+        private fun open(modelFile: File, backend: LlmBackend, maxNumTokens: Int): GemmaEngine {
             val engine = Engine(
                 EngineConfig(
                     modelPath = modelFile.absolutePath,
                     backend = backend.toLiteRt(),
-                    maxNumTokens = MAX_CONTEXT_TOKENS
+                    maxNumTokens = maxNumTokens
                 )
             )
             runCatching { engine.initialize() }.onFailure {
