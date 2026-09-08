@@ -17,7 +17,7 @@ private const val KNOWLEDGE_ASSET = "bolezni-tomat.pdf"
  *
  * 2: разделы документа определяются по частоте, имена записей больше не считаются разделами.
  */
-private const val KNOWLEDGE_INDEX_VERSION = 2
+private const val KNOWLEDGE_INDEX_VERSION = 4
 
 /**
  * Встроенный в APK агросправочник плюс отметка о том, что он уже проиндексирован.

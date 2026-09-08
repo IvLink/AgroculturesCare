@@ -74,7 +74,37 @@ fun splitIntoChunks(pages: List<DocumentPage>): List<DocumentChunk> {
             }
     }
 
-    return reattributeStrayEntryBlocks(result).filterNot(::isPageFurniture)
+    return dropTitlesOfSectionlessEntries(reattributeStrayEntryBlocks(result))
+        .filterNot(::isPageFurniture)
+}
+
+/**
+ * Снимает название с «записей», у которых нет ни одного раздела.
+ *
+ * У настоящей записи справочника разделы есть всегда — «Симптомы», «Меры борьбы» и прочие из
+ * словаря, выведенного из самого документа. Если под названием не оказалось ни одного раздела,
+ * значит эвристика «уехавшего заголовка» подобрала строку не из области записей:
+ *
+ *  - выходные данные на второй странице: «Последняя редакция в 1997» (дальше — «Руководство по
+ *    болезням», «томата», и ни одного раздела);
+ *  - словарь терминов в конце: «Гипокотиль см. Подсемядольное колено» (дальше такие же
+ *    словарные строки).
+ *
+ * Обе строки структурно неотличимы от названия записи — короткие, с заглавной, после законченного
+ * предложения, следующая строка тоже с заглавной. Отличает их только отсутствие разделов, и это
+ * признак самого документа, а не список слов.
+ *
+ * Снимается название, а не выбрасывается текст: правило то же, что и в других местах chunker'а —
+ * неверное, но правдоподобное название хуже отсутствующего, потому что под ним фрагмент доедет до
+ * модели как факт о чужой болезни.
+ */
+internal fun dropTitlesOfSectionlessEntries(chunks: List<DocumentChunk>): List<DocumentChunk> {
+    val titlesWithSection = chunks.mapNotNullTo(mutableSetOf()) { chunk ->
+        chunk.title?.takeIf { chunk.section != null }
+    }
+    return chunks.map { chunk ->
+        if (chunk.title != null && chunk.title !in titlesWithSection) chunk.copy(title = null) else chunk
+    }
 }
 
 /**
@@ -244,6 +274,14 @@ private fun detectSectionHeading(line: String): String? {
 
 private val sentenceTerminators = setOf('.', '!', '?')
 
+/**
+ * Символы, с которых начинается продолжение предыдущей строки, а не новый блок текста.
+ *
+ * Только скобки и кавычки: тире сюда не входит намеренно — с него начинается и продолжение, и
+ * элемент списка, а измерен из них лишь случай со скобкой (страница 22, «(24–29°С) и дождливой»).
+ */
+private val continuationOpeners = setOf('(', '[', '«', '"')
+
 /*
  * Многие PDF со сложной вёрсткой (текстовая колонка + колонка подписей к
  * фото/заголовок записи рядом) извлекаются PDFTextStripper НЕ в визуальном
@@ -264,7 +302,7 @@ private val sentenceTerminators = setOf('.', '!', '?')
  *   при постраничном извлечении PDF) почти всегда продолжается строчной
  *   буквой на следующей строке; самостоятельный заголовок — нет.
  */
-private fun looksLikeStrayTitleLine(
+internal fun looksLikeStrayTitleLine(
     trimmed: String,
     nextNonBlankLine: String?
 ): Boolean {
@@ -291,11 +329,24 @@ private fun looksLikeStrayTitleLine(
     }
 
     /*
-     * Смотрим на регистр первой БУКВЫ следующей строки, а не первого символа
-     * буквально — перенос предложения может продолжиться после открывающей
-     * скобки/кавычки ("(хлороза) листьев..." — первый символ '(', но первая
-     * буква "х" строчная и это всё ещё продолжение предложения, а не новый
-     * самостоятельный заголовок).
+     * Строка, начинающаяся с открывающей скобки или кавычки, — продолжение предыдущей: она
+     * уточняет то, что было сказано до неё. Заголовок записи так не продолжают.
+     *
+     * Раньше здесь смотрели на первую БУКВУ, пропуская скобку, — и на «(24–29°С) и дождливой или
+     * влажной погоды» это ломалось: первая буква «С» из «°С», она заглавная, и предложение
+     * «Заражение и спороношение гриба происходят в периоды теплой» уезжало в названия записей.
+     * Хуже того, ложное срабатывание рвало запись пополам: «Бурая пятнистость пасленовых»
+     * оставалась без раздела «Возбудитель болезни», а в её «Симптомы» попадал чужой текст про
+     * мокрую бактериальную гниль. Замерено на странице 22 справочника.
+     */
+    val nextFirstChar = nextNonBlankLine?.firstOrNull { !it.isWhitespace() }
+    if (nextFirstChar != null && nextFirstChar in continuationOpeners) {
+        return false
+    }
+
+    /*
+     * Регистр первой БУКВЫ следующей строки: перенос предложения почти всегда продолжается
+     * строчной буквой, самостоятельный заголовок — нет.
      */
     val nextLineFirstLetter = nextNonBlankLine?.firstOrNull { it.isLetter() }
     if (nextLineFirstLetter != null && nextLineFirstLetter.isLowerCase()) {
@@ -377,12 +428,25 @@ private fun splitIntoSectionBlocks(
     }
 
     fun resolveZoneOnStrayTitle(newTitleLine: String) {
-        if (zoneFirstSection != null && zoneFirstSection == firstSectionMarker) {
+        val belongsToWhatCameBefore = zoneFirstSection != null && zoneFirstSection == firstSectionMarker
+        if (belongsToWhatCameBefore) {
             for (i in zoneStartIndex until blocks.size) {
                 blocks[i] = blocks[i].copy(title = newTitleLine)
             }
         }
-        startNewZone(newTitleLine)
+        /*
+         * Заголовок достаётся ЛИБО тому, что накоплено до него, ЛИБО тому, что пойдёт после, но
+         * никогда обоим сразу. Раньше новая зона в любом случае наследовала это же название, и
+         * следующая запись — та, чей собственный заголовок не пойман, — целиком уезжала под чужим
+         * именем. Замерено на «Бурой пятнистости пасленовых»: после её полного набора разделов шёл
+         * второй набор с симптомами мокрой бактериальной гнили (Erwinia carotovora) под тем же
+         * названием.
+         *
+         * Когда название уже отдано предыдущей записи, новая зона честно остаётся без имени: под
+         * чужим именем фрагмент доехал бы до модели как факт о запрошенной болезни, а безымянный
+         * отсеется фильтром по ведущей записи.
+         */
+        startNewZone(newTitleLine.takeUnless { belongsToWhatCameBefore })
     }
 
     for ((page, pageText) in pages) {
