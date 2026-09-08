@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +32,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+
+/*
+ * Единицы: слева код, который понимает CalculateDoseUseCase, справа подпись для человека. Держать
+ * их парой, а не переводить туда-обратно, — иначе перевод рано или поздно разъедется с расчётом.
+ */
+private val AREA_UNITS = listOf("m2" to "м²", "sotka" to "сотки", "ha" to "га")
+private val DOSE_UNITS = listOf("l" to "л", "ml" to "мл", "kg" to "кг", "g" to "г")
 
 /**
  * Пошаговый экран: диагноз -> препараты -> расчёт.
@@ -61,6 +69,11 @@ fun DiagnosisScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            /*
+             * imePadding: без него открытая клавиатура закрывает поля формы расчёта, и ввести
+             * норму расхода нельзя — поймано живым вводом, второе число уехало в первое поле.
+             */
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
@@ -170,41 +183,27 @@ private fun DoseForm(onCalculate: (String, String, String, String) -> Unit) {
             Text("Расчёт количества препарата", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(12.dp))
 
-            Row {
-                OutlinedTextField(
-                    value = area,
-                    onValueChange = { area = it },
-                    modifier = Modifier.weight(2f),
-                    label = { Text("Площадь") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                )
-                Spacer(Modifier.width(8.dp))
-                UnitPicker(
-                    value = areaUnit,
-                    options = listOf("m2", "sotka", "ha"),
-                    onPick = { areaUnit = it },
-                    modifier = Modifier.weight(3f)
-                )
-            }
+            OutlinedTextField(
+                value = area,
+                onValueChange = { area = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Площадь") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
             Spacer(Modifier.height(8.dp))
-            Row {
-                OutlinedTextField(
-                    value = rate,
-                    onValueChange = { rate = it },
-                    modifier = Modifier.weight(2f),
-                    label = { Text("Норма на га") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                )
-                Spacer(Modifier.width(8.dp))
-                UnitPicker(
-                    value = doseUnit,
-                    options = listOf("l", "ml", "kg", "g"),
-                    onPick = { doseUnit = it },
-                    modifier = Modifier.weight(3f)
-                )
-            }
+            UnitPicker(value = areaUnit, options = AREA_UNITS, onPick = { areaUnit = it })
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(
+                value = rate,
+                onValueChange = { rate = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Норма расхода на гектар") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+            Spacer(Modifier.height(8.dp))
+            UnitPicker(value = doseUnit, options = DOSE_UNITS, onPick = { doseUnit = it })
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = { onCalculate(area, areaUnit, rate, doseUnit) },
@@ -219,25 +218,27 @@ private fun DoseForm(onCalculate: (String, String, String, String) -> Unit) {
     }
 }
 
-/** Выбор единицы кнопками: вариантов три-четыре, выпадающий список ради них — лишняя механика. */
+/**
+ * Выбор единицы кнопками: вариантов три-четыре, выпадающий список ради них — лишняя механика.
+ *
+ * Подписи русские и короткие, кнопки на всю ширину строки. В первой версии они стояли рядом с
+ * полем ввода и были такими узкими, что «sotka» переносилось в три строки: «so tk a».
+ */
 @Composable
-private fun UnitPicker(
-    value: String,
-    options: List<String>,
-    onPick: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        options.forEach { option ->
-            val selected = option == value
-            if (selected) {
-                Button(onClick = { onPick(option) }, modifier = Modifier.weight(1f)) {
-                    Text(option, style = MaterialTheme.typography.labelSmall)
-                }
+private fun UnitPicker(value: String, options: List<Pair<String, String>>, onPick: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        options.forEachIndexed { index, (code, label) ->
+            if (index > 0) Spacer(Modifier.width(8.dp))
+            val text: @Composable () -> Unit = {
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+            if (code == value) {
+                Button(onClick = { onPick(code) }, modifier = Modifier.weight(1f)) { text() }
             } else {
-                OutlinedButton(onClick = { onPick(option) }, modifier = Modifier.weight(1f)) {
-                    Text(option, style = MaterialTheme.typography.labelSmall)
-                }
+                OutlinedButton(onClick = { onPick(code) }, modifier = Modifier.weight(1f)) { text() }
             }
         }
     }

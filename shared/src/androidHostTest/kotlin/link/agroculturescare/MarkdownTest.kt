@@ -64,3 +64,24 @@ class MarkdownTest {
         assertTrue(text.text.contains("2 * 3"), "Получили: ${text.text}")
     }
 }
+
+/** Курсив одной звёздочкой: им модель пишет латинские названия возбудителей. */
+class MarkdownItalicTest {
+
+    @Test
+    fun stripsItalicMarkersAroundALatinName() {
+        val text = markdownToAnnotated("Возбудитель: *Phytophthora infestans*.")
+
+        assertEquals("Возбудитель: Phytophthora infestans.", text.text)
+    }
+
+    @Test
+    fun leavesMultiplicationAlone() {
+        assertEquals("расход 2 * 3 литра", markdownToAnnotated("расход 2 * 3 литра").text)
+    }
+
+    @Test
+    fun stillHandlesBold() {
+        assertEquals("Меры борьбы: опрыскивание", markdownToAnnotated("**Меры борьбы:** опрыскивание").text)
+    }
+}

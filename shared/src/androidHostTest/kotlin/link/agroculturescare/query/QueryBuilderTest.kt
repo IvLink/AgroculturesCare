@@ -52,13 +52,58 @@ class QueryBuilderTest {
      * Вершинная гниль — не инфекция, а кальциевое голодание. Фунгицид против неё бесполезен, и
      * живой поиск по «препараты против вершинной гнили» возвращал аптечные лекарства для людей.
      */
+    /*
+     * Раздел «Переносчик» есть у 13 записей из 63. У остальных переносчик назван прямо в тексте:
+     * «Вирус передается полуперсистентно белокрылкой тепличной» — замерено на инфекционном хлорозе,
+     * где шаг 2 из-за этого честно, но зря отвечал «искать нечего».
+     */
+    @Test
+    fun findsTheVectorMentionedInTheBodyWhenThereIsNoVectorSection() {
+        val documents = listOf(
+            section("Возбудитель болезни", "Возбудитель болезни:\nВирус инфекционного хлороза томата (TICV)"),
+            section("Условия развития болезни", "Вирус передается полуперсистентно белокрылкой тепличной.")
+        )
+
+        assertEquals("инсектицид белокрылка купить", QueryBuilder.productQuery("хлороз", documents))
+    }
+
     @Test
     fun searchesForFertiliserWhenTheCauseIsADeficiency() {
         val documents = listOf(
             section("Возбудитель болезни", "Возбудитель болезни:\nКальциевое голодание в дистальном конце плода.")
         )
 
-        assertEquals("вершинная гниль удобрение купить", QueryBuilder.productQuery("вершинная гниль", documents))
+        assertEquals(
+            "кальциевое удобрение купить",
+            QueryBuilder.productQuery("вершинная гниль", documents),
+            "Каталогу нужен элемент, которого не хватает, а не название болезни"
+        )
+    }
+
+    /*
+     * Поиск возвращает несколько записей сразу: на «Phytophthora» пришли и «Фитофтороз», и
+     * «Фитофторозная гниль плодов и корней». Раздел «Переносчик» соседней записи не должен
+     * превращать грибную болезнь в инсектицид против белокрылки — замерено вживую, именно так и
+     * вышло.
+     */
+    @Test
+    fun ignoresSectionsOfANeighbouringEntry() {
+        val documents = listOf(
+            RetrievedDocument(
+                text = "Возбудитель болезни:\nPhytophthora infestans.",
+                relevance = 1f,
+                section = "Возбудитель болезни",
+                title = "Фитофтороз"
+            ),
+            RetrievedDocument(
+                text = "Переносчик возбудителя болезни:\nБелокрылка (Bemisia tabaci)",
+                relevance = 0.5f,
+                section = "Переносчик возбудителя болезни",
+                title = "Желтая курчавость листьев томата"
+            )
+        )
+
+        assertEquals("фунгицид фитофтороз купить", QueryBuilder.productQuery("фитофтороз", documents))
     }
 
     @Test
@@ -74,6 +119,25 @@ class QueryBuilderTest {
     @Test
     fun fallsBackToAFungicideWhenTheRecordHasNoCauseSection() {
         assertEquals("фунгицид антракноз купить", QueryBuilder.productQuery("антракноз", emptyList()))
+    }
+
+    /*
+     * Якорь-заголовок в начале текста — форма НАШИХ данных: retrievalText() приписывает название
+     * записи ради эмбеддинга. Без его пропуска запрос выходил «инсектицид желтая купить» — первое
+     * слово названия вместо переносчика. Замерено на жёлтой курчавости.
+     */
+    @Test
+    fun skipsTheTitleAnchorInsideTheSectionText() {
+        val documents = listOf(
+            RetrievedDocument(
+                text = "Желтая курчавость листьев томата\n\nПереносчик возбудителя болезни: \nБелокрылка (Bemisia tabaci)",
+                relevance = 1f,
+                section = "Переносчик возбудителя болезни",
+                title = "Желтая курчавость листьев томата"
+            )
+        )
+
+        assertEquals("инсектицид белокрылка купить", QueryBuilder.productQuery("жёлтая курчавость", documents))
     }
 
     /** Латинское название в скобках товарному поиску мешает — берётся только русское слово. */

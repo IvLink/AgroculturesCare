@@ -4,12 +4,22 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 
 private val LINK_REGEX = Regex("""\[([^\[\]]+)]\((https?://[^)\s]+)\)""")
 private val BOLD_REGEX = Regex("""\*\*(.+?)\*\*""")
+
+/**
+ * Курсив одной звёздочкой. Модель пишет им латинские названия: `*Phytophthora infestans*`, и без
+ * разбора пользователь видел звёздочки как часть текста.
+ *
+ * Звёздочка не должна прилегать к другой звёздочке (иначе это половина жирного) и к пробелу —
+ * умножение «2 * 3» разметкой не является.
+ */
+private val ITALIC_REGEX = Regex("""(?<![\*\w])\*([^\*\s][^\*]*?)\*(?![\*\w])""")
 
 /** Маркер списка в начале строки: `*`, `-`, `•` или `1.` — модель пользуется всеми. */
 private val BULLET_REGEX = Regex("""^\s*(?:[*\-•]|\d+\.)\s+""")
@@ -54,7 +64,8 @@ private fun AnnotatedString.Builder.appendInline(line: String) {
     while (position < line.length) {
         val link = LINK_REGEX.find(line, position)
         val bold = BOLD_REGEX.find(line, position)
-        val next = listOfNotNull(link, bold).minByOrNull { it.range.first }
+        val italic = ITALIC_REGEX.find(line, position)
+        val next = listOfNotNull(link, bold, italic).minByOrNull { it.range.first }
 
         if (next == null) {
             append(line.substring(position))
@@ -69,8 +80,12 @@ private fun AnnotatedString.Builder.appendInline(line: String) {
                 }
             }
 
-            else -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+            bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
                 appendInline(next.groupValues[1])
+            }
+
+            else -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                append(next.groupValues[1])
             }
         }
         position = next.range.last + 1

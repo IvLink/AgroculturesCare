@@ -17,6 +17,18 @@ private val VIRUS_MARKERS = listOf("вирус", "virus", "геминивиру�
 /** Слова, по которым опознаётся не инфекция, а нарушение питания. */
 private val DEFICIENCY_MARKERS = listOf("голодание", "недостаток", "дефицит")
 
+/*
+ * Переносчики вирусов. Список не выдуман: это ровно те записи, которые справочник описывает как
+ * отдельных вредителей — chunker находит их по частоте заголовков («Тли» 1, «Белокрылки» 2,
+ * «Трипсы» 2, «Цикадки» 3 против 53-63 у настоящих разделов, см. SectionVocabularyProbeTest).
+ *
+ * Нужен потому, что раздел «Переносчик возбудителя болезни» есть далеко не у каждой записи (13
+ * вхождений на 63 болезни). У инфекционного хлороза, например, переносчик назван в «Условиях
+ * развития»: «Вирус передается полуперсистентно белокрылкой тепличной» — и без этого списка шаг 2
+ * честно, но зря отвечал «искать нечего».
+ */
+private val KNOWN_VECTORS = listOf("белокрылк", "тля", "тлё", "тли", "трипс", "цикадк")
+
 /**
  * Строит вопросы и поисковые запросы шагов из метки болезни и найденной записи справочника.
  *
@@ -54,34 +66,95 @@ object QueryBuilder {
      *  - нарушение питания (кальциевое голодание при вершинной гнили) -> удобрение, не фунгицид;
      *  - иначе гриб или бактерия -> фунгицид.
      */
-    fun productQuery(disease: String, documents: List<RetrievedDocument>): String? {
+    fun productQuery(disease: String, allDocuments: List<RetrievedDocument>): String? {
+        val documents = leadingEntry(allDocuments)
         vectorOf(documents)?.let { return "инсектицид $it купить" }
 
-        val cause = sectionText(documents, SECTION_CAUSE).lowercase()
+        val cause = sectionText(documents, SECTION_CAUSE)
+        val lowered = cause.lowercase()
         return when {
-            DEFICIENCY_MARKERS.any { it in cause } -> "$disease удобрение купить"
-            VIRUS_MARKERS.any { it in cause } -> null
+            DEFICIENCY_MARKERS.any { it in lowered } -> "${deficientElement(documents)} удобрение купить"
+            VIRUS_MARKERS.any { it in lowered } ->
+                mentionedVector(documents)?.let { "инсектицид $it купить" }
             else -> "фунгицид $disease купить"
         }
     }
 
     /**
-     * Насекомое-переносчик из раздела «Переносчик возбудителя болезни».
+     * Переносчик, названный где-то в тексте записи, а не в отдельном разделе.
      *
-     * Берём первое слово содержательной строки: справочник пишет «Переносчик возбудителя болезни:
-     * Белокрылка (Bemisia argentifolii)» — нужное слово стоит первым, латинское название в скобках
-     * товарному поиску только мешает.
+     * Ищем только среди вредителей, которых справочник описывает сам (см. KNOWN_VECTORS): случайное
+     * слово из текста в товарный запрос попасть не должно.
      */
-    private fun vectorOf(documents: List<RetrievedDocument>): String? {
-        val text = sectionText(documents, SECTION_VECTOR)
-        if (text.isBlank()) return null
+    private fun mentionedVector(documents: List<RetrievedDocument>): String? {
+        val text = documents.joinToString(" ") { it.text }.lowercase()
+        return KNOWN_VECTORS.firstOrNull { it in text }?.let { stem ->
+            when (stem) {
+                "белокрылк" -> "белокрылка"
+                "тля", "тлё", "тли" -> "тля"
+                "трипс" -> "трипс"
+                else -> "цикадка"
+            }
+        }
+    }
 
-        return text.lineSequence()
+    /**
+     * Насекомое-переносчик: первое слово содержательной строки раздела «Переносчик возбудителя
+     * болезни». Латинское название в скобках товарному поиску только мешает.
+     */
+    private fun vectorOf(documents: List<RetrievedDocument>): String? =
+        firstWordOfSection(documents, SECTION_VECTOR)
+
+    /**
+     * Чего не хватает растению — первое слово раздела «Возбудитель»: справочник пишет «Кальциевое
+     * голодание в дистальном конце плода».
+     *
+     * Иначе запрос выходит «вершинная гниль удобрение купить», и каталог отвечает случайными
+     * удобрениями для черешни и голубики (замер). С названием элемента — «кальциевое удобрение
+     * купить» — он отвечает тем, что действительно лечит причину.
+     */
+    private fun deficientElement(cause: List<RetrievedDocument>): String =
+        firstWordOfSection(cause, SECTION_CAUSE) ?: "комплексное"
+
+    /**
+     * Первое слово содержательной строки раздела.
+     *
+     * Две строки приходится пропустить, и обе — не случайность, а форма наших же данных:
+     *
+     *  - ЯКОРЬ-ЗАГОЛОВОК. `DocumentChunk.retrievalText()` приписывает название записи в начало
+     *    текста ради эмбеддинга. Без пропуска запрос выходил «инсектицид желтая купить» — взято
+     *    первое слово названия «Желтая курчавость листьев томата» вместо белокрылки (замер).
+     *  - СТРОКА САМОГО ЗАГОЛОВКА РАЗДЕЛА («Переносчик возбудителя болезни:»), которую chunker
+     *    оставляет в тексте.
+     */
+    private fun firstWordOfSection(documents: List<RetrievedDocument>, section: String): String? {
+        val document = documents.firstOrNull { it.section == section } ?: return null
+        val body = document.title?.let { document.text.removePrefix("$it\n\n") } ?: document.text
+
+        return body.lineSequence()
+            .map { line -> line.trim() }
+            .filter { line -> line.isNotEmpty() }
+            .dropWhile { line -> line.removeSuffix(":").equals(section, ignoreCase = true) }
             .map { line -> line.substringAfter(':', line).trim() }
             .firstOrNull { line -> line.firstOrNull()?.isLetter() == true }
             ?.takeWhile { it.isLetter() || it == '-' }
             ?.takeIf { it.length >= 4 }
             ?.lowercase()
+    }
+
+    /**
+     * Фрагменты ТОЛЬКО ведущей записи — той, чей фрагмент стоит первым.
+     *
+     * Поиск возвращает несколько записей: на «Phytophthora» пришли и «Фитофтороз», и «Фитофторозная
+     * гниль плодов и корней». Без этого отсева построитель брал раздел «Переносчик» у соседней
+     * записи и на грибную болезнь выдавал инсектицид против белокрылки (замерено вживую).
+     *
+     * То же правило, что и [link.agroculturescare.rag.retrieval.keepLeadingEntry] в retrieval, и по
+     * той же причине: разделы у всех записей называются одинаково, и перепутать их легко.
+     */
+    private fun leadingEntry(documents: List<RetrievedDocument>): List<RetrievedDocument> {
+        val leadingTitle = documents.firstOrNull()?.title ?: return documents
+        return documents.filter { it.title == leadingTitle }
     }
 
     private fun sectionText(documents: List<RetrievedDocument>, section: String): String =

@@ -13,7 +13,7 @@ import link.agroculturescare.dose.model.DoseCalculation
  */
 fun formatDose(calculation: DoseCalculation): String = buildString {
     append("Площадь: ${formatNumber(calculation.areaHa)} га\n")
-    append("Требуется препарата: ${formatNumber(calculation.productNeeded)} ${calculation.productUnit}")
+    append("Требуется препарата: ${formatNumber(calculation.productNeeded)} ${unitLabel(calculation.productUnit)}")
     calculation.solutionNeeded?.let { solution ->
         append("\nТребуется рабочего раствора: ${formatNumber(solution)} л")
     }
@@ -21,3 +21,17 @@ fun formatDose(calculation: DoseCalculation): String = buildString {
 
 private fun formatNumber(value: Double): String =
     BigDecimal.valueOf(value).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+/**
+ * Код единицы — то, что понимает расчёт; подпись — то, что читает человек.
+ *
+ * Без перевода на экране стояло «Требуется препарата: 0.2 l» (замерено вживую): в форме выбрана
+ * кнопка «л», а в ответе латинская буква.
+ */
+private fun unitLabel(unit: String): String = when (unit.lowercase()) {
+    "l" -> "л"
+    "ml" -> "мл"
+    "kg" -> "кг"
+    "g" -> "г"
+    else -> unit
+}

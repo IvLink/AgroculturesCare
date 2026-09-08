@@ -39,9 +39,24 @@ straight to the question field.
 
 ### The screen
 
-`MainActivity` -> `AgroViewModel` -> `PrepareKnowledgeUseCase` / `AskAgentUseCase` -> the agent.
-The UI itself (`AgroAiScreen`, commonMain) knows nothing about Koog or LiteRT-LM: it takes a state
-and three callbacks, which is also why the iOS target still compiles without an agent behind it.
+Two entry points, and the difference between them is who picks the tool.
+
+**The step flow (main).** `MainActivity` -> `DiagnosisViewModel` -> disease -> knowledge search plus
+one Gemma call -> «Найти препараты» -> Serper -> «Рассчитать» -> arithmetic. The screen calls one
+tool per step; the model calls none. That is one LLM call for the whole scenario, on step 1: step 2
+is an HTTP request and step 3 is arithmetic.
+
+`QueryBuilder` composes both queries from the retrieved record's **metadata**, never from the
+model's prose. The «Возбудитель» section says whether it is a fungus, a virus or a nutrient
+deficiency, and «Переносчик» names the insect, so MiniRAG's rule — no product kills a virus, buy an
+insecticide against its vector — is executed by code. Asking the model to compose the query was
+measured and does not work on a phone: it produced «фунравурус крапчатость листьев томата купить».
+
+**The free question (secondary).** The «?» button in the toolbar opens a screen whose text goes to
+the Koog agent, which picks tools itself. Everything the agent needs is still here and still tested.
+
+The UI (commonMain) knows nothing about Koog or LiteRT-LM: it takes state and callbacks, which is
+also why the iOS target still compiles without either behind it.
 
 Four things about that wiring are worth knowing:
 
