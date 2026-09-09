@@ -3,8 +3,15 @@ package link.agroculturescare.document
 import android.content.Context
 import java.io.File
 
-/** Справочник, лежащий в assets приложения (shared/src/androidMain/assets). */
-private const val KNOWLEDGE_ASSET = "bolezni-tomat.pdf"
+/**
+ * Справочник, лежащий в assets приложения (shared/src/androidMain/assets).
+ *
+ * Markdown, а не PDF: в PDF структуры нет, и разбор её угадывал шестью эвристиками, каждая из
+ * которых ошибалась (см. MarkdownChunker). Замер обоих индексов на одних вопросах
+ * (KnowledgeSourceCompareProbeTest): 293 чанка против 378, индексация 11 с против 21, и в контекст
+ * перестали попадать безымянные обрывки — каждый отобранный фрагмент теперь принадлежит разделу.
+ */
+private const val KNOWLEDGE_ASSET = "bolezni-tomat.md"
 
 /**
  * Версия конвейера индексации. Поднимать при КАЖДОМ изменении того, как документ превращается в
@@ -16,8 +23,9 @@ private const val KNOWLEDGE_ASSET = "bolezni-tomat.pdf"
  * потому что читал старый индекс.
  *
  * 2: разделы документа определяются по частоте, имена записей больше не считаются разделами.
+ * 5: справочник читается из Markdown, а не из PDF — уровень заголовка вместо шести эвристик.
  */
-private const val KNOWLEDGE_INDEX_VERSION = 4
+private const val KNOWLEDGE_INDEX_VERSION = 5
 
 /**
  * Встроенный в APK агросправочник плюс отметка о том, что он уже проиндексирован.
