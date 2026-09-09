@@ -17,7 +17,6 @@ import link.agroculturescare.agent.llm.gemma4E2B
 import link.agroculturescare.agent.tools.CalculateDoseTool
 import link.agroculturescare.agent.tools.SearchKnowledgeTool
 import link.agroculturescare.core.error.DefaultExceptionsResolver
-import link.agroculturescare.document.PdfReader
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -54,7 +53,7 @@ class SingleCallReproTest {
          * не выполняется — хранилище намеренно пустое. Загрузка 571 МБ реранкера в этот замер
          * добавляла бы только конкуренцию за память, то есть портила бы ровно то, что измеряется.
          */
-        val repository = RagRepository(embedder, vectorStore, lazyOf(engine), PdfReader(context), reranker = null)
+        val repository = RagRepository(embedder, vectorStore, lazyOf(engine), reranker = null)
         val tools: List<Tool<*, *>> = listOf(
             SearchKnowledgeTool(SearchKnowledgeUseCase(repository, Dispatchers.Default, resolver)),
             CalculateDoseTool(CalculateDoseUseCase(Dispatchers.Default, resolver))

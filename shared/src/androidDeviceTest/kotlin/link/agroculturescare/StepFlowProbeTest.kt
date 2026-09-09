@@ -109,7 +109,7 @@ class StepFlowProbeTest {
             .getOrThrow()
         println("--- ШАГ 1 (${(System.currentTimeMillis() - startedAt) / 1000} с)")
         println("запрос: $diagnosisQuery")
-        println("разделы: ${answer.documents.mapNotNull { it.section }}")
+        println("разделы: " + answer.documents.joinToString(" | ") { (it.title ?: "?") + " / " + (it.section ?: "—") })
         println(answer.text)
 
         // Шаг 2: товарный запрос строится из метаданных записи, модель не участвует.

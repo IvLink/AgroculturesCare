@@ -1,8 +1,6 @@
 package link.agroculturescare.rag.domain.repository
 
 import java.io.File
-import link.agroculturescare.document.PdfReader
-import link.agroculturescare.document.splitIntoChunks
 import link.agroculturescare.document.splitMarkdownIntoChunks
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -29,11 +27,34 @@ import link.agroculturescare.vectorstore.model.StoredEmbedding
  * Пул кандидатов заведомо шире итогового контекста, и это не запас «на всякий случай»: узкий
  * top-N здесь — это баг recall'а. Нужный фрагмент просто не попадёт в пул, и cross-encoder,
  * который прекрасно отличил бы его от чужого, никогда его не увидит.
+ *
+ * Было по 8, и на индексе из Markdown этого перестало хватать: у вершинной гнили фрагмент «Мер
+ * борьбы» не попадал в пул вовсе, и ответ честно сообщал «не указаны в контексте», хотя раздел в
+ * справочнике есть. 16 — потому что записей 59, а разделов у записи до шести: пул должен вмещать
+ * ВСЕ разделы ведущей записи, иначе отбор по записи выберет её неполной. Дороже это почти ничего:
+ * поиск идёт по 293 фрагментам.
  */
-private const val TOP_DENSE = 8
-private const val TOP_LEXICAL = 8
+private const val TOP_DENSE = 16
+private const val TOP_LEXICAL = 16
 
-private const val MAX_CHUNKS_PER_SECTION = 2
+/**
+ * Сколько фрагментов одного раздела пускать в контекст.
+ *
+ * Один. В записи справочника шесть разделов («Возбудитель», «Переносчик», «Распространение»,
+ * «Симптомы», «Условия развития», «Меры борьбы»), а слотов в контексте [AskKnowledgeParams] тоже
+ * шесть — значит на каждый раздел ровно один, и полный обход записи гарантирован.
+ *
+ * Было два, и на индексе из PDF это не мешало: там разделы дробились на мелкие куски, и два
+ * фрагмента одного раздела редко оказывались наверху. На индексе из Markdown разделы целые и
+ * длинные, «Симптомы» и «Условия развития» дают по два фрагмента — и вдвоём занимают четыре слота
+ * из шести. Замерено на вершинной гнили: в ответе появилось «Меры борьбы: не указаны в контексте»,
+ * хотя раздел в справочнике есть.
+ *
+ * Цена: у длинного раздела в контекст уходит только первый фрагмент. Это осознанный размен —
+ * потерять хвост «Симптомов» лучше, чем потерять «Меры борьбы» целиком, ради которых вопрос и
+ * задаётся.
+ */
+private const val MAX_CHUNKS_PER_SECTION = 1
 
 class RagRepository(
     private val embedder: MultilingualE5Embedder,
@@ -45,7 +66,6 @@ class RagRepository(
      * между «работает» и «убито системой».
      */
     private val llm: Lazy<GemmaEngine>,
-    private val pdfReader: PdfReader,
     /*
      * null — штатный режим, а не «модель забыли положить»: cross-encoder весит 571 МБ и на
      * устройстве с 6 ГБ не уживается с Gemma (замер: lowmemorykiller убивал процесс дважды, см.
@@ -99,18 +119,7 @@ class RagRepository(
      * ни отделить записи друг от друга в контексте, ни ограничить выдачу по разделам.
      */
     fun indexDocument(filePath: String) {
-        val file = File(filePath)
-        /*
-         * Markdown разбирается своим путём и без единой эвристики: в нём уровень заголовка сказан
-         * прямо, а в PDF его приходится угадывать (см. MarkdownChunker). PDF-путь остаётся для
-         * произвольных документов.
-         */
-        val chunks = if (file.extension.equals("md", ignoreCase = true)) {
-            splitMarkdownIntoChunks(file.readText())
-        } else {
-            splitIntoChunks(pdfReader.readPages(file))
-        }
-        chunks.forEach { chunk ->
+        splitMarkdownIntoChunks(File(filePath).readText()).forEach { chunk ->
             val text = chunk.retrievalText()
             vectorStore.put(
                 label = text,

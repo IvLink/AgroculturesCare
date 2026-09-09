@@ -29,7 +29,6 @@ import link.agroculturescare.agent.tools.WebSearchTool
 import link.agroculturescare.SERPER_API_KEY
 import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.core.error.ExceptionsResolver
-import link.agroculturescare.document.PdfReader
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -113,7 +112,6 @@ class AgentEvalTest {
             single { MultilingualE5Embedder.fromFiles(get()) }
             single { VectorStore(get(), dbName = "agent_eval_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
-            single { PdfReader(get()) }
             // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
             single { RerankMode.valueOf(RERANK_MODE) }
             ragRepositoryModule()

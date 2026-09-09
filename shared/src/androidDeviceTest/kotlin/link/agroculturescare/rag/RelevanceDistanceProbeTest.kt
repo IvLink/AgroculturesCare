@@ -5,7 +5,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
-import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
@@ -72,7 +71,6 @@ class RelevanceDistanceProbeTest {
             embedder = embedder,
             vectorStore = store,
             llm = lazy { GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND)) },
-            pdfReader = PdfReader(context),
             reranker = null
         ).indexDocument(asset.absolutePath)
 

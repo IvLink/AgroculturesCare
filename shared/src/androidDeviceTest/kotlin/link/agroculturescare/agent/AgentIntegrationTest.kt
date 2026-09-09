@@ -19,7 +19,6 @@ import link.agroculturescare.agent.llm.gemma4E2B
 import link.agroculturescare.agent.tools.CalculateDoseTool
 import link.agroculturescare.agent.tools.SearchKnowledgeTool
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.document.PdfReader
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -70,7 +69,6 @@ class AgentIntegrationTest {
             single { MultilingualE5Embedder.fromFiles(get()) }
             single { VectorStore(get(), dbName = "agent_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
-            single { PdfReader(get()) }
             // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
             single { RerankMode.valueOf(RERANK_MODE) }
             ragRepositoryModule()

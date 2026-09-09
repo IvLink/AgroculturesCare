@@ -7,7 +7,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.system.measureTimeMillis
 import kotlin.test.assertTrue
-import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
@@ -66,7 +65,6 @@ class RetrievalModeProbeTest {
             embedder = embedder,
             vectorStore = vectorStore,
             llm = lazy { GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND)) },
-            pdfReader = PdfReader(context),
             reranker = if (withReranker) reranker else null
         )
 

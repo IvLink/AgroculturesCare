@@ -23,7 +23,14 @@ private const val DOMINANCE_WINDOW = 5
  * Сухая гниль», нужная запись была одна из трёх, и модель выбрала не ту. При этом по количеству
  * нужная запись уверенно лидировала (3 фрагмента из 5 против одного у каждой чужой).
  *
- * Ничья сохраняется целиком: если две записи набрали поровну, вопрос действительно задел обе.
+ * Ничья решается местом: из записей, набравших поровну, остаётся та, чей фрагмент стоит выше.
+ * Раньше ничья сохранялась целиком — «вопрос задел обе», — и это было верно, пока вопросы бывали
+ * составными. В пошаговом потоке они не бывают: каждая метка идёт отдельным поиском, то есть
+ * вопрос по построению относится к ОДНОЙ записи (та же оговорка стоит у [keepLeadingEntry]).
+ *
+ * Цена ничьей замерена на вершинной гнили: счёт 2:2 с «Серой гнилью», чужая запись занимала два
+ * слота контекста из шести, и на них не хватало места «Мерам борьбы» — в ответе стояло «не
+ * указаны в контексте», хотя раздел в справочнике есть.
  */
 fun keepTopEntries(
     documents: List<RetrievedDocument>,
@@ -33,9 +40,9 @@ fun keepTopEntries(
 
     val counts = documents.take(dominanceWindow).groupingBy { it.title }.eachCount()
     val leadingCount = counts.values.max()
-    val leadingTitles = counts.filterValues { it == leadingCount }.keys
+    val leadingTitle = documents.first { counts[it.title] == leadingCount }.title
 
-    return documents.filter { it.title in leadingTitles }
+    return documents.filter { it.title == leadingTitle }
 }
 
 /**

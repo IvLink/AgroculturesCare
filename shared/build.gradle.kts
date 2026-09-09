@@ -137,7 +137,6 @@ kotlin {
             implementation(libs.koin.core)
             implementation(libs.onnxruntime.android)
             implementation(libs.litertlm.android)
-            implementation(libs.pdfbox.android)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.cio)
             implementation(libs.ktor.client.contentNegotiation)

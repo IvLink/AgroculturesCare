@@ -2,7 +2,6 @@ package link.agroculturescare.rag.di
 
 import kotlinx.coroutines.Dispatchers
 import link.agroculturescare.document.BundledKnowledge
-import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.LlmBackend
@@ -20,7 +19,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 
 /**
- * MultilingualE5Embedder/VectorStore/GemmaEngine/PdfReader/BgeReranker держат нативные ресурсы (ONNX-сессия,
+ * MultilingualE5Embedder/VectorStore/GemmaEngine/BgeReranker держат нативные ресурсы (ONNX-сессия,
  * ObjectBox BoxStore, LiteRT-LM Engine+Conversation, PDFBox resource loader) — single, а не factory,
  * чтобы не пересоздавать их на каждую инъекцию (см. logic-koin-feature-wiring: factoryOf — дефолт
  * для дешёвых/stateless биндингов, для тяжёлых ресурсов нужен single).
@@ -36,7 +35,6 @@ internal val ragDataModule: Module.() -> Unit = {
      * иначе CPU (см. resolveLlmBackend).
      */
     single { GemmaEngine.fromFile(get(), getOrNull<LlmBackend>() ?: LlmBackend.AUTO) }
-    single { PdfReader(get()) }
     factory { BundledKnowledge(get()) }
     ragRepositoryModule()
 }
@@ -61,7 +59,6 @@ internal val ragRepositoryModule: Module.() -> Unit = {
             vectorStore = get(),
             // lazy: поиску генерация не нужна, а движок держит 2.6 ГБ — см. RagRepository.
             llm = lazy { get<GemmaEngine>() },
-            pdfReader = get(),
             /*
              * get<BgeReranker>() вызывается только внутри ветки: сам факт объявления синглтона
              * ничего не грузит, а на устройстве, где cross-encoder выключен, файла модели может

@@ -6,7 +6,6 @@ import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.test.assertTrue
-import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
@@ -62,7 +61,6 @@ class GroundednessProbeTest {
             embedder = MultilingualE5Embedder.fromFiles(context),
             vectorStore = vectorStore,
             llm = llm,
-            pdfReader = PdfReader(context),
             reranker = reranker
         )
 

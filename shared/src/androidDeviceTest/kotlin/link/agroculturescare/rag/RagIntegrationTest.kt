@@ -8,7 +8,6 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.document.PdfReader
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
@@ -42,7 +41,6 @@ class RagIntegrationTest {
             single { MultilingualE5Embedder.fromFiles(get()) }
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
-            single { PdfReader(get()) }
             // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
             single { RerankMode.valueOf(RERANK_MODE) }
             ragRepositoryModule()
@@ -83,7 +81,6 @@ class RagIntegrationTest {
             single { MultilingualE5Embedder.fromFiles(get()) }
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
-            single { PdfReader(get()) }
             // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
             single { RerankMode.valueOf(RERANK_MODE) }
             ragRepositoryModule()
@@ -140,7 +137,6 @@ class RagIntegrationTest {
             single { MultilingualE5Embedder.fromFiles(get()) }
             single { VectorStore(get(), dbName = "rag_integration_test_${System.currentTimeMillis()}") }
             single { GemmaEngine.fromFile(get(), llmBackendOf(LLM_BACKEND)) }
-            single { PdfReader(get()) }
             // Тот же режим reranker'а, что у приложения (см. generateTestSecrets).
             single { RerankMode.valueOf(RERANK_MODE) }
             ragRepositoryModule()

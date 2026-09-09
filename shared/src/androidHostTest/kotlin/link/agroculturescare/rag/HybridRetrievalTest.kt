@@ -160,8 +160,13 @@ class TopEntriesFilterTest {
         assertTrue(kept.all { it.title == "Выпревание" }, "Получили: ${kept.map { it.title }}")
     }
 
+    /*
+     * Ничья 2:2 — ровно та, что замерена на вершинной гнили: «Серая гниль» набирала столько же и
+     * занимала два слота контекста из шести, вытесняя «Меры борьбы». Вопрос в пошаговом потоке
+     * относится к одной записи, поэтому побеждает та, чей фрагмент выше.
+     */
     @Test
-    fun keepsBothEntriesOnATie() {
+    fun breaksATieByPlace() {
         val documents = listOf(
             doc(1, title = "Выпревание"),
             doc(2, title = "Фитофтороз"),
@@ -171,7 +176,8 @@ class TopEntriesFilterTest {
 
         val kept = keepTopEntries(documents)
 
-        assertEquals(4, kept.size, "Ничью сохраняем целиком: ${kept.map { it.title }}")
+        assertEquals(2, kept.size, "Из ничьей остаётся одна запись: ${kept.map { it.title }}")
+        assertTrue(kept.all { it.title == "Выпревание" }, "Побеждает та, чей фрагмент выше")
     }
 
     /**
@@ -218,7 +224,11 @@ class LeadingEntryFilterTest {
         assertEquals(listOf(1L, 4L), kept.map { it.id })
     }
 
-    /** Ровно тот расклад, где отбор по количеству не срабатывает: ничья один к одному. */
+    /**
+     * Ничья один к одному: лидера по количеству нет вовсе. Раньше отбор по количеству в таком
+     * раскладе не фильтровал ничего и пропускал в контекст три разные болезни; теперь оба правила
+     * сходятся на записи, чей фрагмент стоит первым.
+     */
     @Test
     fun filtersEvenWhenEveryEntryHasASingleChunk() {
         val documents = listOf(
@@ -228,7 +238,7 @@ class LeadingEntryFilterTest {
         )
 
         assertEquals(listOf(1L), keepLeadingEntry(documents).map { it.id })
-        assertEquals(3, keepTopEntries(documents).size, "отбор по количеству здесь не фильтрует")
+        assertEquals(listOf(1L), keepTopEntries(documents).map { it.id })
     }
 
     @Test
