@@ -102,12 +102,12 @@ class QueryDomainGateTest {
 
     @Test
     fun acceptsQueryWhenBestHitIsClose() {
-        assertTrue(isQueryInDomain(listOf(0.1444, 0.19)))
+        assertTrue(isQueryInDomain(listOf(0.1734, 0.19)), "0.1734 — худший свой вопрос на замере: «цикадка»")
     }
 
     @Test
     fun rejectsQueryWhenEvenBestHitIsFar() {
-        assertTrue(!isQueryInDomain(listOf(0.1828, 0.2240)))
+        assertTrue(!isQueryInDomain(listOf(0.1872, 0.2262)), "0.1872 — лучший посторонний на замере: мнемоника")
     }
 
     @Test
