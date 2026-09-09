@@ -538,7 +538,7 @@ private fun splitIntoSectionBlocks(
     return blocks
 }
 
-private fun chunkText(text: String): List<String> {
+internal fun chunkText(text: String): List<String> {
     if (text.length <= CHUNK_SIZE) {
         return listOf(text)
     }

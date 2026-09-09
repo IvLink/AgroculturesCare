@@ -3,6 +3,7 @@ package link.agroculturescare.rag.domain.repository
 import java.io.File
 import link.agroculturescare.document.PdfReader
 import link.agroculturescare.document.splitIntoChunks
+import link.agroculturescare.document.splitMarkdownIntoChunks
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.rag.model.KnowledgeAnswer
@@ -98,8 +99,18 @@ class RagRepository(
      * ни отделить записи друг от друга в контексте, ни ограничить выдачу по разделам.
      */
     fun indexDocument(filePath: String) {
-        val pages = pdfReader.readPages(File(filePath))
-        splitIntoChunks(pages).forEach { chunk ->
+        val file = File(filePath)
+        /*
+         * Markdown разбирается своим путём и без единой эвристики: в нём уровень заголовка сказан
+         * прямо, а в PDF его приходится угадывать (см. MarkdownChunker). PDF-путь остаётся для
+         * произвольных документов.
+         */
+        val chunks = if (file.extension.equals("md", ignoreCase = true)) {
+            splitMarkdownIntoChunks(file.readText())
+        } else {
+            splitIntoChunks(pdfReader.readPages(file))
+        }
+        chunks.forEach { chunk ->
             val text = chunk.retrievalText()
             vectorStore.put(
                 label = text,
