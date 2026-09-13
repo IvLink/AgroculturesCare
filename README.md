@@ -186,6 +186,38 @@ only visible as `System.out`, so read it separately:
 adb logcat -d -s System.out
 ```
 
+### Tomato leaf classifier (ONNX)
+
+`scan` can run the static INT8 QDQ tomato9 classifier from
+`filesDir/tomato9/tomato9_yolo26n_cls_int8_qdq.onnx`. A missing model is a supported development
+state: the camera remains a preview and the manual disease field continues to work. Deliver the
+model after installing a debug APK:
+
+```sh
+adb shell run-as link.agroculturescare mkdir -p files/tomato9
+adb push model/tomato9/tomato9_yolo26n_cls_int8_qdq.onnx /data/local/tmp/
+adb shell run-as link.agroculturescare cp /data/local/tmp/tomato9_yolo26n_cls_int8_qdq.onnx files/tomato9/
+adb shell run-as link.agroculturescare sha256sum files/tomato9/tomato9_yolo26n_cls_int8_qdq.onnx
+```
+
+Expected SHA-256: `7d9e0335e658524b8f74c3e556d18c0e3adbcdfd005f0756113e81c572c160ba`.
+The class confidence threshold is `0.90`; `healthy` and lower-confidence results never start the
+disease RAG flow. A high softmax score is not an out-of-distribution check: on a live POCO camera,
+an ordinary non-leaf frame scored 100% as Yellow Leaf Curl Virus. The confirmation card is therefore
+hidden behind `SHOW_DETECTION_CONFIRMATION = false` until a tomato-leaf gate and real-image quality
+check are complete. The detector, three-frame stabilizer and confirmation code remain in place for
+that later re-enable; the manual disease field is the current user path.
+
+The FP32/INT8 decision was measured on a POCO F3 with ONNX Runtime 1.29.0 over 27 reference inputs.
+Both variants produced 27/27 matching top-1 predictions. INT8 is 1.66 MiB instead of 5.89 MiB and
+reduced warm mean inference from 7.54 ms to 6.70 ms (50 runs). Its maximum probability difference
+from FP32 was 0.00179. Android JPEG decode/resize also kept 27/27 top-1 predictions; its maximum
+INT8 output difference from the exported reference was 0.00107.
+
+`TomatoClassifierBenchmarkProbeTest` reproduces the model comparison from files in the shared test
+app's `filesDir/tomato9`. `OnnxLeafDetectorDeviceTest` verifies the selected production detector in
+the scan test app's same relative directory.
+
 ### On-device embeddings (ONNX)
 
 `shared` uses ONNX Runtime with `intfloat/multilingual-e5-small` for on-device text embeddings

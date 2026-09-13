@@ -121,7 +121,7 @@ class DiagnosisViewModel(
     /** Шаг 1. [disease] — то, что даст детектор; пока его нет, это текст из поля. */
     fun diagnose(disease: String) {
         val name = disease.trim()
-        if (name.isEmpty() || !knowledgeReady) return
+        if (name.isEmpty() || !knowledgeReady || running?.isActive == true) return
 
         running = step(Busy.Diagnosing) {
             _state.value = DiagnosisUiState(busy = Busy.Diagnosing, disease = name)

@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import link.agroculturescare.scan.ScanCameraPreview
+import link.agroculturescare.scan.detector.OnnxLeafDetector
+import link.agroculturescare.scan.domain.NoOpLeafDetector
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class MainActivity : ComponentActivity() {
@@ -54,6 +57,12 @@ class MainActivity : ComponentActivity() {
 
             val diagnosis by diagnosisViewModel.state.collectAsState()
             val agent by agentViewModel.state.collectAsState()
+            val leafDetector = remember {
+                OnnxLeafDetector.fromFileOrNull(applicationContext) ?: NoOpLeafDetector
+            }
+            DisposableEffect(leafDetector) {
+                onDispose { (leafDetector as? AutoCloseable)?.close() }
+            }
 
             MainScreen(
                 diagnosis = diagnosis,
@@ -67,7 +76,14 @@ class MainActivity : ComponentActivity() {
                 onCancelAgent = agentViewModel::cancel,
                 onResetAgent = agentViewModel::reset,
                 cameraPreview = {
-                    if (hasCameraPermission) ScanCameraPreview() else ScanPlaceholder()
+                    if (hasCameraPermission) {
+                        ScanCameraPreview(
+                            detector = leafDetector,
+                            onDiseaseDetected = { diagnosisViewModel.diagnose(it.name) }
+                        )
+                    } else {
+                        ScanPlaceholder()
+                    }
                 }
             )
         }

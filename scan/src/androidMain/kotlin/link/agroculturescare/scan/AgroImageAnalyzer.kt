@@ -17,14 +17,14 @@ import link.agroculturescare.scan.domain.usecase.DetectLeafDiseaseUseCase
  */
 class AgroImageAnalyzer(
     private val detectLeafDisease: DetectLeafDiseaseUseCase,
-    private val onDetected: (DetectedDisease) -> Unit,
+    private val onAnalyzed: (DetectedDisease?) -> Unit,
     private val onError: (BusinessException) -> Unit = {}
 ) : ImageAnalysis.Analyzer {
 
     override fun analyze(imageProxy: ImageProxy) {
         imageProxy.use { imageProxy ->
             runBlocking { detectLeafDisease.execute(imageProxy) }
-                .onSuccess { disease -> disease?.let(onDetected) }
+                .onSuccess(onAnalyzed)
                 .onFailure { exception -> onError(exception as BusinessException) }
         }
     }
