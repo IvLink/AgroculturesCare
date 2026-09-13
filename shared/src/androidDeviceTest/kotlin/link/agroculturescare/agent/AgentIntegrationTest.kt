@@ -7,7 +7,6 @@ import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -19,6 +18,7 @@ import link.agroculturescare.agent.llm.gemma4E2B
 import link.agroculturescare.agent.tools.CalculateDoseTool
 import link.agroculturescare.agent.tools.SearchKnowledgeTool
 import link.agroculturescare.core.di.coreModule
+import link.agroculturescare.document.withBundledKnowledgeFile
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -27,7 +27,6 @@ import link.agroculturescare.RERANK_MODE
 import link.agroculturescare.rag.di.ragRepositoryModule
 import link.agroculturescare.rag.rerank.RerankMode
 import link.agroculturescare.rag.di.ragDomainModule
-import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.rag.model.IndexDocumentParams
@@ -61,7 +60,7 @@ import org.koin.dsl.module
 class AgentIntegrationTest {
 
     @Test
-    fun answersQuestionAboutIndexedPdfThroughToolCalling() = runBlocking {
+    fun answersQuestionAboutIndexedMarkdownThroughToolCalling() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val testDataModule = module {
@@ -80,11 +79,10 @@ class AgentIntegrationTest {
             modules(coreModule, testDataModule, module { ragDomainModule() }, doseModule)
         }.koin
 
-        val pdfFile = File(context.cacheDir, "bolezni-tomat.pdf")
-        instrumentation.context.assets.open("bolezni-tomat.pdf").use { input ->
-            pdfFile.outputStream().use { output -> input.copyTo(output) }
+        withBundledKnowledgeFile(context) { markdownFile ->
+            koin.get<IndexDocumentUseCase>()
+                .execute(IndexDocumentParams(filePath = markdownFile.absolutePath)).getOrThrow()
         }
-        koin.get<IndexDocumentUseCase>().execute(IndexDocumentParams(filePath = pdfFile.absolutePath)).getOrThrow()
 
         val gemmaEngine = koin.get<GemmaEngine>()
         val tools: List<Tool<*, *>> = listOf(
@@ -128,8 +126,8 @@ class AgentIntegrationTest {
          * Ищем ВОЗБУДИТЕЛЯ, а не название болезни. «фитофтор» искать нельзя: это слово есть в самом
          * вопросе, поэтому его содержит и отказ «в контексте нет данных о фитофторозе» — проверка
          * прошла бы на ответе, для которого поиск ничего не дал. `Phytophthora infestans` в вопросе
-         * не встречается: оно может прийти в ответ только из найденного в PDF фрагмента, и это же
-         * делает утверждение доказательством, что результат инструмента доехал до модели.
+         * не встречается: проверяем, что ответ содержит факт из найденного Markdown-фрагмента,
+         * а не просто повторяет название болезни из вопроса.
          */
         val namesRightPathogen = answer.contains("Phytophthora", ignoreCase = true) ||
             answer.contains("infestans", ignoreCase = true) ||

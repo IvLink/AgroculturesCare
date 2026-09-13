@@ -12,7 +12,6 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
-import java.io.File
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -28,6 +27,7 @@ import link.agroculturescare.agent.tools.SearchKnowledgeTool
 import link.agroculturescare.agent.tools.WebSearchTool
 import link.agroculturescare.SERPER_API_KEY
 import link.agroculturescare.core.di.coreModule
+import link.agroculturescare.document.withBundledKnowledgeFile
 import link.agroculturescare.core.error.ExceptionsResolver
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
@@ -37,7 +37,6 @@ import link.agroculturescare.RERANK_MODE
 import link.agroculturescare.rag.di.ragRepositoryModule
 import link.agroculturescare.rag.rerank.RerankMode
 import link.agroculturescare.rag.di.ragDomainModule
-import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.rag.model.IndexDocumentParams
@@ -60,8 +59,8 @@ private data class EvalQuestion(val category: String, val text: String)
 private val EVAL_QUESTIONS = listOf(
     EvalQuestion("RAG", "Какие основные симптомы и меры борьбы с фитофторозом томата?"),
     EvalQuestion("вне домена", "Что такое мнемоника?"),
-    EvalQuestion("вне домена", "Что такое склероциальное увядание и как с ним бороться?"),
-    EvalQuestion("вне домена", "Что такое антракноз и как с ним бороться?"),
+    EvalQuestion("RAG", "Что такое склероциальное увядание и как с ним бороться?"),
+    EvalQuestion("RAG", "Что такое антракноз и как с ним бороться?"),
     EvalQuestion("RAG+web", "Как избавиться от фитофтороза и сколько это будет стоить?"),
     EvalQuestion("RAG+web", "У томата крапчатость листьев, чем лечить, что по стоимости?"),
     EvalQuestion("RAG+web", "Почему у томата черная ножка, как и чем устранить, какие затраты?"),
@@ -121,11 +120,10 @@ class AgentEvalTest {
             modules(coreModule, testDataModule, module { ragDomainModule() })
         }.koin
 
-        val pdfFile = File(context.cacheDir, "bolezni-tomat.pdf")
-        instrumentation.context.assets.open("bolezni-tomat.pdf").use { input ->
-            pdfFile.outputStream().use { output -> input.copyTo(output) }
+        withBundledKnowledgeFile(context) { markdownFile ->
+            koin.get<IndexDocumentUseCase>()
+                .execute(IndexDocumentParams(filePath = markdownFile.absolutePath)).getOrThrow()
         }
-        koin.get<IndexDocumentUseCase>().execute(IndexDocumentParams(filePath = pdfFile.absolutePath)).getOrThrow()
 
         val gemmaEngine = koin.get<GemmaEngine>()
         /*

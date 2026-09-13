@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -74,7 +76,7 @@ fun DiagnosisScreen(
      * Пока диагноза нет, камера занимает весь экран, а ввод лежит поверх неё внизу: это будущий
      * экран распознавания, где поле заменит метка от детектора (Track B).
      */
-    if (state.diagnosis == null && state.error == null) {
+    if (state.diagnosis == null && state.error == null && state.busy == null) {
         Box(modifier = modifier.fillMaxSize()) {
             cameraPreview()
             Box(
@@ -84,7 +86,7 @@ fun DiagnosisScreen(
                     .padding(16.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                DiseaseInput(enabled = state.busy == null, onDiagnose = onDiagnose)
+                DiseaseInput(onDiagnose = onDiagnose)
             }
         }
         return
@@ -143,7 +145,7 @@ fun DiagnosisScreen(
             SectionCard(title = "Расчёт", body = result)
         }
 
-        if (state.diagnosis != null && state.busy == null) {
+        if ((state.diagnosis != null || state.error != null) && state.busy == null) {
             Spacer(Modifier.height(16.dp))
             OutlinedButton(
                 onClick = onReset,
@@ -158,10 +160,19 @@ fun DiagnosisScreen(
 }
 
 @Composable
-private fun DiseaseInput(enabled: Boolean, onDiagnose: (String) -> Unit) {
+private fun DiseaseInput(onDiagnose: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             var disease by remember { mutableStateOf("") }
+            val submit = {
+                if (disease.isNotBlank()) {
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                    onDiagnose(disease)
+                }
+            }
 
             OutlinedTextField(
                 value = disease,
@@ -170,12 +181,12 @@ private fun DiseaseInput(enabled: Boolean, onDiagnose: (String) -> Unit) {
                 label = { Text("Болезнь или симптом") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onDiagnose(disease) })
+                keyboardActions = KeyboardActions(onSend = { submit() })
             )
             Spacer(Modifier.height(12.dp))
             Button(
-                onClick = { onDiagnose(disease) },
-                enabled = enabled && disease.isNotBlank(),
+                onClick = submit,
+                enabled = disease.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(STEP_BUTTON_HEIGHT)

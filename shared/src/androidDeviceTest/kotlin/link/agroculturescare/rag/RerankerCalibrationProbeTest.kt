@@ -4,7 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
+import link.agroculturescare.document.withBundledKnowledgeFile
 import kotlin.test.assertTrue
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -17,8 +17,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /*
- * Вопросы, ответ на которые в bolezni-tomat.pdf заведомо ЕСТЬ: перенесены из minirag.eval.evalCases
- * (тот же документ) плюс те, на которых мы ловили ошибки здесь.
+ * Вопросы, ответ на которые в bolezni-tomat.md заведомо ЕСТЬ: перенесены из minirag.eval.evalCases
+ * и сверены с текущим Markdown-справочником, плюс те, на которых мы ловили ошибки здесь.
  */
 private val positiveQueries = listOf(
     "Какой возбудитель фитофтороза томата?",
@@ -59,7 +59,8 @@ private val negativeQueries = listOf(
  * разбираться с пулом кандидатов, а не подбирать число.
  */
 /*
- * Здесь живёт калибровка RELEVANCE_THRESHOLD (0.3026) — она нужна ровно тогда, когда
+ * Здесь повторно измеряется RELEVANCE_THRESHOLD для текущего Markdown-индекса. Прежнее 0.3026
+ * получено на PDF и не считается автоматически подтверждённым после миграции. Проба нужна, когда
  * cross-encoder включён, а по умолчанию он выключен (RERANK_MODE=OFF). Под @Probe: работа
  * сохранена и запускается по требованию, но обычный прогон не делает вид, что что-то проверил.
  */
@@ -81,11 +82,9 @@ class RerankerCalibrationProbeTest {
             reranker = reranker
         )
 
-        val pdfFile = File(context.cacheDir, "bolezni-tomat.pdf")
-        instrumentation.context.assets.open("bolezni-tomat.pdf").use { input ->
-            pdfFile.outputStream().use { output -> input.copyTo(output) }
+        withBundledKnowledgeFile(context) { markdownFile ->
+            repository.indexDocument(markdownFile.absolutePath)
         }
-        repository.indexDocument(pdfFile.absolutePath)
 
         /*
          * threshold = 0f: на этом шаге нас интересует не решение accept/reject, а само значение

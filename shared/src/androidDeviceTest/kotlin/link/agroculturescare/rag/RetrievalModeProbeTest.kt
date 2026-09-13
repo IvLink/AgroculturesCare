@@ -4,7 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
+import link.agroculturescare.document.withBundledKnowledgeFile
 import kotlin.system.measureTimeMillis
 import kotlin.test.assertTrue
 import link.agroculturescare.embeddings.MultilingualE5Embedder
@@ -68,11 +68,9 @@ class RetrievalModeProbeTest {
             reranker = if (withReranker) reranker else null
         )
 
-        val pdfFile = File(context.cacheDir, "bolezni-tomat.pdf")
-        instrumentation.context.assets.open("bolezni-tomat.pdf").use { input ->
-            pdfFile.outputStream().use { output -> input.copyTo(output) }
+        withBundledKnowledgeFile(context) { markdownFile ->
+            repository(withReranker = false).indexDocument(markdownFile.absolutePath)
         }
-        repository(withReranker = false).indexDocument(pdfFile.absolutePath)
 
         fun report(label: String, withReranker: Boolean, query: String): List<RetrievedDocument> {
             val found: List<RetrievedDocument>

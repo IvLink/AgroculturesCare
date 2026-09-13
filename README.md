@@ -33,9 +33,10 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 
 The app needs the same model files as the instrumented tests, pushed to `link.agroculturescare`
 instead of the test app (see the model sections below). The knowledge base is not one of them:
-`bolezni-tomat.pdf` ships inside the APK and is indexed into ObjectBox on the first launch —
-minutes on a phone, once. The screen shows that as a state of its own; every later launch goes
-straight to the question field.
+`bolezni-tomat.md` ships inside the APK and is indexed into ObjectBox on the first launch —
+once per index version. `MarkdownChunker` reads entry (`##`) and section (`###`) headings;
+PDF extraction is no longer part of the Android pipeline. The screen shows indexing as a state
+of its own; every later launch goes straight to the question field.
 
 ### The screen
 
@@ -139,6 +140,21 @@ excluding probes:
 adb install -r -t shared/build/outputs/apk/androidTest/shared-androidTest.apk
 adb shell am instrument -w -e notAnnotation link.agroculturescare.Probe   link.agroculturescare.shared.test/androidx.test.runner.AndroidJUnitRunner
 ```
+
+RAG/agent integration tests and retrieval probes index the same bundled Markdown as the app,
+extracted through `BundledKnowledge` from the instrumentation **targetContext**. Tests with an
+isolated database use `withBundledKnowledgeFile`, which removes the temporary file even if indexing
+fails and does not touch the app-style index marker. `AppWiringTest` separately exercises
+`PrepareKnowledgeUseCase`, including its marker and idempotency. No separate PDF test asset is needed.
+
+To build the migrated tests without a connected device:
+
+```sh
+./gradlew :shared:testAndroidHostTest :shared:assembleAndroidDeviceTest
+```
+
+This checks host tests (including the real Markdown asset's late-blight sections/pathogen) and
+instrumentation APK compilation/packaging. It does not run on-device retrieval or generation.
 
 **Check the output, not the exit code.** `am instrument` returns 0 even when the process is killed
 mid-run: the whole suite shares one process, and on a device that runs out of memory it dies and

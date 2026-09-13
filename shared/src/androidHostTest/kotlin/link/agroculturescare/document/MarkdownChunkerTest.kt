@@ -1,5 +1,6 @@
 package link.agroculturescare.document
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -40,6 +41,23 @@ Bemisia tabaci
 class MarkdownChunkerTest {
 
     private val chunks = splitMarkdownIntoChunks(BOOK)
+
+    /** Реальный asset интеграционных тестов: название болезни не должно заменять проверку раздела. */
+    @Test
+    fun bundledMarkdownPreservesTheLateBlightEntryAndItsPathogen() {
+        val bundledChunks = splitMarkdownIntoChunks(File("src/androidMain/assets/bolezni-tomat.md").readText())
+        val entry = bundledChunks.filter { it.title == "Фитофтороз (фитофторозная гниль) пасленовых" }
+
+        assertEquals(
+            setOf("Возбудитель болезни", "Распространение", "Симптомы", "Условия развития болезни", "Меры борьбы"),
+            entry.map { it.section }.toSet()
+        )
+        assertEquals(
+            "Phytophthora infestans. Описаны четыре расы.",
+            entry.single { it.section == "Возбудитель болезни" }.text
+        )
+        assertTrue(entry.all { it.page == 0 }, "В Markdown нет PDF-номеров страниц")
+    }
 
     @Test
     fun readsTheEntryAndItsSectionsFromHeadingLevels() {

@@ -3,11 +3,11 @@ package link.agroculturescare.rag
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.core.di.coreModule
+import link.agroculturescare.document.withBundledKnowledgeFile
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
@@ -15,7 +15,6 @@ import link.agroculturescare.RERANK_MODE
 import link.agroculturescare.rag.di.ragRepositoryModule
 import link.agroculturescare.rag.rerank.RerankMode
 import link.agroculturescare.rag.di.ragDomainModule
-import link.agroculturescare.rag.domain.repository.RagRepository
 import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
 import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
 import link.agroculturescare.rag.domain.usecase.IndexKnowledgeUseCase
@@ -125,11 +124,11 @@ class RagIntegrationTest {
      * multilingual-e5-small (см. MultilingualE5Embedder) заменил all-MiniLM-L6-v2 именно из-за
      * этого сценария: у MiniLM в словаре токенизатора не было ни одного кириллического токена,
      * и топ-5 по этому же запросу возвращал не тот раздел документа (см. историю — диагностика
-     * с реальным PDF). Здесь проверяем не только механику пайплайна, но и то, что retrieval
-     * реально поднимает нужный раздел на русском языке.
+     * с реальным PDF). Теперь индексируем Markdown из assets приложения и проверяем, что
+     * retrieval реально поднимает нужную запись и раздел на русском языке.
      */
     @Test
-    fun indexesAndAnswersFromRealPdfThroughDiGraph() = runBlocking {
+    fun indexesAndAnswersFromBundledMarkdownThroughDiGraph() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val testDataModule = module {
@@ -145,24 +144,29 @@ class RagIntegrationTest {
             modules(coreModule, testDataModule, module { ragDomainModule() })
         }.koin
 
-        val pdfFile = File(context.cacheDir, "bolezni-tomat.pdf")
-        instrumentation.context.assets.open("bolezni-tomat.pdf").use { input ->
-            pdfFile.outputStream().use { output -> input.copyTo(output) }
-        }
-
         val indexDocument = koin.get<IndexDocumentUseCase>()
         val searchKnowledge = koin.get<SearchKnowledgeUseCase>()
         val askKnowledge = koin.get<AskKnowledgeUseCase>()
 
-        indexDocument.execute(IndexDocumentParams(filePath = pdfFile.absolutePath)).getOrThrow()
+        withBundledKnowledgeFile(context) { markdownFile ->
+            indexDocument.execute(IndexDocumentParams(filePath = markdownFile.absolutePath)).getOrThrow()
+        }
 
         val searchResults = searchKnowledge.execute(
             SearchKnowledgeParams(query = "Какой возбудитель фитофтороза томата?", maxResults = 3)
         ).getOrThrow()
         assertTrue(
-            searchResults.any { it.text.contains("итофтороз", ignoreCase = true) },
-            "Ожидали, что поиск поднимет раздел про фитофтороз, получили: " +
+            searchResults.any {
+                it.title == "Фитофтороз (фитофторозная гниль) пасленовых" &&
+                    it.section == "Возбудитель болезни" &&
+                    it.text.contains("Phytophthora infestans", ignoreCase = true)
+            },
+            "Ожидали раздел возбудителя из Markdown-записи о фитофторозе, получили: " +
                 searchResults.joinToString("\n---\n") { it.text.take(200) }
+        )
+        assertTrue(
+            searchResults.all { it.page == 0 && !it.title.isNullOrBlank() && !it.section.isNullOrBlank() },
+            "Markdown-фрагменты должны иметь запись/раздел и page=0: $searchResults"
         )
 
         val answer = askKnowledge.execute(
@@ -172,13 +176,13 @@ class RagIntegrationTest {
          * Название возбудителя, а не болезни. Слово «фитофтор» стоит в самом вопросе, поэтому оно
          * есть и в отказе «в контексте нет данных о фитофторозе» — на таком ответе проверка
          * проходила, хотя контекст до модели не доехал. `Phytophthora infestans` в вопросе нет:
-         * оно может прийти только из найденного фрагмента PDF.
+         * проверяем, что факт из найденного Markdown-фрагмента дошёл до ответа.
          */
         assertTrue(
             answer.contains("Phytophthora", ignoreCase = true) ||
                 answer.contains("infestans", ignoreCase = true) ||
                 answer.contains("инфестанс", ignoreCase = true),
-            "Ожидали, что ответ будет опираться на найденный в PDF раздел про фитофтороз, получили: $answer"
+            "Ожидали, что ответ будет опираться на Markdown-раздел про фитофтороз, получили: $answer"
         )
 
         koin.get<VectorStore>().close()

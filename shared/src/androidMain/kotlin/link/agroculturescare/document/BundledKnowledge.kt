@@ -15,7 +15,7 @@ private const val KNOWLEDGE_ASSET = "bolezni-tomat.md"
 
 /**
  * Версия конвейера индексации. Поднимать при КАЖДОМ изменении того, как документ превращается в
- * записи базы: нарезка (TextChunker), метаданные чанка, модель эмбеддера.
+ * записи базы: нарезка (MarkdownChunker), метаданные чанка, модель эмбеддера.
  *
  * Без неё отметка о проиндексированности говорит только «этот файл уже разбирали», и правка
  * chunker'а оставляет в базе записи, нарезанные по старым правилам. Проверено на себе: правило про
@@ -53,7 +53,7 @@ class BundledKnowledge(
     fun isIndexed(): Boolean = marker.exists() && marker.readText() == stamp
 
     /**
-     * Достаёт справочник из assets в файл: PDFBox читает [File], а не поток из APK.
+     * Достаёт Markdown-справочник из assets в [File] для indexDocument, принимающего путь к файлу.
      *
      * Кладём в cacheDir — файл нужен только на время индексации, и его не жалко, если система
      * вычистит кэш. Удаляет его вызывающий, см. [link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase].

@@ -4,7 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
+import link.agroculturescare.document.withBundledKnowledgeFile
 import kotlin.system.measureTimeMillis
 import kotlin.test.assertTrue
 import link.agroculturescare.embeddings.MultilingualE5Embedder
@@ -59,11 +59,9 @@ class PipelineStageProbeTest {
             reranker = reranker
         )
 
-        val pdfFile = File(context.cacheDir, "bolezni-tomat.pdf")
-        instrumentation.context.assets.open("bolezni-tomat.pdf").use { input ->
-            pdfFile.outputStream().use { output -> input.copyTo(output) }
+        val indexMs = withBundledKnowledgeFile(context) { markdownFile ->
+            measureTimeMillis { repository.indexDocument(markdownFile.absolutePath) }
         }
-        val indexMs = measureTimeMillis { repository.indexDocument(pdfFile.absolutePath) }
 
         println("========== PIPELINE STAGES ==========")
         println("индексация документа: ${indexMs}мс")

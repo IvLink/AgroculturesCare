@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 import link.agroculturescare.rag.model.RetrievedDocument
 
 /*
- * Тексты разделов — дословные фрагменты bolezni-tomat.pdf, а не выдуманные: правило проверяется на
+ * Тексты разделов — фрагменты справочника bolezni-tomat.md, а не выдуманные: правило проверяется на
  * том, что реально лежит в базе.
  */
 private fun section(section: String, text: String) =

@@ -4,7 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
+import link.agroculturescare.document.withBundledKnowledgeFile
 import kotlin.test.assertTrue
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -64,11 +64,9 @@ class GroundednessProbeTest {
             reranker = reranker
         )
 
-        val pdfFile = File(context.cacheDir, "bolezni-tomat.pdf")
-        instrumentation.context.assets.open("bolezni-tomat.pdf").use { input ->
-            pdfFile.outputStream().use { output -> input.copyTo(output) }
+        withBundledKnowledgeFile(context) { markdownFile ->
+            repository.indexDocument(markdownFile.absolutePath)
         }
-        repository.indexDocument(pdfFile.absolutePath)
 
         val query = "Какие симптомы у черной ножки томата?"
 
