@@ -4,12 +4,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
-import link.agroculturescare.document.withBundledKnowledgeFile
+import link.agroculturescare.document.withBundledKnowledge
 import kotlin.test.assertTrue
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.data.repository.RagRepositoryImpl
 import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.rag.rerank.RerankCandidate
 import link.agroculturescare.vectorstore.VectorStore
@@ -75,15 +75,15 @@ class RerankerCalibrationProbeTest {
 
         val vectorStore = VectorStore(context, dbName = "calibration_${System.currentTimeMillis()}")
         val reranker = BgeReranker.fromFiles(context)
-        val repository = RagRepository(
+        val repository = RagRepositoryImpl(
             embedder = MultilingualE5Embedder.fromFiles(context),
             vectorStore = vectorStore,
             llm = lazy { GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND)) },
             reranker = reranker
         )
 
-        withBundledKnowledgeFile(context) { markdownFile ->
-            repository.indexDocument(markdownFile.absolutePath)
+        withBundledKnowledge(context) { markdown ->
+            repository.indexMarkdown(markdown)
         }
 
         /*

@@ -17,6 +17,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import link.agroculturescare.web.data.repository.WebSearchRepositoryImpl
 import link.agroculturescare.web.domain.repository.WebSearchRepository
 import link.agroculturescare.web.model.SerperConfig
 
@@ -52,7 +53,7 @@ private fun repositoryWith(
             json(Json { ignoreUnknownKeys = true; explicitNulls = false })
         }
     }
-    return WebSearchRepository(client, SerperConfig(apiKey = apiKey))
+    return WebSearchRepositoryImpl(client, SerperConfig(apiKey = apiKey))
 }
 
 class WebSearchRepositoryTest {

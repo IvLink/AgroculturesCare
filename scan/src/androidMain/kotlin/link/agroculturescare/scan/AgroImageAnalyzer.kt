@@ -1,11 +1,11 @@
 package link.agroculturescare.scan
 
-import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import kotlinx.coroutines.runBlocking
-import link.agroculturescare.core.error.BusinessException
+import link.agroculturescare.core.usecase.UseCase
 import link.agroculturescare.scan.domain.DetectedDisease
-import link.agroculturescare.scan.domain.usecase.DetectLeafDiseaseUseCase
+import link.agroculturescare.scan.domain.LeafImage
+import link.agroculturescare.scan.flow.ScanUIEvent
 
 /**
  * Вызывается CameraX на executor'е, переданном в ImageAnalysis.setAnalyzer(...)
@@ -16,16 +16,29 @@ import link.agroculturescare.scan.domain.usecase.DetectLeafDiseaseUseCase
  * это свойство: следующий analyze() CameraX не запустит, пока этот вызов не вернулся.
  */
 class AgroImageAnalyzer(
-    private val detectLeafDisease: DetectLeafDiseaseUseCase,
-    private val onAnalyzed: (DetectedDisease?) -> Unit,
-    private val onError: (BusinessException) -> Unit = {}
-) : ImageAnalysis.Analyzer {
+    private val detectLeafDisease: UseCase<LeafImage, DetectedDisease?>,
+    private val onUIEvent: (ScanUIEvent) -> Unit,
+    private val closeDetector: () -> Unit = {}
+) : ScanAnalyzer {
+    private val lifecycle = AnalyzerLifecycle(closeDetector)
 
     override fun analyze(imageProxy: ImageProxy) {
-        imageProxy.use { imageProxy ->
-            runBlocking { detectLeafDisease.execute(imageProxy) }
-                .onSuccess(onAnalyzed)
-                .onFailure { exception -> onError(exception as BusinessException) }
+        if (!lifecycle.beginAnalysis()) {
+            imageProxy.close()
+            return
+        }
+        try {
+            imageProxy.use { imageProxy ->
+                runBlocking { detectLeafDisease.execute(CameraLeafImage(imageProxy)) }
+                    .fold(
+                        onSuccess = { onUIEvent(ScanUIEvent.OnFrameAnalyzed(it)) },
+                        onFailure = { onUIEvent(ScanUIEvent.OnAnalysisFailed(it)) }
+                    )
+            }
+        } finally {
+            lifecycle.endAnalysis()
         }
     }
+
+    override fun close() = lifecycle.close()
 }

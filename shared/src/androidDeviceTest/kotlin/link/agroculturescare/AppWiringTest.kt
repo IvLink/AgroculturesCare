@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.agent.AgentProgress
@@ -15,11 +16,13 @@ import link.agroculturescare.agent.model.AskAgentParams
 import link.agroculturescare.agent.tools.SEARCH_KNOWLEDGE_TOOL
 import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.dose.di.doseModule
-import link.agroculturescare.document.BundledKnowledge
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.rag.di.ragModule
-import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeAnswerRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeIndexRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeSearchRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeSource
 import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.rag.rerank.rerankModeOf
 import link.agroculturescare.vectorstore.VectorStore
@@ -71,14 +74,17 @@ class AppWiringTest {
          * временный значило бы проверять не ту конфигурацию. Прогон от прошлого прогона не зависит
          * — снятая отметка заставляет PrepareKnowledgeUseCase стереть индекс и начать заново.
          */
-        koin.get<BundledKnowledge>().forgetIndexed()
+        koin.get<KnowledgeSource>().forgetIndexed()
 
         val prepare = koin.get<PrepareKnowledgeUseCase>()
         assertTrue(prepare.execute(Unit).getOrThrow(), "первый запуск обязан проиндексировать справочник")
 
         val indexedChunks = koin.get<VectorStore>().count()
         assertTrue(indexedChunks > 0, "после индексации база не может быть пустой")
-        assertTrue(koin.get<RagRepository>().hasIndex())
+        assertTrue(koin.get<KnowledgeIndexRepository>().hasIndex())
+        assertSame<Any>(koin.get<KnowledgeIndexRepository>(), koin.get<KnowledgeSearchRepository>())
+        assertSame<Any>(koin.get<KnowledgeIndexRepository>(), koin.get<KnowledgeAnswerRepository>())
+        assertSame(koin.get<AgentProgress>(), koin.get<AgentProgressReader>())
 
         /*
          * Второй вызов — это второй запуск приложения. Индексация справочника занимает минуты, и

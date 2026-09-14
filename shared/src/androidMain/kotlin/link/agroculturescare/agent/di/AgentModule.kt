@@ -8,6 +8,8 @@ import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
 import kotlinx.coroutines.Dispatchers
 import link.agroculturescare.agent.AgentProgress
 import link.agroculturescare.agent.WebSearchCitations
+import link.agroculturescare.agent.data.repository.AgroAgentRepositoryImpl
+import link.agroculturescare.AgentProgressReader
 import link.agroculturescare.agent.domain.repository.AgroAgentRepository
 import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
 import link.agroculturescare.agent.llm.LiteRtLmClient
@@ -16,7 +18,9 @@ import link.agroculturescare.agent.llm.gemma4E2B
 import link.agroculturescare.agent.tools.CalculateDoseTool
 import link.agroculturescare.agent.tools.SearchKnowledgeTool
 import link.agroculturescare.agent.tools.WebSearchTool
-import org.koin.core.module.dsl.factoryOf
+import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
+import link.agroculturescare.web.domain.usecase.SearchWebUseCase
 import org.koin.dsl.module
 
 /**
@@ -68,6 +72,7 @@ internal val AGENT_SYSTEM_PROMPT = """
 val agentModule = module {
     single { LiteRtLmClient(get()) }
     single { AgentProgress() }
+    single<AgentProgressReader> { get<AgentProgress>() }
     single { WebSearchCitations() }
     /*
      * Тип указан явно: AIAgent(...) возвращает GraphAIAgent, а Koin индексирует определение по
@@ -106,10 +111,17 @@ val agentModule = module {
             }
         }
     }
-    factoryOf(::SearchKnowledgeTool)
-    factoryOf(::WebSearchTool)
-    factoryOf(::CalculateDoseTool)
-    factoryOf(::AgroAgentRepository)
+    factory { SearchKnowledgeTool(get<SearchKnowledgeUseCase>()) }
+    factory { WebSearchTool(get<SearchWebUseCase>(), get()) }
+    factory { CalculateDoseTool(get<CalculateDoseUseCase>()) }
+    factory<AgroAgentRepository> {
+        AgroAgentRepositoryImpl(
+            agent = get(),
+            engine = get(),
+            client = get(),
+            citations = get()
+        )
+    }
     factory {
         AskAgentUseCase(
             repository = get(),

@@ -8,8 +8,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import link.agroculturescare.scan.DetectionStabilizer
 import link.agroculturescare.scan.domain.DetectedDisease
+import link.agroculturescare.scan.domain.DetectionStabilizer
 import org.json.JSONArray
 import org.junit.Assume.assumeTrue
 import org.junit.Test

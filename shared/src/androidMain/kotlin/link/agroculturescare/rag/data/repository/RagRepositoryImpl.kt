@@ -1,9 +1,11 @@
-package link.agroculturescare.rag.domain.repository
+package link.agroculturescare.rag.data.repository
 
-import java.io.File
 import link.agroculturescare.document.splitMarkdownIntoChunks
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
+import link.agroculturescare.rag.domain.repository.KnowledgeAnswerRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeIndexRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeSearchRepository
 import link.agroculturescare.rag.model.KnowledgeAnswer
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.rag.rerank.BgeReranker
@@ -56,7 +58,7 @@ private const val TOP_LEXICAL = 16
  */
 private const val MAX_CHUNKS_PER_SECTION = 1
 
-class RagRepository(
+class RagRepositoryImpl(
     private val embedder: MultilingualE5Embedder,
     private val vectorStore: VectorStore,
     /*
@@ -73,7 +75,7 @@ class RagRepository(
      */
     private val reranker: BgeReranker?,
     private val relevanceThreshold: Float = RELEVANCE_THRESHOLD
-) {
+) : KnowledgeIndexRepository, KnowledgeSearchRepository, KnowledgeAnswerRepository {
 
     /*
      * Лексический индекс строится по всему корпусу и живёт до следующей индексации. Строить его
@@ -100,15 +102,15 @@ class RagRepository(
      * ([link.agroculturescare.document.BundledKnowledge]) и сама база — разные файлы, и разойтись
      * они могут: базу можно потерять, а отметку оставить.
      */
-    fun hasIndex(): Boolean = vectorStore.count() > 0
+    override fun hasIndex(): Boolean = vectorStore.count() > 0
 
     /** Стирает индекс целиком — перед перестройкой, иначе записи задвоятся. */
-    fun clearIndex() {
+    override fun clearIndex() {
         vectorStore.removeAll()
         invalidateCorpus()
     }
 
-    fun index(text: String) {
+    override fun index(text: String) {
         vectorStore.put(label = text, vector = embedder.embedPassage(text))
         invalidateCorpus()
     }
@@ -118,8 +120,8 @@ class RagRepository(
      * ВМЕСТЕ с его метаданными (раздел/заголовок записи, page=0): без них retrieval не может
      * ни отделить записи друг от друга в контексте, ни ограничить выдачу по разделам.
      */
-    fun indexDocument(filePath: String) {
-        splitMarkdownIntoChunks(File(filePath).readText()).forEach { chunk ->
+    override fun indexMarkdown(markdown: String) {
+        splitMarkdownIntoChunks(markdown).forEach { chunk ->
             val text = chunk.retrievalText()
             vectorStore.put(
                 label = text,
@@ -164,7 +166,7 @@ class RagRepository(
      * 5. [capPerSection] — лимит на пару (запись, раздел), чтобы в составном вопросе один раздел
      *    не вытеснил другой.
      */
-    fun search(query: String, maxResults: Int): List<RetrievedDocument> {
+    override fun search(query: String, maxResults: Int): List<RetrievedDocument> {
         val ordered = reranker?.let { rerankedOrder(query, it) } ?: fusedOrder(query)
         return capPerSection(ordered, maxPerSection = MAX_CHUNKS_PER_SECTION, maxTotal = maxResults)
     }
@@ -230,7 +232,7 @@ class RagRepository(
      * Каждый вызов — независимый вопрос-ответ: сбрасываем сессию LLM, чтобы контекст,
      * найденный для предыдущего запроса, не примешивался к текущему.
      */
-    fun answer(query: String, maxResults: Int): KnowledgeAnswer {
+    override fun answer(query: String, maxResults: Int): KnowledgeAnswer {
         val documents = search(query, maxResults)
         llm.value.resetSession()
         return KnowledgeAnswer(

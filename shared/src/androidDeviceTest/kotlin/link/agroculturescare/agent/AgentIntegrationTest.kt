@@ -18,7 +18,7 @@ import link.agroculturescare.agent.llm.gemma4E2B
 import link.agroculturescare.agent.tools.CalculateDoseTool
 import link.agroculturescare.agent.tools.SearchKnowledgeTool
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.document.withBundledKnowledgeFile
+import link.agroculturescare.document.withBundledKnowledge
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -79,9 +79,9 @@ class AgentIntegrationTest {
             modules(coreModule, testDataModule, module { ragDomainModule() }, doseModule)
         }.koin
 
-        withBundledKnowledgeFile(context) { markdownFile ->
+        withBundledKnowledge(context) { markdown ->
             koin.get<IndexDocumentUseCase>()
-                .execute(IndexDocumentParams(filePath = markdownFile.absolutePath)).getOrThrow()
+                .execute(IndexDocumentParams(markdown = markdown)).getOrThrow()
         }
 
         val gemmaEngine = koin.get<GemmaEngine>()

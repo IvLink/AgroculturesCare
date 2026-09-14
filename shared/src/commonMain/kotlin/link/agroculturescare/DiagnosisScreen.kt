@@ -59,11 +59,7 @@ private val DOSE_UNITS = listOf("l" to "л", "ml" to "мл", "kg" to "кг", "g"
 @Composable
 fun DiagnosisScreen(
     state: DiagnosisUiState,
-    onDiagnose: (String) -> Unit,
-    onFindProducts: () -> Unit,
-    onShowDoseForm: () -> Unit,
-    onCalculate: (area: String, areaUnit: String, rate: String, doseUnit: String) -> Unit,
-    onReset: () -> Unit,
+    onUIEvent: (DiagnosisUIEvent) -> Unit,
     cameraPreview: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -86,7 +82,9 @@ fun DiagnosisScreen(
                     .padding(16.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                DiseaseInput(onDiagnose = onDiagnose)
+                DiseaseInput(
+                    onDiagnose = { onUIEvent(DiagnosisUIEvent.OnDiagnose(it)) }
+                )
             }
         }
         return
@@ -117,7 +115,10 @@ fun DiagnosisScreen(
 
         if (state.canFindProducts && state.busy == null) {
             Spacer(Modifier.height(12.dp))
-            StepButton("НАЙТИ ПРЕПАРАТЫ", onFindProducts)
+            StepButton(
+                text = "НАЙТИ ПРЕПАРАТЫ",
+                onClick = { onUIEvent(DiagnosisUIEvent.OnFindProducts) }
+            )
         }
 
         state.noProducts?.let { reason ->
@@ -132,12 +133,24 @@ fun DiagnosisScreen(
 
         if (state.canCalculate && state.busy == null) {
             Spacer(Modifier.height(12.dp))
-            StepButton("РАССЧИТАТЬ", onShowDoseForm)
+            StepButton(
+                text = "РАССЧИТАТЬ",
+                onClick = { onUIEvent(DiagnosisUIEvent.OnShowDoseForm) }
+            )
         }
 
         if (state.doseFormVisible) {
             Spacer(Modifier.height(12.dp))
-            DoseForm(onCalculate)
+            DoseForm { area, areaUnit, rate, doseUnit ->
+                onUIEvent(
+                    DiagnosisUIEvent.OnCalculate(
+                        area = area,
+                        areaUnit = areaUnit,
+                        rate = rate,
+                        doseUnit = doseUnit
+                    )
+                )
+            }
         }
 
         state.calculation?.let { result ->
@@ -148,7 +161,7 @@ fun DiagnosisScreen(
         if ((state.diagnosis != null || state.error != null) && state.busy == null) {
             Spacer(Modifier.height(16.dp))
             OutlinedButton(
-                onClick = onReset,
+                onClick = { onUIEvent(DiagnosisUIEvent.OnReset) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(STEP_BUTTON_HEIGHT)

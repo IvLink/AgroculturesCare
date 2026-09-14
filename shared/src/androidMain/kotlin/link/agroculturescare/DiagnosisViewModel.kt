@@ -17,16 +17,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.core.usecase.UseCase
 import link.agroculturescare.dose.formatDose
 import link.agroculturescare.dose.model.CalculateDoseParams
+import link.agroculturescare.dose.model.DoseCalculation
 import link.agroculturescare.query.QueryBuilder
-import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.rag.model.AskKnowledgeParams
+import link.agroculturescare.rag.model.KnowledgeAnswer
 import link.agroculturescare.rag.model.RetrievedDocument
-import link.agroculturescare.web.domain.usecase.SearchWebUseCase
 import link.agroculturescare.web.model.SearchWebParams
+import link.agroculturescare.web.model.WebSearchResult
 
 private const val TICK_MILLIS = 1000L
 
@@ -54,10 +54,10 @@ private const val NO_PRODUCTS_FOR_VIRUS =
  */
 class DiagnosisViewModel(
     private val saved: SavedStateHandle,
-    private val prepareKnowledge: () -> PrepareKnowledgeUseCase,
-    private val askKnowledge: () -> AskKnowledgeUseCase,
-    private val searchWeb: () -> SearchWebUseCase,
-    private val calculateDose: () -> CalculateDoseUseCase
+    private val prepareKnowledge: () -> UseCase<Unit, Boolean>,
+    private val askKnowledge: () -> UseCase<AskKnowledgeParams, KnowledgeAnswer>,
+    private val searchWeb: () -> UseCase<SearchWebParams, List<WebSearchResult>>,
+    private val calculateDose: () -> UseCase<CalculateDoseParams, DoseCalculation>
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(DiagnosisUiState())
@@ -77,6 +77,21 @@ class DiagnosisViewModel(
             _state.value = restored.toState()
         }
         keepSnapshot()
+    }
+
+    fun onUIEvent(event: DiagnosisUIEvent) {
+        when (event) {
+            is DiagnosisUIEvent.OnDiagnose -> diagnose(event.disease)
+            DiagnosisUIEvent.OnFindProducts -> findProducts()
+            DiagnosisUIEvent.OnShowDoseForm -> showDoseForm()
+            is DiagnosisUIEvent.OnCalculate -> calculate(
+                areaValue = event.area,
+                areaUnit = event.areaUnit,
+                doseRate = event.rate,
+                doseUnit = event.doseUnit
+            )
+            DiagnosisUIEvent.OnReset -> reset()
+        }
     }
 
     /**
@@ -119,7 +134,7 @@ class DiagnosisViewModel(
     }
 
     /** Шаг 1. [disease] — то, что даст детектор; пока его нет, это текст из поля. */
-    fun diagnose(disease: String) {
+    private fun diagnose(disease: String) {
         val name = disease.trim()
         if (name.isEmpty() || !knowledgeReady || running?.isActive == true) return
 
@@ -134,7 +149,7 @@ class DiagnosisViewModel(
     }
 
     /** Шаг 2. Запрос строится из метаданных найденной записи, а не из текста ответа модели. */
-    fun findProducts() {
+    private fun findProducts() {
         val query = QueryBuilder.productQuery(_state.value.disease, documents)
         if (query == null) {
             _state.update { it.copy(noProducts = NO_PRODUCTS_FOR_VIRUS) }
@@ -153,10 +168,10 @@ class DiagnosisViewModel(
         }
     }
 
-    fun showDoseForm() = _state.update { it.copy(doseFormVisible = true) }
+    private fun showDoseForm() = _state.update { it.copy(doseFormVisible = true) }
 
     /** Шаг 3. Чистая арифметика — ни модели, ни сети. */
-    fun calculate(areaValue: String, areaUnit: String, doseRate: String, doseUnit: String) {
+    private fun calculate(areaValue: String, areaUnit: String, doseRate: String, doseUnit: String) {
         val area = areaValue.replace(',', '.').toDoubleOrNull()
         val rate = doseRate.replace(',', '.').toDoubleOrNull()
         if (area == null || rate == null) {
@@ -178,7 +193,7 @@ class DiagnosisViewModel(
     }
 
     /** Сброс к вводу болезни. Индексацию не повторяем, если она уже прошла. */
-    fun reset() {
+    private fun reset() {
         running?.cancel()
         running = null
         if (knowledgeReady) _state.value = DiagnosisUiState(busy = null) else prepare()

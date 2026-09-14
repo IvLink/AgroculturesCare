@@ -27,7 +27,7 @@ import link.agroculturescare.agent.tools.SearchKnowledgeTool
 import link.agroculturescare.agent.tools.WebSearchTool
 import link.agroculturescare.SERPER_API_KEY
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.document.withBundledKnowledgeFile
+import link.agroculturescare.document.withBundledKnowledge
 import link.agroculturescare.core.error.ExceptionsResolver
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
@@ -41,7 +41,7 @@ import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.rag.model.IndexDocumentParams
 import link.agroculturescare.vectorstore.VectorStore
-import link.agroculturescare.web.domain.repository.WebSearchRepository
+import link.agroculturescare.web.data.repository.WebSearchRepositoryImpl
 import link.agroculturescare.web.domain.usecase.SearchWebUseCase
 import link.agroculturescare.web.model.SerperConfig
 import org.junit.Test
@@ -120,9 +120,9 @@ class AgentEvalTest {
             modules(coreModule, testDataModule, module { ragDomainModule() })
         }.koin
 
-        withBundledKnowledgeFile(context) { markdownFile ->
+        withBundledKnowledge(context) { markdown ->
             koin.get<IndexDocumentUseCase>()
-                .execute(IndexDocumentParams(filePath = markdownFile.absolutePath)).getOrThrow()
+                .execute(IndexDocumentParams(markdown = markdown)).getOrThrow()
         }
 
         val gemmaEngine = koin.get<GemmaEngine>()
@@ -139,7 +139,7 @@ class AgentEvalTest {
         if (!serperApiKey.isNullOrBlank()) {
             tools += WebSearchTool(
                 useCase = SearchWebUseCase(
-                    repository = WebSearchRepository(createHttpClient(), SerperConfig(apiKey = serperApiKey)),
+                    repository = WebSearchRepositoryImpl(createHttpClient(), SerperConfig(apiKey = serperApiKey)),
                     context = Dispatchers.Default,
                     resolver = koin.get<ExceptionsResolver>()
                 ),

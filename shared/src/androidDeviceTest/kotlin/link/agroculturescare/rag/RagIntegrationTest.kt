@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.document.withBundledKnowledgeFile
+import link.agroculturescare.document.withBundledKnowledge
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
@@ -148,8 +148,8 @@ class RagIntegrationTest {
         val searchKnowledge = koin.get<SearchKnowledgeUseCase>()
         val askKnowledge = koin.get<AskKnowledgeUseCase>()
 
-        withBundledKnowledgeFile(context) { markdownFile ->
-            indexDocument.execute(IndexDocumentParams(filePath = markdownFile.absolutePath)).getOrThrow()
+        withBundledKnowledge(context) { markdown ->
+            indexDocument.execute(IndexDocumentParams(markdown = markdown)).getOrThrow()
         }
 
         val searchResults = searchKnowledge.execute(

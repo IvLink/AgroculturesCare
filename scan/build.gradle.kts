@@ -20,6 +20,9 @@ kotlin {
         androidResources {
             enable = true
         }
+        withHostTest {
+            isIncludeAndroidResources = true
+        }
         withDeviceTestBuilder {
             sourceSetTreeName = "test"
         }.configure {
@@ -38,8 +41,9 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.androidx.lifecycle.viewmodelCompose)
 
-            implementation(libs.androidx.camera.core)
+            api(libs.androidx.camera.core)
             implementation(libs.androidx.camera.camera2)
             implementation(libs.androidx.camera.lifecycle)
             implementation(libs.androidx.camera.view)
@@ -51,6 +55,12 @@ kotlin {
                 implementation(libs.junit)
                 implementation(libs.androidx.testExt.junit)
                 implementation(libs.androidx.test.runner)
+            }
+        }
+        getByName("androidHostTest") {
+            dependencies {
+                implementation(libs.kotlin.test)
+                implementation(libs.junit)
             }
         }
     }

@@ -39,15 +39,9 @@ import androidx.compose.ui.tooling.preview.Preview
 @Composable
 fun MainScreen(
     diagnosis: DiagnosisUiState,
-    onDiagnose: (String) -> Unit,
-    onFindProducts: () -> Unit,
-    onShowDoseForm: () -> Unit,
-    onCalculate: (String, String, String, String) -> Unit,
-    onResetDiagnosis: () -> Unit,
+    onDiagnosisUIEvent: (DiagnosisUIEvent) -> Unit,
     agent: AgentUiState,
-    onAsk: (String) -> Unit,
-    onCancelAgent: () -> Unit,
-    onResetAgent: () -> Unit,
+    onAgentUIEvent: (AgentUIEvent) -> Unit,
     cameraPreview: @Composable () -> Unit = { ScanPlaceholder() }
 ) {
     MaterialTheme {
@@ -94,18 +88,12 @@ fun MainScreen(
                 if (agentOpen) {
                     AgentScreen(
                         uiState = agent,
-                        onAsk = onAsk,
-                        onCancel = onCancelAgent,
-                        onReset = onResetAgent
+                        onUIEvent = onAgentUIEvent
                     )
                 } else {
                     DiagnosisScreen(
                         state = diagnosis,
-                        onDiagnose = onDiagnose,
-                        onFindProducts = onFindProducts,
-                        onShowDoseForm = onShowDoseForm,
-                        onCalculate = onCalculate,
-                        onReset = onResetDiagnosis,
+                        onUIEvent = onDiagnosisUIEvent,
                         cameraPreview = cameraPreview
                     )
                 }
@@ -119,14 +107,8 @@ fun MainScreen(
 private fun MainScreenPreview() {
     MainScreen(
         diagnosis = DiagnosisUiState(busy = null),
-        onDiagnose = {},
-        onFindProducts = {},
-        onShowDoseForm = {},
-        onCalculate = { _, _, _, _ -> },
-        onResetDiagnosis = {},
+        onDiagnosisUIEvent = {},
         agent = AgentUiState.Idle,
-        onAsk = {},
-        onCancelAgent = {},
-        onResetAgent = {}
+        onAgentUIEvent = {}
     )
 }

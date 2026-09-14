@@ -4,12 +4,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
-import link.agroculturescare.document.withBundledKnowledgeFile
+import link.agroculturescare.document.withBundledKnowledge
 import kotlin.test.assertTrue
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.data.repository.RagRepositoryImpl
 import link.agroculturescare.RERANK_MODE
 import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.rag.rerank.RerankAvailability
@@ -57,15 +57,15 @@ class GroundednessProbeTest {
          */
         val llm = lazy { GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND)) }
         val reranker = if (availability.isEnabled) BgeReranker.fromFiles(context) else null
-        val repository = RagRepository(
+        val repository = RagRepositoryImpl(
             embedder = MultilingualE5Embedder.fromFiles(context),
             vectorStore = vectorStore,
             llm = llm,
             reranker = reranker
         )
 
-        withBundledKnowledgeFile(context) { markdownFile ->
-            repository.indexDocument(markdownFile.absolutePath)
+        withBundledKnowledge(context) { markdown ->
+            repository.indexMarkdown(markdown)
         }
 
         val query = "Какие симптомы у черной ножки томата?"

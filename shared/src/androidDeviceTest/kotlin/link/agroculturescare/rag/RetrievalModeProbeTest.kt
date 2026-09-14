@@ -4,13 +4,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
-import link.agroculturescare.document.withBundledKnowledgeFile
+import link.agroculturescare.document.withBundledKnowledge
 import kotlin.system.measureTimeMillis
 import kotlin.test.assertTrue
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.data.repository.RagRepositoryImpl
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.rag.rerank.RerankAvailability
@@ -61,15 +61,15 @@ class RetrievalModeProbeTest {
         val embedder = MultilingualE5Embedder.fromFiles(context)
         val reranker = BgeReranker.fromFiles(context)
 
-        fun repository(withReranker: Boolean) = RagRepository(
+        fun repository(withReranker: Boolean) = RagRepositoryImpl(
             embedder = embedder,
             vectorStore = vectorStore,
             llm = lazy { GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND)) },
             reranker = if (withReranker) reranker else null
         )
 
-        withBundledKnowledgeFile(context) { markdownFile ->
-            repository(withReranker = false).indexDocument(markdownFile.absolutePath)
+        withBundledKnowledge(context) { markdown ->
+            repository(withReranker = false).indexMarkdown(markdown)
         }
 
         fun report(label: String, withReranker: Boolean, query: String): List<RetrievedDocument> {

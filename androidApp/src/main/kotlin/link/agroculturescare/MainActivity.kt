@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,9 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
+import link.agroculturescare.scan.ScanAnalyzerFactory
 import link.agroculturescare.scan.ScanCameraPreview
-import link.agroculturescare.scan.detector.OnnxLeafDetector
-import link.agroculturescare.scan.domain.NoOpLeafDetector
+import link.agroculturescare.scan.flow.ScanEffect
+import link.agroculturescare.scan.flow.ScanViewModel
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +32,13 @@ class MainActivity : ComponentActivity() {
      */
     private val diagnosisViewModel: DiagnosisViewModel by viewModel()
     private val agentViewModel: AgentViewModel by viewModel()
+    private val scanViewModel: ScanViewModel by viewModel()
+    private val scanAnalyzerFactory: ScanAnalyzerFactory by inject()
+
+    private val imageAnalyzerDelegate = lazy {
+        scanAnalyzerFactory.create(scanViewModel::onUIEvent)
+    }
+    private val imageAnalyzer by imageAnalyzerDelegate
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -57,29 +65,29 @@ class MainActivity : ComponentActivity() {
 
             val diagnosis by diagnosisViewModel.state.collectAsState()
             val agent by agentViewModel.state.collectAsState()
-            val leafDetector = remember {
-                OnnxLeafDetector.fromFileOrNull(applicationContext) ?: NoOpLeafDetector
-            }
-            DisposableEffect(leafDetector) {
-                onDispose { (leafDetector as? AutoCloseable)?.close() }
+            val scan by scanViewModel.viewState.collectAsState()
+
+            LaunchedEffect(scanViewModel) {
+                scanViewModel.effects.collect { effect ->
+                    when (effect) {
+                        is ScanEffect.DiagnoseDisease -> diagnosisViewModel.onUIEvent(
+                            DiagnosisUIEvent.OnDiagnose(effect.disease)
+                        )
+                    }
+                }
             }
 
             MainScreen(
                 diagnosis = diagnosis,
-                onDiagnose = diagnosisViewModel::diagnose,
-                onFindProducts = diagnosisViewModel::findProducts,
-                onShowDoseForm = diagnosisViewModel::showDoseForm,
-                onCalculate = diagnosisViewModel::calculate,
-                onResetDiagnosis = diagnosisViewModel::reset,
+                onDiagnosisUIEvent = diagnosisViewModel::onUIEvent,
                 agent = agent,
-                onAsk = agentViewModel::ask,
-                onCancelAgent = agentViewModel::cancel,
-                onResetAgent = agentViewModel::reset,
+                onAgentUIEvent = agentViewModel::onUIEvent,
                 cameraPreview = {
                     if (hasCameraPermission) {
                         ScanCameraPreview(
-                            detector = leafDetector,
-                            onDiseaseDetected = { diagnosisViewModel.diagnose(it.name) }
+                            viewState = scan,
+                            analyzer = imageAnalyzer,
+                            onUIEvent = scanViewModel::onUIEvent
                         )
                     } else {
                         ScanPlaceholder()
@@ -88,6 +96,11 @@ class MainActivity : ComponentActivity() {
             )
         }
     }
+
+    override fun onDestroy() {
+        if (imageAnalyzerDelegate.isInitialized()) imageAnalyzer.close()
+        super.onDestroy()
+    }
 }
 
 @Preview
@@ -95,14 +108,8 @@ class MainActivity : ComponentActivity() {
 fun MainScreenAndroidPreview() {
     MainScreen(
         diagnosis = DiagnosisUiState(busy = null),
-        onDiagnose = {},
-        onFindProducts = {},
-        onShowDoseForm = {},
-        onCalculate = { _, _, _, _ -> },
-        onResetDiagnosis = {},
+        onDiagnosisUIEvent = {},
         agent = AgentUiState.Idle,
-        onAsk = {},
-        onCancelAgent = {},
-        onResetAgent = {}
+        onAgentUIEvent = {}
     )
 }

@@ -5,8 +5,9 @@ import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.serialization.JSONSerializer
 import ai.koog.serialization.typeToken
 import kotlinx.serialization.Serializable
-import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.core.usecase.UseCase
 import link.agroculturescare.dose.model.CalculateDoseParams
+import link.agroculturescare.dose.model.DoseCalculation
 import link.agroculturescare.dose.formatDose
 
 @Serializable
@@ -24,7 +25,7 @@ data class CalculateDoseArgs(
 )
 
 class CalculateDoseTool(
-    private val useCase: CalculateDoseUseCase
+    private val useCase: UseCase<CalculateDoseParams, DoseCalculation>
 ) : Tool<CalculateDoseArgs, String>(
     argsType = typeToken<CalculateDoseArgs>(),
     resultType = typeToken<String>(),

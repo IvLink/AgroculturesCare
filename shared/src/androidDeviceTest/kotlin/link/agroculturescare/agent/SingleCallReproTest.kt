@@ -21,7 +21,7 @@ import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.data.repository.RagRepositoryImpl
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test
@@ -53,7 +53,7 @@ class SingleCallReproTest {
          * не выполняется — хранилище намеренно пустое. Загрузка 571 МБ реранкера в этот замер
          * добавляла бы только конкуренцию за память, то есть портила бы ровно то, что измеряется.
          */
-        val repository = RagRepository(embedder, vectorStore, lazyOf(engine), reranker = null)
+        val repository = RagRepositoryImpl(embedder, vectorStore, lazyOf(engine), reranker = null)
         val tools: List<Tool<*, *>> = listOf(
             SearchKnowledgeTool(SearchKnowledgeUseCase(repository, Dispatchers.Default, resolver)),
             CalculateDoseTool(CalculateDoseUseCase(Dispatchers.Default, resolver))

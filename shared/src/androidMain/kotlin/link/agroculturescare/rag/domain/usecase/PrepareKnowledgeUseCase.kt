@@ -3,8 +3,9 @@ package link.agroculturescare.rag.domain.usecase
 import kotlin.coroutines.CoroutineContext
 import link.agroculturescare.core.error.ExceptionsResolver
 import link.agroculturescare.core.usecase.BaseUseCase
-import link.agroculturescare.document.BundledKnowledge
-import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.domain.KnowledgePreparationCoordinator
+import link.agroculturescare.rag.domain.repository.KnowledgeIndexRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeSource
 
 /**
  * Готовит базу знаний к работе: на первом запуске индексирует встроенный справочник, на всех
@@ -17,14 +18,15 @@ import link.agroculturescare.rag.domain.repository.RagRepository
  * ли «готовлю базу знаний» (минуты) или сразу пускать к вопросу.
  */
 class PrepareKnowledgeUseCase(
-    private val repository: RagRepository,
-    private val bundled: BundledKnowledge,
+    private val repository: KnowledgeIndexRepository,
+    private val bundled: KnowledgeSource,
+    private val coordinator: KnowledgePreparationCoordinator,
     context: CoroutineContext,
     resolver: ExceptionsResolver
 ) : BaseUseCase<Unit, Boolean>(context, resolver) {
 
-    override suspend fun executeActual(param: Unit): Boolean {
-        if (bundled.isIndexed() && repository.hasIndex()) return false
+    override suspend fun executeActual(param: Unit): Boolean = coordinator.run {
+        if (bundled.isIndexed() && repository.hasIndex()) return@run false
 
         /*
          * Отметку снимаем ДО индексации, а не после неудачи: если процесс убьют на середине (а на
@@ -35,14 +37,9 @@ class PrepareKnowledgeUseCase(
         bundled.forgetIndexed()
         repository.clearIndex()
 
-        val file = bundled.extract()
-        try {
-            repository.indexDocument(file.absolutePath)
-        } finally {
-            file.delete()
-        }
+        repository.indexMarkdown(bundled.readMarkdown())
 
         bundled.markIndexed()
-        return true
+        true
     }
 }

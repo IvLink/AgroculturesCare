@@ -56,9 +56,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AgentScreen(
     uiState: AgentUiState,
-    onAsk: (String) -> Unit,
-    onCancel: () -> Unit,
-    onReset: () -> Unit,
+    onUIEvent: (AgentUIEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -73,16 +71,24 @@ fun AgentScreen(
                     "Первый запуск: справочник индексируется целиком, это долго."
             )
 
-            is AgentUiState.Idle -> QuestionCard(onAsk = onAsk)
+            is AgentUiState.Idle -> QuestionCard(
+                onAsk = { onUIEvent(AgentUIEvent.OnAsk(it)) }
+            )
 
             is AgentUiState.Thinking -> ProgressCard(
                 message = "${stageLabel(uiState.stage)} ${uiState.elapsedSeconds} с\n" + uiState.question,
-                onCancel = onCancel
+                onCancel = { onUIEvent(AgentUIEvent.OnCancel) }
             )
 
-            is AgentUiState.Answer -> AnswerCard(state = uiState, onReset = onReset)
+            is AgentUiState.Answer -> AnswerCard(
+                state = uiState,
+                onReset = { onUIEvent(AgentUIEvent.OnReset) }
+            )
 
-            is AgentUiState.Failure -> FailureCard(message = uiState.message, onReset = onReset)
+            is AgentUiState.Failure -> FailureCard(
+                message = uiState.message,
+                onReset = { onUIEvent(AgentUIEvent.OnReset) }
+            )
         }
     }
 }

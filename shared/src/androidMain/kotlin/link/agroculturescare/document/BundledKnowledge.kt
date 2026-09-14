@@ -2,6 +2,8 @@ package link.agroculturescare.document
 
 import android.content.Context
 import java.io.File
+import java.security.MessageDigest
+import link.agroculturescare.rag.domain.repository.KnowledgeSource
 
 /**
  * Справочник, лежащий в assets приложения (shared/src/androidMain/assets).
@@ -43,34 +45,35 @@ private const val KNOWLEDGE_INDEX_VERSION = 5
 class BundledKnowledge(
     private val context: Context,
     private val assetName: String = KNOWLEDGE_ASSET
-) {
+) : KnowledgeSource {
 
     private val marker = File(context.filesDir, "knowledge-indexed.txt")
 
     /** Что именно считается «уже проиндексированным»: файл И правила, по которым его разбирали. */
-    private val stamp = "$assetName@v$KNOWLEDGE_INDEX_VERSION"
-
-    fun isIndexed(): Boolean = marker.exists() && marker.readText() == stamp
-
-    /**
-     * Достаёт Markdown-справочник из assets в [File] для indexDocument, принимающего путь к файлу.
-     *
-     * Кладём в cacheDir — файл нужен только на время индексации, и его не жалко, если система
-     * вычистит кэш. Удаляет его вызывающий, см. [link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase].
-     */
-    fun extract(): File {
-        val file = File(context.cacheDir, assetName)
-        context.assets.open(assetName).use { input ->
-            file.outputStream().use { output -> input.copyTo(output) }
-        }
-        return file
+    private val markdown by lazy {
+        context.assets.open(assetName).bufferedReader().use { it.readText() }
     }
 
-    fun markIndexed() {
+    private val stamp by lazy {
+        knowledgeStamp(assetName, KNOWLEDGE_INDEX_VERSION, markdown)
+    }
+
+    override fun isIndexed(): Boolean = marker.exists() && marker.readText() == stamp
+
+    override fun readMarkdown(): String = markdown
+
+    override fun markIndexed() {
         marker.writeText(stamp)
     }
 
-    fun forgetIndexed() {
+    override fun forgetIndexed() {
         marker.delete()
     }
+}
+
+internal fun knowledgeStamp(assetName: String, pipelineVersion: Int, markdown: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(markdown.toByteArray())
+        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    return "$assetName@v$pipelineVersion:$digest"
 }

@@ -5,7 +5,12 @@ import link.agroculturescare.document.BundledKnowledge
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.LlmBackend
-import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.data.repository.RagRepositoryImpl
+import link.agroculturescare.rag.domain.KnowledgePreparationCoordinator
+import link.agroculturescare.rag.domain.repository.KnowledgeAnswerRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeIndexRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeSearchRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeSource
 import link.agroculturescare.rag.rerank.BgeReranker
 import link.agroculturescare.rag.rerank.RerankAvailability
 import link.agroculturescare.rag.rerank.RerankMode
@@ -23,7 +28,7 @@ import org.koin.dsl.module
  * ObjectBox BoxStore, LiteRT-LM Engine+Conversation, PDFBox resource loader) — single, а не factory,
  * чтобы не пересоздавать их на каждую инъекцию (см. logic-koin-feature-wiring: factoryOf — дефолт
  * для дешёвых/stateless биндингов, для тяжёлых ресурсов нужен single).
- * RagRepository — единственная реализация, без интерфейса, поэтому регистрируется напрямую.
+ * RagRepositoryImpl регистрируется один раз и привязывается к узким domain-портам ниже.
  */
 internal val ragDataModule: Module.() -> Unit = {
     single { MultilingualE5Embedder.fromFiles(get()) }
@@ -35,7 +40,7 @@ internal val ragDataModule: Module.() -> Unit = {
      * иначе CPU (см. resolveLlmBackend).
      */
     single { GemmaEngine.fromFile(get(), getOrNull<LlmBackend>() ?: LlmBackend.AUTO) }
-    factory { BundledKnowledge(get()) }
+    single<KnowledgeSource> { BundledKnowledge(get()) }
     ragRepositoryModule()
 }
 
@@ -53,11 +58,11 @@ internal val ragRepositoryModule: Module.() -> Unit = {
      */
     single { RerankAvailability(get(), getOrNull<RerankMode>() ?: RerankMode.OFF) }
     single { BgeReranker.fromFiles(get()) }
-    factory {
-        RagRepository(
+    single {
+        RagRepositoryImpl(
             embedder = get(),
             vectorStore = get(),
-            // lazy: поиску генерация не нужна, а движок держит 2.6 ГБ — см. RagRepository.
+            // lazy: поиску генерация не нужна, а движок держит 2.6 ГБ — см. RagRepositoryImpl.
             llm = lazy { get<GemmaEngine>() },
             /*
              * get<BgeReranker>() вызывается только внутри ветки: сам факт объявления синглтона
@@ -67,13 +72,18 @@ internal val ragRepositoryModule: Module.() -> Unit = {
             reranker = if (get<RerankAvailability>().isEnabled) get<BgeReranker>() else null
         )
     }
+    single<KnowledgeIndexRepository> { get<RagRepositoryImpl>() }
+    single<KnowledgeSearchRepository> { get<RagRepositoryImpl>() }
+    single<KnowledgeAnswerRepository> { get<RagRepositoryImpl>() }
 }
 
 internal val ragDomainModule: Module.() -> Unit = {
+    single { KnowledgePreparationCoordinator() }
     factory {
         PrepareKnowledgeUseCase(
             repository = get(),
             bundled = get(),
+            coordinator = get(),
             context = Dispatchers.Default,
             resolver = get()
         )

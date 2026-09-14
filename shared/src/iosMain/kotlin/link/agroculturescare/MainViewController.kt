@@ -11,14 +11,8 @@ import androidx.compose.ui.window.ComposeUIViewController
 fun MainViewController() = ComposeUIViewController {
     MainScreen(
         diagnosis = DiagnosisUiState(busy = null),
-        onDiagnose = {},
-        onFindProducts = {},
-        onShowDoseForm = {},
-        onCalculate = { _, _, _, _ -> },
-        onResetDiagnosis = {},
+        onDiagnosisUIEvent = {},
         agent = AgentUiState.Idle,
-        onAsk = {},
-        onCancelAgent = {},
-        onResetAgent = {}
+        onAgentUIEvent = {}
     )
 }

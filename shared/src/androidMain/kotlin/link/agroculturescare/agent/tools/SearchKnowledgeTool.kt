@@ -5,7 +5,8 @@ import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.serialization.JSONSerializer
 import ai.koog.serialization.typeToken
 import kotlinx.serialization.Serializable
-import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
+import link.agroculturescare.core.usecase.UseCase
+import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.rag.model.SearchKnowledgeParams
 import link.agroculturescare.agent.llm.KNOWLEDGE_RESULT_CHARS
 import link.agroculturescare.rag.retrieval.buildContext
@@ -20,7 +21,7 @@ data class SearchKnowledgeArgs(
 )
 
 class SearchKnowledgeTool(
-    private val useCase: SearchKnowledgeUseCase
+    private val useCase: UseCase<SearchKnowledgeParams, List<RetrievedDocument>>
 ) : Tool<SearchKnowledgeArgs, String>(
     argsType = typeToken<SearchKnowledgeArgs>(),
     resultType = typeToken<String>(),

@@ -12,10 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import link.agroculturescare.agent.AgentProgress
-import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
 import link.agroculturescare.agent.model.AskAgentParams
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.core.usecase.UseCase
 
 /** Как часто пересчитывается «сколько уже думает» и текущая стадия. */
 private const val TICK_MILLIS = 1000L
@@ -30,9 +28,9 @@ private const val TICK_MILLIS = 1000L
  * собирается уже внутри корутины, там, где им и место.
  */
 class AgentViewModel(
-    private val prepareKnowledge: () -> PrepareKnowledgeUseCase,
-    private val askAgent: () -> AskAgentUseCase,
-    private val progress: AgentProgress
+    private val prepareKnowledge: () -> UseCase<Unit, Boolean>,
+    private val askAgent: () -> UseCase<AskAgentParams, String>,
+    private val progress: AgentProgressReader
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<AgentUiState>(AgentUiState.PreparingKnowledge)
@@ -45,6 +43,14 @@ class AgentViewModel(
 
     init {
         prepare()
+    }
+
+    fun onUIEvent(event: AgentUIEvent) {
+        when (event) {
+            is AgentUIEvent.OnAsk -> ask(event.question)
+            AgentUIEvent.OnCancel -> cancel()
+            AgentUIEvent.OnReset -> reset()
+        }
     }
 
     private fun prepare() {
@@ -61,7 +67,7 @@ class AgentViewModel(
         }
     }
 
-    fun ask(question: String) {
+    private fun ask(question: String) {
         val query = question.trim()
         if (query.isEmpty()) return
 
@@ -113,7 +119,7 @@ class AgentViewModel(
      * Отмена работающего запуска. Состояние ставим здесь, а не в корутине: отменённая корутина до
      * своего конца уже не доберётся.
      */
-    fun cancel() {
+    private fun cancel() {
         running?.cancel()
         running = null
         _state.value = AgentUiState.Idle
@@ -133,7 +139,7 @@ class AgentViewModel(
      * будет отдавать пустоту, а агент — отвечать по одному интернету, не сообщая об этом. Поэтому
      * такой сброс повторяет индексацию, а не делает вид, что всё готово.
      */
-    fun reset() {
+    private fun reset() {
         if (knowledgeReady) _state.value = AgentUiState.Idle else prepare()
     }
 }

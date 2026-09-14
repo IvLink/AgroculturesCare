@@ -1,5 +1,6 @@
 package link.agroculturescare
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 /** Что приложение делает прямо сейчас; null — ждёт действия пользователя. */
@@ -12,6 +13,7 @@ enum class Busy { PreparingKnowledge, Diagnosing, SearchingProducts, Calculating
  * состоянием шага (см. DiagnosisSnapshot).
  */
 @Serializable
+@Immutable
 data class ProductOffer(val title: String, val url: String, val details: String)
 
 /**
@@ -24,6 +26,7 @@ data class ProductOffer(val title: String, val url: String, val details: String)
  * [disease] приходит из поля ввода, а когда появится детектор (Track B) — из метки распознавания.
  * Для экрана разницы нет.
  */
+@Immutable
 data class DiagnosisUiState(
     val busy: Busy? = Busy.PreparingKnowledge,
     /** Секунды с начала текущего шага: на телефоне ответ идёт десятки секунд, и это надо видеть. */

@@ -5,14 +5,13 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Matrix
 import android.util.Log
-import androidx.camera.core.ImageProxy
 import java.io.File
 import java.nio.FloatBuffer
 import kotlin.math.round
 import link.agroculturescare.scan.domain.DetectedDisease
 import link.agroculturescare.scan.domain.LeafDetector
+import link.agroculturescare.scan.domain.LeafImage
 
 const val TOMATO_MODEL_DIRECTORY = "tomato9"
 const val TOMATO_MODEL_FILE = "tomato9_yolo26n_cls_int8_qdq.onnx"
@@ -38,7 +37,7 @@ private val KNOWLEDGE_ENTRIES = listOf(
 )
 
 /**
- * Tomato9 inference: ImageProxy -> upright RGB bitmap -> 224x224 NCHW [0, 1] -> INT8 QDQ ONNX.
+ * Tomato9 inference: upright RGB image -> 224x224 NCHW [0, 1] -> INT8 QDQ ONNX.
  * Softmax уже находится в графе. Неуверенный и healthy результаты не запускают disease RAG.
  */
 class OnnxLeafDetector private constructor(
@@ -51,33 +50,11 @@ class OnnxLeafDetector private constructor(
         check(OUTPUT_NAME in session.outputNames) { "В tomato9 ONNX нет выхода $OUTPUT_NAME: ${session.outputNames}" }
     }
 
-    override fun detect(imageProxy: ImageProxy): DetectedDisease? {
-        val source = imageProxy.toBitmap()
-        val rotation = imageProxy.imageInfo.rotationDegrees
-        val upright = if (rotation == 0) {
-            source
-        } else {
-            Bitmap.createBitmap(
-                source,
-                0,
-                0,
-                source.width,
-                source.height,
-                Matrix().apply { postRotate(rotation.toFloat()) },
-                true
-            )
-        }
+    override fun detect(image: LeafImage): DetectedDisease? = detect(preprocess(image))
 
-        return try {
-            detect(upright)
-        } finally {
-            if (upright !== source) upright.recycle()
-            source.recycle()
-        }
-    }
+    internal fun detect(bitmap: Bitmap): DetectedDisease? = detect(preprocess(bitmap))
 
-    internal fun detect(bitmap: Bitmap): DetectedDisease? {
-        val input = preprocess(bitmap)
+    private fun detect(input: FloatArray): DetectedDisease? {
         val probabilities = OnnxTensor.createTensor(
             environment,
             FloatBuffer.wrap(input),
@@ -143,13 +120,22 @@ internal fun preprocess(bitmap: Bitmap): FloatArray {
         IMAGE_SIZE
     )
 
+    if (resized !== bitmap) resized.recycle()
+    return preprocess(pixels)
+}
+
+private fun preprocess(image: LeafImage): FloatArray = preprocess(image.centerCropArgb(IMAGE_SIZE))
+
+internal fun preprocess(pixels: IntArray): FloatArray {
     val planeSize = IMAGE_SIZE * IMAGE_SIZE
+    require(pixels.size == planeSize) {
+        "Tomato9 ожидает $planeSize RGB-пикселей, получено ${pixels.size}"
+    }
     val input = FloatArray(3 * planeSize)
     pixels.forEachIndexed { index, pixel ->
         input[index] = ((pixel ushr 16) and 0xff) / 255f
         input[planeSize + index] = ((pixel ushr 8) and 0xff) / 255f
         input[2 * planeSize + index] = (pixel and 0xff) / 255f
     }
-    if (resized !== bitmap) resized.recycle()
     return input
 }

@@ -9,7 +9,7 @@ import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.query.QueryBuilder
-import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.data.repository.RagRepositoryImpl
 import link.agroculturescare.rag.retrieval.RELEVANCE_MAX_DISTANCE
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test
@@ -67,12 +67,12 @@ class RelevanceDistanceProbeTest {
 
         val store = VectorStore(context, dbName = "distance_${System.currentTimeMillis()}")
         val embedder = MultilingualE5Embedder.fromFiles(context)
-        RagRepository(
+        RagRepositoryImpl(
             embedder = embedder,
             vectorStore = store,
             llm = lazy { GemmaEngine.fromFile(context, llmBackendOf(LLM_BACKEND)) },
             reranker = null
-        ).indexDocument(asset.absolutePath)
+        ).indexMarkdown(asset.readText())
 
         val corpus = store.all().associateBy { it.id }
         fun best(text: String): Pair<Double, String> {

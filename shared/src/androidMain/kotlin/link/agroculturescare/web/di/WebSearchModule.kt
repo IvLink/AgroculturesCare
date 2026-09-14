@@ -7,9 +7,9 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
+import link.agroculturescare.web.data.repository.WebSearchRepositoryImpl
 import link.agroculturescare.web.domain.repository.WebSearchRepository
 import link.agroculturescare.web.domain.usecase.SearchWebUseCase
-import org.koin.core.module.dsl.factoryOf
 import org.koin.dsl.module
 
 /**
@@ -19,7 +19,7 @@ import org.koin.dsl.module
  */
 val webSearchModule = module {
     single { createSerperHttpClient() }
-    factoryOf(::WebSearchRepository)
+    factory<WebSearchRepository> { WebSearchRepositoryImpl(get(), get()) }
     factory {
         SearchWebUseCase(
             repository = get(),

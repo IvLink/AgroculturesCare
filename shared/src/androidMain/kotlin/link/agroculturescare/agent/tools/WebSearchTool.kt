@@ -8,8 +8,9 @@ import link.agroculturescare.agent.llm.WEB_RESULT_CHARS
 import link.agroculturescare.agent.llm.truncate
 import ai.koog.serialization.typeToken
 import kotlinx.serialization.Serializable
-import link.agroculturescare.web.domain.usecase.SearchWebUseCase
+import link.agroculturescare.core.usecase.UseCase
 import link.agroculturescare.web.model.SearchWebParams
+import link.agroculturescare.web.model.WebSearchResult
 
 @Serializable
 data class WebSearchArgs(
@@ -31,7 +32,7 @@ data class WebSearchArgs(
 )
 
 class WebSearchTool(
-    private val useCase: SearchWebUseCase,
+    private val useCase: UseCase<SearchWebParams, List<WebSearchResult>>,
     private val citations: WebSearchCitations
 ) : Tool<WebSearchArgs, String>(
     argsType = typeToken<WebSearchArgs>(),

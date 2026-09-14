@@ -2,7 +2,14 @@ package link.agroculturescare.di
 
 import link.agroculturescare.AgentViewModel
 import link.agroculturescare.DiagnosisViewModel
-import org.koin.androidx.viewmodel.dsl.viewModel
+import link.agroculturescare.AgentProgressReader
+import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
+import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
+import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.scan.flow.ScanViewModel
+import link.agroculturescare.web.domain.usecase.SearchWebUseCase
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 /**
@@ -21,17 +28,18 @@ val uiModule = module {
     viewModel {
         DiagnosisViewModel(
             saved = it.get(),
-            prepareKnowledge = { get() },
-            askKnowledge = { get() },
-            searchWeb = { get() },
-            calculateDose = { get() }
+            prepareKnowledge = { get<PrepareKnowledgeUseCase>() },
+            askKnowledge = { get<AskKnowledgeUseCase>() },
+            searchWeb = { get<SearchWebUseCase>() },
+            calculateDose = { get<CalculateDoseUseCase>() }
         )
     }
     viewModel {
         AgentViewModel(
-            prepareKnowledge = { get() },
-            askAgent = { get() },
-            progress = get()
+            prepareKnowledge = { get<PrepareKnowledgeUseCase>() },
+            askAgent = { get<AskAgentUseCase>() },
+            progress = get<AgentProgressReader>()
         )
     }
+    viewModel { ScanViewModel() }
 }

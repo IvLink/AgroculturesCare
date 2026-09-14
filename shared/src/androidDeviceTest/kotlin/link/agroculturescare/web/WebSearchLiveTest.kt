@@ -11,7 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import link.agroculturescare.web.domain.repository.WebSearchRepository
+import link.agroculturescare.web.data.repository.WebSearchRepositoryImpl
 import link.agroculturescare.web.model.SerperConfig
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,7 +46,7 @@ class WebSearchLiveTest {
                 socketTimeoutMillis = 15_000L
             }
         }
-        val repository = WebSearchRepository(client, SerperConfig(apiKey = apiKey))
+        val repository = WebSearchRepositoryImpl(client, SerperConfig(apiKey = apiKey))
 
         val results = repository.search(query = "фунгицид фитофтороз купить", recency = null, maxResults = 5)
 

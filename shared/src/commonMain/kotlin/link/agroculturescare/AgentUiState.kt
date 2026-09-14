@@ -1,5 +1,7 @@
 package link.agroculturescare
 
+import androidx.compose.runtime.Immutable
+
 /**
  * Чем агент занят в конкретный момент. Экран не знает ни про Koog, ни про имена инструментов —
  * перевод «имя инструмента -> стадия» делает Android-сторона (см. toolStage), потому что
@@ -13,6 +15,7 @@ enum class AgentStage {
     Dose
 }
 
+@Immutable
 sealed interface AgentUiState {
 
     /**

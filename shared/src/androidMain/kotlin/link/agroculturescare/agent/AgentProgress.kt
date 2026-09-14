@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import link.agroculturescare.AgentProgressReader
 import link.agroculturescare.agent.model.AgentRunProgress
 
 /**
@@ -18,10 +19,10 @@ import link.agroculturescare.agent.model.AgentRunProgress
  * приходят из того же места, где инструменты реально исполняются, и не могут разойтись с
  * действительностью.
  */
-class AgentProgress {
+class AgentProgress : AgentProgressReader {
 
     private val _state = MutableStateFlow(AgentRunProgress())
-    val state: StateFlow<AgentRunProgress> = _state.asStateFlow()
+    override val state: StateFlow<AgentRunProgress> = _state.asStateFlow()
 
     /** Новый запуск — счётчик инструментов начинается заново, а не копится между вопросами. */
     fun runStarted() {

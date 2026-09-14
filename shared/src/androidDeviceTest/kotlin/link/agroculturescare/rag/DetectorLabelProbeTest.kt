@@ -12,7 +12,7 @@ import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.query.QueryBuilder
 import link.agroculturescare.rag.di.ragModule
-import link.agroculturescare.rag.domain.repository.RagRepository
+import link.agroculturescare.rag.domain.repository.KnowledgeSearchRepository
 import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.rag.rerank.rerankModeOf
 import link.agroculturescare.vectorstore.VectorStore
@@ -55,7 +55,7 @@ private const val TOP_N = 3
  * Обучать модель классам, которых справочник не знает, бессмысленно, а узнать это можно без
  * единого кадра и без единой эпохи: прогнать названия через уже готовый индекс.
  *
- * Модель здесь не участвует — только поиск (`RagRepository.search`), поэтому проба быстрая.
+ * Модель здесь не участвует — только `KnowledgeSearchRepository`, поэтому проба быстрая.
  * Печатаются top-3 записи с релевантностью: видно не только «нашлось», но и насколько уверенно и
  * не подтягивается ли соседняя болезнь.
  *
@@ -117,7 +117,7 @@ class DetectorLabelProbeTest {
         }
         val koin = koinApplication { modules(configModule, coreModule, ragModule) }.koin
         koin.get<PrepareKnowledgeUseCase>().execute(Unit).getOrThrow()
-        val repository = koin.get<RagRepository>()
+        val repository = koin.get<KnowledgeSearchRepository>()
 
         println("========== МЕТКИ ДЕТЕКТОРА В СПРАВОЧНИКЕ ==========")
         for ((className, candidates) in PLANT_VILLAGE_TOMATO) {
