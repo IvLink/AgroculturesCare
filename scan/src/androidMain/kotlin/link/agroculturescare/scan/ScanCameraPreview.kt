@@ -9,7 +9,6 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +24,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -36,11 +34,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlin.math.roundToInt
-import link.agroculturescare.scan.domain.DetectedDisease
 import link.agroculturescare.scan.flow.ScanUIEvent
+import link.agroculturescare.scan.flow.ScanStatus
 import link.agroculturescare.scan.flow.ScanViewState
-
-private const val SHOW_DETECTION_CONFIRMATION = false
 
 /**
  * Живое превью камеры + фоновый анализ кадров детектором.
@@ -62,82 +58,113 @@ fun ScanCameraPreview(
     val previewView = remember(context) {
         PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
     }
-    DisposableEffect(lifecycleOwner, previewView, analyzer) {
+    DisposableEffect(lifecycleOwner, previewView, analyzer, viewState.cameraRetryKey) {
         val unbind = bindCamera(
             context = context,
             lifecycleOwner = lifecycleOwner,
             previewView = previewView,
             analyzer = analyzer,
-            onError = { currentOnUIEvent(ScanUIEvent.OnAnalysisFailed(it)) }
+            onError = {
+                analyzer.cancelCapture()
+                currentOnUIEvent(ScanUIEvent.OnCameraFailed(it))
+            }
         )
-        onDispose { unbind() }
+        onDispose {
+            analyzer.cancelCapture()
+            currentOnUIEvent(ScanUIEvent.OnStopScanning)
+            unbind()
+        }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { previewView }
-        )
-        if (SHOW_DETECTION_CONFIRMATION) {
-            viewState.candidate?.let { detection ->
-                DetectionConfirmation(
-                    detection = detection,
-                    onConfirm = { currentOnUIEvent(ScanUIEvent.OnConfirmDetection) },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(16.dp)
-                )
-            }
-        }
-        viewState.errorMessage?.let { message ->
-            AnalysisError(
-                message = message,
-                onDismiss = { currentOnUIEvent(ScanUIEvent.OnDismissError) },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp)
-            )
-        }
+    AndroidView(
+        modifier = modifier.fillMaxSize(),
+        factory = { previewView }
+    )
+}
+
+@Composable
+fun ScanCaptureButton(
+    viewState: ScanViewState,
+    onCaptureRequested: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = onCaptureRequested,
+        enabled = viewState.status != ScanStatus.Capturing &&
+            viewState.status != ScanStatus.Diagnosing && viewState.errorMessage == null,
+        modifier = modifier.fillMaxWidth().height(52.dp)
+    ) {
+        Text("ОПРЕДЕЛИТЬ ПО КАМЕРЕ")
     }
 }
 
 @Composable
-private fun AnalysisError(
+fun ScanFeedback(
+    viewState: ScanViewState,
+    onUIEvent: (ScanUIEvent) -> Unit,
+    modifier: Modifier = Modifier
+) {
+        val feedback = when {
+            viewState.errorMessage != null -> "Не получилось" to viewState.errorMessage
+            viewState.status == ScanStatus.Capturing ->
+                "Анализирую кадр" to "Подождите, выполняется проверка изображения."
+            viewState.status == ScanStatus.InputRejected ->
+                "Наведите камеру на лист томата" to "Лист должен занимать большую часть кадра."
+            viewState.status == ScanStatus.Healthy ->
+                "Здоровый лист" to "Признаков поддерживаемых болезней не обнаружено."
+            viewState.status == ScanStatus.Uncertain ->
+                "Недостаточная уверенность" to "Попробуйте снять лист ближе и при хорошем освещении."
+            viewState.status == ScanStatus.Candidate -> "Возможная болезнь" to
+                (viewState.candidate?.let { candidate ->
+                    "Предположение: ${candidate.name} " +
+                        "(${(candidate.confidence * 100).roundToInt()}%). " +
+                        "Модель может ошибаться; проверьте лист перед получением рекомендаций."
+                } ?: "Результат ещё не подтверждён.")
+            viewState.status == ScanStatus.Diagnosing ->
+                "Открываю справочник" to "Формирую рекомендации по выбранной болезни."
+            viewState.status == ScanStatus.ModelUnavailable ->
+                "Модели недоступны" to "Диагностика по камере пока недоступна. Используйте ручной ввод."
+            else -> null
+        }
+        feedback?.let { (title, message) ->
+            ScanFeedback(
+                title = title,
+                message = message,
+                onRetry = if (viewState.errorMessage != null) {
+                    { onUIEvent(ScanUIEvent.OnRetryCamera) }
+                } else null,
+                onConfirm = if (viewState.status == ScanStatus.Candidate && viewState.candidate != null) {
+                    { onUIEvent(ScanUIEvent.OnConfirmCandidate) }
+                } else null,
+                modifier = modifier
+            )
+        }
+}
+
+@Composable
+private fun ScanFeedback(
+    title: String,
     message: String,
-    onDismiss: () -> Unit,
+    onRetry: (() -> Unit)?,
+    onConfirm: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     Card(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("Камера недоступна", style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(message, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("ЗАКРЫТЬ")
+            onConfirm?.let {
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = it, modifier = Modifier.fillMaxWidth()) {
+                    Text("ПОЛУЧИТЬ РЕКОМЕНДАЦИИ")
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun DetectionConfirmation(
-    detection: DetectedDisease,
-    onConfirm: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("Возможный диагноз", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(4.dp))
-            Text(detection.name, style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Уверенность ${(detection.confidence * 100).roundToInt()}%",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth()) {
-                Text("ПРОВЕРИТЬ В СПРАВОЧНИКЕ")
+            onRetry?.let {
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = it, modifier = Modifier.fillMaxWidth()) {
+                    Text("ПОВТОРИТЬ")
+                }
             }
         }
     }
@@ -160,11 +187,6 @@ private fun bindCamera(
         if (disposed) return@addListener
         try {
             val cameraProvider = cameraProviderFuture.get()
-            val preview = Preview.Builder()
-                .build()
-                .also {
-                    it.surfaceProvider = previewView.surfaceProvider
-                }
             val resolutionSelector = ResolutionSelector.Builder()
                 .setResolutionStrategy(
                     ResolutionStrategy(
@@ -173,6 +195,12 @@ private fun bindCamera(
                     )
                 )
                 .build()
+            val preview = Preview.Builder()
+                .setResolutionSelector(resolutionSelector)
+                .build()
+                .also {
+                    it.surfaceProvider = previewView.surfaceProvider
+                }
             val imageAnalysis = ImageAnalysis.Builder()
                 .setResolutionSelector(resolutionSelector)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)

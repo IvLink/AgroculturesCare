@@ -17,6 +17,8 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
 - [docs/ml-concepts.md](docs/ml-concepts.md) — **start here.** Every concept this project touches,
   from tensors to OpenCL, tied to the code and the measured numbers: retrieval, reranking,
   quantization, KV-cache, runtimes, and the mistakes that cost the most.
+- [docs/phone-photo-pilot.md](docs/phone-photo-pilot.md) — the owner-labeled phone-photo pilot,
+  grouped split, local Colab bundle, and experimental nine-class fine-tune procedure.
 - [docs/function-calling.md](docs/function-calling.md) — the agent, prompted tool calling, and the
   six malformed shapes the model actually produces.
 - [docs/memory-profiling.md](docs/memory-profiling.md) — what fits on a 6 GB phone and why.
@@ -74,9 +76,12 @@ Four things about that wiring are worth knowing:
   `Conversation.sendMessage`, a blocking native call with no suspension points inside it: cancelling
   the coroutine changes nothing until that call returns on its own. `AgroAgentRepository` translates
   cancellation into `GemmaEngine.cancel()` (`cancelProcess`), which is what actually stops it.
-- **There is no Scan button yet.** The detector is Track B; until it exists there is nothing to
-  press it for, so the question is typed. That text field is the same place Track B will later feed
-  the query built from the detected disease.
+- **Camera detection is the main entry point.** «ОПРЕДЕЛИТЬ ПО КАМЕРЕ» at the bottom of the
+  preview analyses one frame when both ONNX models are available; manual disease entry is on the
+  `?` screen alongside the separate free-question agent. Camera disease predictions are currently
+  shown as **unconfirmed candidates**. The user can start the step-flow RAG from the candidate
+  card with a separate "Get recommendations" action; healthy and uncertain results do not
+  start RAG. Manual disease entry still works. The classifier needs independent field validation.
 
 **Compose Multiplatform pins `material3` on its own version line, and it has to track the rest of
 Compose.** `material3 1.11.0-alpha07` (androidx `1.5.0-alpha17`) against `foundation 1.12.0` builds
@@ -204,25 +209,55 @@ adb logcat -d -s System.out
 
 ### Tomato leaf classifier (ONNX)
 
-`scan` can run the static INT8 QDQ tomato9 classifier from
-`filesDir/tomato9/tomato9_yolo26n_cls_int8_qdq.onnx`. A missing model is a supported development
-state: the camera remains a preview and the manual disease field continues to work. Deliver the
-model after installing a debug APK:
+`scan` runs a fail-closed two-stage pipeline:
+
+1. The FP32 tomato-leaf suitability gate reads a `160x160` RGB crop and accepts it only when the
+   `supported` probability is at least `0.46`.
+2. The static INT8 QDQ tomato9 classifier runs only for an accepted frame.
+
+Both files must exist in `filesDir/tomato9`; otherwise automatic analysis reports unavailable, the camera
+remains a preview and the manual disease field continues to work. Deliver both models after
+installing a debug APK:
 
 ```sh
 adb shell run-as link.agroculturescare mkdir -p files/tomato9
+adb push model/tomato9/leaf_gate_v4/export/tomato_leaf_gate_v4_yolo26n_cls_fp32.onnx /data/local/tmp/
 adb push model/tomato9/tomato9_yolo26n_cls_int8_qdq.onnx /data/local/tmp/
+adb shell run-as link.agroculturescare cp /data/local/tmp/tomato_leaf_gate_v4_yolo26n_cls_fp32.onnx files/tomato9/
 adb shell run-as link.agroculturescare cp /data/local/tmp/tomato9_yolo26n_cls_int8_qdq.onnx files/tomato9/
+adb shell run-as link.agroculturescare sha256sum files/tomato9/tomato_leaf_gate_v4_yolo26n_cls_fp32.onnx
 adb shell run-as link.agroculturescare sha256sum files/tomato9/tomato9_yolo26n_cls_int8_qdq.onnx
 ```
 
-Expected SHA-256: `7d9e0335e658524b8f74c3e556d18c0e3adbcdfd005f0756113e81c572c160ba`.
-The class confidence threshold is `0.90`; `healthy` and lower-confidence results never start the
-disease RAG flow. A high softmax score is not an out-of-distribution check: on a live POCO camera,
-an ordinary non-leaf frame scored 100% as Yellow Leaf Curl Virus. The confirmation card is therefore
-hidden behind `SHOW_DETECTION_CONFIRMATION = false` until a tomato-leaf gate and real-image quality
-check are complete. The detector, three-frame stabilizer and confirmation code remain in place for
-that later re-enable; the manual disease field is the current user path.
+Expected SHA-256 values:
+
+- Gate: `67657bba6ef918578b19c7d41221740e30f70639704ba81d43391aca381921e9`.
+- Classifier: `7d9e0335e658524b8f74c3e556d18c0e3adbcdfd005f0756113e81c572c160ba`.
+
+The gate output is `[reject, supported]`; softmax is already embedded in the ONNX graph. After the
+user presses «ОПРЕДЕЛИТЬ ПО КАМЕРЕ», only the next frame runs the gate; a rejected frame never
+reaches the disease classifier and the camera asks the user to aim at a tomato leaf. The preview
+ shows a square inside the free area above the scan button, dims its surroundings,
+ and uses the square's vertical center for the camera crop. The status card stays above the button.
+Debug builds also keep the last scan's two lossless model crops in app-private `cacheDir` as
+`scan-last-gate.png` (160x160) and `scan-last-classifier.png` (224x224). Each press replaces them;
+release builds do not save camera images.
+The app verifies the frozen gate SHA-256 before creating its ONNX Runtime session.
+The class confidence threshold is `0.90`; `healthy` and lower-confidence results are shown separately
+and do not start the disease RAG flow. A confident disease prediction is **only an experimental
+candidate on the camera screen**: automatic diagnosis/RAG is paused in both debug and release builds
+until the classifier passes real-image and unsupported-disease validation. The existing event/RAG
+path is exercised by an explicit opt-in in tests; manual diagnosis through `?` remains available.
+A high softmax score is not an out-of-distribution check. On a live POCO camera an ordinary non-leaf
+frame scored 100% as Yellow Leaf Curl Virus before the leaf gate was introduced; the gate does not
+reject unsupported tomato diseases.
+On seven unlabelled phone photos of tomato leaves (`model/photo/`), the gate accepted all seven;
+the classifier emitted late blight for five (confidence 0.9528–0.9992) and uncertain for two.
+Healthy probabilities were below 0.0003 for every photo. There is no verified ground truth for
+these photos, so these numbers measure pipeline behavior, not diagnosis accuracy.
+
+The exported gate carries Ultralytics `AGPL-3.0` metadata. A closed commercial release needs AGPL
+compliance or an applicable Ultralytics Enterprise license before distributing the model.
 
 The FP32/INT8 decision was measured on a POCO F3 with ONNX Runtime 1.29.0 over 27 reference inputs.
 Both variants produced 27/27 matching top-1 predictions. INT8 is 1.66 MiB instead of 5.89 MiB and
@@ -232,7 +267,19 @@ INT8 output difference from the exported reference was 0.00107.
 
 `TomatoClassifierBenchmarkProbeTest` reproduces the model comparison from files in the shared test
 app's `filesDir/tomato9`. `OnnxLeafDetectorDeviceTest` verifies the selected production detector in
-the scan test app's same relative directory.
+the scan test app's same relative directory. `OnnxTomatoLeafGateDeviceTest` verifies all 15 exported
+gate references and its warm mean latency. It expects the gate reference JSON and images under
+`filesDir/tomato9/leaf_gate_v4` in the scan test app; without manually delivered artifacts the test
+is skipped.
+
+`GatedReferenceFlowDeviceTest` runs the actual gate and classifier on frozen healthy/late-blight
+JPEGs: healthy produces no RAG effect, and the default disease state stays on the camera screen
+without an effect. An explicit test-only opt-in checks that late blight can still produce one query.
+`StepFlowProbeTest.diagnosesClassifierLateBlightLocally` then runs that exact label through the
+bundled Markdown, QueryBuilder, ONNX embedder, ObjectBox, and Gemma in the shared test app. On the
+POCO F3 the correct entry ranked first and Gemma answered in 43.9 seconds (excluding setup).
+These linked tests validate the components; a supported disease from a live CameraX frame still
+needs a separate on-device UI test.
 
 ### On-device embeddings (ONNX)
 

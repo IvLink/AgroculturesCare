@@ -7,7 +7,8 @@ import kotlin.math.round
 import link.agroculturescare.scan.domain.LeafImage
 
 internal class CameraLeafImage(
-    private val imageProxy: ImageProxy
+    private val imageProxy: ImageProxy,
+    private val centerYFraction: Float = 0.5f
 ) : LeafImage {
 
     override fun centerCropArgb(size: Int): IntArray {
@@ -33,9 +34,9 @@ internal class CameraLeafImage(
             }
             upright = oriented
 
-            val scale = size.toDouble() / minOf(oriented.width, oriented.height)
-            val resizedWidth = (oriented.width * scale).toInt()
-            val resizedHeight = (oriented.height * scale).toInt()
+            val (resizedWidth, resizedHeight) = scaledToShortestEdge(
+                oriented.width, oriented.height, size
+            )
             val scaled = Bitmap.createScaledBitmap(oriented, resizedWidth, resizedHeight, true)
             resized = scaled
 
@@ -45,7 +46,7 @@ internal class CameraLeafImage(
                     0,
                     size,
                     round((resizedWidth - size) / 2.0).toInt(),
-                    round((resizedHeight - size) / 2.0).toInt(),
+                    centeredCropTop(resizedHeight, size, centerYFraction),
                     size,
                     size
                 )
@@ -57,3 +58,15 @@ internal class CameraLeafImage(
         }
     }
 }
+
+/** Погрешность Double не должна превращать короткую сторону 224 в 223 пикселя. */
+internal fun scaledToShortestEdge(width: Int, height: Int, size: Int): Pair<Int, Int> {
+    require(width > 0 && height > 0 && size > 0)
+    val scale = size.toDouble() / minOf(width, height)
+    return maxOf(size, (width * scale).toInt()) to maxOf(size, (height * scale).toInt())
+}
+
+internal fun centeredCropTop(imageHeight: Int, cropSize: Int, centerYFraction: Float): Int =
+    round(imageHeight * centerYFraction.coerceIn(0f, 1f) - cropSize / 2.0)
+        .toInt()
+        .coerceIn(0, (imageHeight - cropSize).coerceAtLeast(0))

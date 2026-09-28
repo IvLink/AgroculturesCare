@@ -3,50 +3,96 @@ package link.agroculturescare.scan.flow
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
-import link.agroculturescare.scan.domain.DetectionStabilizer
+import link.agroculturescare.scan.domain.LeafDetectionResult
 
-class ScanViewModel(
-    private val stabilizer: DetectionStabilizer = DetectionStabilizer()
-) : ViewModel() {
+/** Авто-RAG отключён: пилотный кандидат требует подтверждения; opt-in — для тестов цепочки. */
+class ScanViewModel(private val automaticDiagnosisEnabled: Boolean = false) : ViewModel() {
+    private val lock = Any()
     private val _viewState = MutableStateFlow(ScanViewState())
-    val viewState: StateFlow<ScanViewState> = _viewState.asStateFlow()
+    val viewState = _viewState.asStateFlow()
 
     private val effectsChannel = Channel<ScanEffect>(Channel.BUFFERED)
     val effects = effectsChannel.receiveAsFlow()
 
-    fun onUIEvent(event: ScanUIEvent) = synchronized(stabilizer) {
-        when (event) {
-            is ScanUIEvent.OnFrameAnalyzed -> onFrameAnalyzed(event)
-            is ScanUIEvent.OnAnalysisFailed -> onAnalysisFailed(event)
-            ScanUIEvent.OnConfirmDetection -> onConfirmDetection()
-            ScanUIEvent.OnDismissDetection -> resetDetection()
-            ScanUIEvent.OnDismissError -> _viewState.update { it.copy(errorMessage = null) }
+    /** Вызывается кнопкой: arm анализатора ровно один раз, пока попытка не завершилась. */
+    fun onCaptureRequested(requestCapture: () -> Boolean) = synchronized(lock) {
+        val current = _viewState.value
+        if (current.status == ScanStatus.Capturing || current.status == ScanStatus.Diagnosing ||
+            current.errorMessage != null
+        ) return@synchronized
+        _viewState.value = current.copy(status = ScanStatus.Capturing, candidate = null, errorMessage = null)
+        try {
+            if (!requestCapture()) {
+                _viewState.value = current.copy(errorMessage = "Камера не готова. Попробуйте ещё раз.")
+            }
+        } catch (error: Exception) {
+            _viewState.value = current.copy(errorMessage = error.displayMessage())
         }
     }
 
-    private fun onFrameAnalyzed(event: ScanUIEvent.OnFrameAnalyzed) {
-        val candidate = stabilizer.accept(event.detection)
-        _viewState.update { it.copy(candidate = candidate, errorMessage = null) }
+    fun onUIEvent(event: ScanUIEvent) = synchronized(lock) {
+        when (event) {
+            is ScanUIEvent.OnFrameAnalyzed -> onFrameAnalyzed(event.result)
+            is ScanUIEvent.OnAnalysisFailed -> onFailure(event.error)
+            is ScanUIEvent.OnCameraFailed -> onFailure(event.error)
+            ScanUIEvent.OnConfirmCandidate -> onConfirmCandidate()
+            ScanUIEvent.OnRetryCamera -> {
+                _viewState.value = ScanViewState(cameraRetryKey = _viewState.value.cameraRetryKey + 1)
+            }
+            ScanUIEvent.OnStopScanning -> {
+                if (_viewState.value.status != ScanStatus.Diagnosing) {
+                    _viewState.value = ScanViewState(cameraRetryKey = _viewState.value.cameraRetryKey)
+                }
+            }
+            ScanUIEvent.OnResetScan -> _viewState.value = ScanViewState(
+                cameraRetryKey = _viewState.value.cameraRetryKey
+            )
+        }
     }
 
-    private fun onAnalysisFailed(event: ScanUIEvent.OnAnalysisFailed) {
-        stabilizer.reset()
-        _viewState.value = ScanViewState(errorMessage = event.error.displayMessage())
+    private fun onFrameAnalyzed(result: LeafDetectionResult) {
+        if (_viewState.value.status != ScanStatus.Capturing) return
+        when (result) {
+            is LeafDetectionResult.InputRejected -> showResult(ScanStatus.InputRejected)
+            LeafDetectionResult.Healthy -> showResult(ScanStatus.Healthy)
+            LeafDetectionResult.Uncertain -> showResult(ScanStatus.Uncertain)
+            LeafDetectionResult.ModelUnavailable -> showResult(ScanStatus.ModelUnavailable)
+            is LeafDetectionResult.Disease -> {
+                if (automaticDiagnosisEnabled) {
+                    _viewState.value = _viewState.value.copy(status = ScanStatus.Diagnosing)
+                    effectsChannel.trySend(ScanEffect.DiagnoseDisease(result.detection.name))
+                } else {
+                    _viewState.value = _viewState.value.copy(
+                        status = ScanStatus.Candidate,
+                        candidate = result.detection,
+                        errorMessage = null
+                    )
+                }
+            }
+        }
     }
 
-    private fun onConfirmDetection() {
-        val candidate = _viewState.value.candidate ?: return
-        resetDetection()
+    private fun onConfirmCandidate() {
+        val current = _viewState.value
+        if (current.status != ScanStatus.Candidate) return
+        val candidate = current.candidate ?: return
+        _viewState.value = current.copy(status = ScanStatus.Diagnosing, candidate = null)
         effectsChannel.trySend(ScanEffect.DiagnoseDisease(candidate.name))
     }
 
-    private fun resetDetection() {
-        stabilizer.reset()
-        _viewState.value = ScanViewState()
+    private fun showResult(status: ScanStatus) {
+        _viewState.value = _viewState.value.copy(status = status, candidate = null, errorMessage = null)
+    }
+
+    private fun onFailure(error: Throwable) {
+        if (_viewState.value.status == ScanStatus.Diagnosing) return
+        _viewState.value = _viewState.value.copy(
+            status = ScanStatus.Idle,
+            candidate = null,
+            errorMessage = error.displayMessage()
+        )
     }
 }
 

@@ -25,11 +25,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -61,6 +64,8 @@ fun DiagnosisScreen(
     state: DiagnosisUiState,
     onUIEvent: (DiagnosisUIEvent) -> Unit,
     cameraPreview: @Composable () -> Unit,
+    cameraAction: (@Composable (Float) -> Unit)? = null,
+    cameraFeedback: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (state.busy == Busy.PreparingKnowledge) {
@@ -68,23 +73,42 @@ fun DiagnosisScreen(
         return
     }
 
-    /*
-     * Пока диагноза нет, камера занимает весь экран, а ввод лежит поверх неё внизу: это будущий
-     * экран распознавания, где поле заменит метка от детектора (Track B).
-     */
+    /** Камера занимает экран, действие и результат находятся внизу; на iOS остаётся ручной ввод. */
     if (state.diagnosis == null && state.error == null && state.busy == null) {
-        Box(modifier = modifier.fillMaxSize()) {
+        var bottomHeightPx by remember { mutableIntStateOf(0) }
+        var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+        val focus = cameraFocusBounds(
+            viewportSize.width.toFloat(), viewportSize.height.toFloat(),
+            0f, bottomHeightPx.toFloat()
+        )
+        val centerYFraction = if (viewportSize.height > 0) {
+            (focus.top + focus.side / 2f) / viewportSize.height
+        } else 0.5f
+        Box(modifier = modifier.fillMaxSize().onSizeChanged { viewportSize = it }) {
             cameraPreview()
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .padding(16.dp),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                DiseaseInput(
-                    onDiagnose = { onUIEvent(DiagnosisUIEvent.OnDiagnose(it)) }
+            if (cameraAction != null) {
+                CameraFocusOverlay(
+                    frame = focus,
+                    modifier = Modifier.matchParentSize()
                 )
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { bottomHeightPx = it.height }
+                    .imePadding()
+                    .padding(16.dp)
+            ) {
+                cameraFeedback?.let { feedback ->
+                    feedback()
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (cameraAction != null) {
+                    cameraAction(centerYFraction)
+                } else {
+                    DiseaseInput(onDiagnose = { onUIEvent(DiagnosisUIEvent.OnDiagnose(it)) })
+                }
             }
         }
         return
@@ -173,7 +197,7 @@ fun DiagnosisScreen(
 }
 
 @Composable
-private fun DiseaseInput(onDiagnose: (String) -> Unit) {
+internal fun DiseaseInput(onDiagnose: (String) -> Unit) {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     Card(modifier = Modifier.fillMaxWidth()) {

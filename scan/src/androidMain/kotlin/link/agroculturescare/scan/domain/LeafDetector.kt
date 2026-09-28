@@ -9,7 +9,15 @@ fun interface LeafImage {
 }
 
 fun interface LeafDetector {
-    fun detect(image: LeafImage): DetectedDisease?
+    fun detect(image: LeafImage): LeafDetectionResult
+}
+
+fun interface LeafSuitabilityGate {
+    fun evaluate(image: LeafImage): LeafSuitability
+}
+
+fun interface DiseaseClassifier {
+    fun detect(image: LeafImage): DiseaseClassification
 }
 
 data class DetectedDisease(
@@ -17,7 +25,26 @@ data class DetectedDisease(
     val confidence: Float
 )
 
-/** Fallback для чистой установки, в которую ONNX-файл ещё не доставлен. */
+data class LeafSuitability(
+    val supported: Boolean,
+    val probability: Float
+)
+
+sealed interface DiseaseClassification {
+    data class Disease(val detection: DetectedDisease) : DiseaseClassification
+    data object Healthy : DiseaseClassification
+    data object Uncertain : DiseaseClassification
+}
+
+sealed interface LeafDetectionResult {
+    data class InputRejected(val supportedProbability: Float) : LeafDetectionResult
+    data object Healthy : LeafDetectionResult
+    data object Uncertain : LeafDetectionResult
+    data object ModelUnavailable : LeafDetectionResult
+    data class Disease(val detection: DetectedDisease) : LeafDetectionResult
+}
+
+/** Fallback, когда полный ONNX pipeline недоступен. */
 object NoOpLeafDetector : LeafDetector {
-    override fun detect(image: LeafImage): DetectedDisease? = null
+    override fun detect(image: LeafImage): LeafDetectionResult = LeafDetectionResult.ModelUnavailable
 }

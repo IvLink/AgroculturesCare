@@ -9,8 +9,10 @@ import android.util.Log
 import java.io.File
 import java.nio.FloatBuffer
 import kotlin.math.round
+import link.agroculturescare.scan.scaledToShortestEdge
 import link.agroculturescare.scan.domain.DetectedDisease
-import link.agroculturescare.scan.domain.LeafDetector
+import link.agroculturescare.scan.domain.DiseaseClassifier
+import link.agroculturescare.scan.domain.DiseaseClassification
 import link.agroculturescare.scan.domain.LeafImage
 
 const val TOMATO_MODEL_DIRECTORY = "tomato9"
@@ -43,18 +45,18 @@ private val KNOWLEDGE_ENTRIES = listOf(
 class OnnxLeafDetector private constructor(
     private val session: OrtSession,
     private val environment: OrtEnvironment
-) : LeafDetector, AutoCloseable {
+) : DiseaseClassifier, AutoCloseable {
 
     init {
         check(INPUT_NAME in session.inputNames) { "В tomato9 ONNX нет входа $INPUT_NAME: ${session.inputNames}" }
         check(OUTPUT_NAME in session.outputNames) { "В tomato9 ONNX нет выхода $OUTPUT_NAME: ${session.outputNames}" }
     }
 
-    override fun detect(image: LeafImage): DetectedDisease? = detect(preprocess(image))
+    override fun detect(image: LeafImage): DiseaseClassification = detect(preprocess(image))
 
-    internal fun detect(bitmap: Bitmap): DetectedDisease? = detect(preprocess(bitmap))
+    internal fun detect(bitmap: Bitmap): DiseaseClassification = detect(preprocess(bitmap))
 
-    private fun detect(input: FloatArray): DetectedDisease? {
+    private fun detect(input: FloatArray): DiseaseClassification {
         val probabilities = OnnxTensor.createTensor(
             environment,
             FloatBuffer.wrap(input),
@@ -81,33 +83,45 @@ class OnnxLeafDetector private constructor(
             check(modelFile.exists()) { "Нет модели tomato9: ${modelFile.absolutePath}" }
             val environment = OrtEnvironment.getEnvironment()
             val session = environment.createSession(modelFile.absolutePath, OrtSession.SessionOptions())
-            return OnnxLeafDetector(session, environment)
+            return try {
+                OnnxLeafDetector(session, environment)
+            } catch (error: Throwable) {
+                session.close()
+                throw error
+            }
         }
 
         /** Чистая установка без ручной модели сохраняет доступный пользователю текстовый ввод. */
         fun fromFileOrNull(context: Context): OnnxLeafDetector? {
             val modelFile = File(File(context.filesDir, TOMATO_MODEL_DIRECTORY), TOMATO_MODEL_FILE)
-            if (modelFile.exists()) return fromFile(context)
-            Log.w(TAG, "Нет ${modelFile.absolutePath}; используется ручной ввод")
-            return null
+            if (!modelFile.exists()) {
+                Log.w(TAG, "Нет ${modelFile.absolutePath}; используется ручной ввод")
+                return null
+            }
+            return runCatching { fromFile(context) }
+                .onFailure { Log.e(TAG, "Не удалось загрузить ${modelFile.absolutePath}", it) }
+                .getOrNull()
         }
     }
 }
 
-internal fun detectionFromProbabilities(probabilities: FloatArray): DetectedDisease? {
+internal fun detectionFromProbabilities(probabilities: FloatArray): DiseaseClassification {
     check(probabilities.size == KNOWLEDGE_ENTRIES.size) {
         "Tomato9 должен вернуть ${KNOWLEDGE_ENTRIES.size} вероятностей, получено ${probabilities.size}"
     }
     val classIndex = probabilities.indices.maxBy { probabilities[it] }
     val confidence = probabilities[classIndex]
-    if (confidence < CONFIDENCE_THRESHOLD || classIndex == HEALTHY_CLASS_INDEX) return null
-    return DetectedDisease(name = KNOWLEDGE_ENTRIES[classIndex], confidence = confidence)
+    if (confidence < CONFIDENCE_THRESHOLD) return DiseaseClassification.Uncertain
+    if (classIndex == HEALTHY_CLASS_INDEX) return DiseaseClassification.Healthy
+    return DiseaseClassification.Disease(
+        DetectedDisease(name = KNOWLEDGE_ENTRIES[classIndex], confidence = confidence)
+    )
 }
 
 internal fun preprocess(bitmap: Bitmap): FloatArray {
-    val scale = IMAGE_SIZE.toDouble() / minOf(bitmap.width, bitmap.height)
-    val resizedWidth = (bitmap.width * scale).toInt()
-    val resizedHeight = (bitmap.height * scale).toInt()
+    val (resizedWidth, resizedHeight) = scaledToShortestEdge(
+        bitmap.width, bitmap.height, IMAGE_SIZE
+    )
     val resized = Bitmap.createScaledBitmap(bitmap, resizedWidth, resizedHeight, true)
     val pixels = IntArray(IMAGE_SIZE * IMAGE_SIZE)
     resized.getPixels(

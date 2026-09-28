@@ -1,8 +1,10 @@
 package link.agroculturescare
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -25,7 +27,7 @@ import androidx.compose.ui.tooling.preview.Preview
  *
  * - основной, пошаговый: болезнь -> справочник -> препараты -> расчёт. Инструмент на каждом шаге
  *   вызывает экран, а не модель;
- * - вспомогательный, за кнопкой в тулбаре: свободный вопрос, который обрабатывает агент Koog.
+ * - вспомогательный, за кнопкой в тулбаре: ручной ввод болезни или свободный вопрос агенту Koog.
  *
  * Почему так, а не всё через агента — см. поправку по итогам Фазы 3 в плане и
  * docs/function-calling.md: двухмиллиардная Gemma на телефоне пишет вызовы инструментов текстом и
@@ -42,7 +44,9 @@ fun MainScreen(
     onDiagnosisUIEvent: (DiagnosisUIEvent) -> Unit,
     agent: AgentUiState,
     onAgentUIEvent: (AgentUIEvent) -> Unit,
-    cameraPreview: @Composable () -> Unit = { ScanPlaceholder() }
+    cameraPreview: @Composable () -> Unit = { ScanPlaceholder() },
+    cameraAction: (@Composable (Float) -> Unit)? = null,
+    cameraFeedback: (@Composable () -> Unit)? = null
 ) {
     MaterialTheme {
         var agentOpen by remember { mutableStateOf(false) }
@@ -50,7 +54,7 @@ fun MainScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(if (agentOpen) "Свой вопрос" else "AgroAI") },
+                    title = { Text(if (agentOpen) "Вопрос или болезнь" else "AgroAI") },
                     actions = {
                         /*
                          * Кружок под знаком: без фона он терялся на светлом тулбаре — на скриншоте
@@ -86,15 +90,30 @@ fun MainScreen(
                     .consumeWindowInsets(padding)
             ) {
                 if (agentOpen) {
-                    AgentScreen(
-                        uiState = agent,
-                        onUIEvent = onAgentUIEvent
-                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (agent is AgentUiState.Idle && diagnosis.busy == null &&
+                            diagnosis.diagnosis == null && diagnosis.error == null
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                                DiseaseInput { disease ->
+                                    agentOpen = false
+                                    onDiagnosisUIEvent(DiagnosisUIEvent.OnDiagnose(disease))
+                                }
+                            }
+                        }
+                        AgentScreen(
+                            uiState = agent,
+                            onUIEvent = onAgentUIEvent,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 } else {
                     DiagnosisScreen(
                         state = diagnosis,
                         onUIEvent = onDiagnosisUIEvent,
-                        cameraPreview = cameraPreview
+                        cameraPreview = cameraPreview,
+                        cameraAction = cameraAction,
+                        cameraFeedback = cameraFeedback
                     )
                 }
             }

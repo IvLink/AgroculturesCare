@@ -10,6 +10,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import link.agroculturescare.scan.domain.DetectedDisease
 import link.agroculturescare.scan.domain.DetectionStabilizer
+import link.agroculturescare.scan.domain.DiseaseClassification
 import org.json.JSONArray
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -33,10 +34,10 @@ class OnnxLeafDetectorDeviceTest {
     @Test
     fun appliesConfidenceThresholdAndHealthyRule() {
         val accepted = detectionFromProbabilities(floatArrayOf(0.90f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.03f))
-        assertNotNull(accepted)
-        assertEquals(EXPECTED_KNOWLEDGE_ENTRIES[0], accepted.name)
-        assertNull(detectionFromProbabilities(floatArrayOf(0.899f, 0.02f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.028f)))
-        assertNull(detectionFromProbabilities(floatArrayOf(0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.92f)))
+        assertTrue(accepted is DiseaseClassification.Disease)
+        assertEquals(EXPECTED_KNOWLEDGE_ENTRIES[0], accepted.detection.name)
+        assertEquals(DiseaseClassification.Uncertain, detectionFromProbabilities(floatArrayOf(0.899f, 0.02f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.028f)))
+        assertEquals(DiseaseClassification.Healthy, detectionFromProbabilities(floatArrayOf(0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.01f, 0.92f)))
     }
 
     @Test
@@ -76,11 +77,11 @@ class OnnxLeafDetectorDeviceTest {
                 bitmap.recycle()
 
                 if (classIndex == 8) {
-                    assertNull(detection, "$imageFile: healthy не должен запускать disease RAG")
+                    assertEquals(DiseaseClassification.Healthy, detection, "$imageFile: healthy не должен запускать disease RAG")
                 } else {
-                    assertNotNull(detection, "$imageFile: уверенная болезнь потеряна threshold-фильтром")
-                    assertEquals(EXPECTED_KNOWLEDGE_ENTRIES[classIndex], detection.name, imageFile)
-                    assertTrue(detection.confidence >= 0.90f, "$imageFile: ${detection.confidence}")
+                    assertTrue(detection is DiseaseClassification.Disease, "$imageFile: уверенная болезнь потеряна threshold-фильтром")
+                    assertEquals(EXPECTED_KNOWLEDGE_ENTRIES[classIndex], detection.detection.name, imageFile)
+                    assertTrue(detection.detection.confidence >= 0.90f, "$imageFile: ${detection.detection.confidence}")
                 }
             }
         }

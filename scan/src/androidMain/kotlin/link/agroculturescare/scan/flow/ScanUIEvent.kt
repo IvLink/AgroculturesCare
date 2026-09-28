@@ -1,11 +1,13 @@
 package link.agroculturescare.scan.flow
 
-import link.agroculturescare.scan.domain.DetectedDisease
+import link.agroculturescare.scan.domain.LeafDetectionResult
 
 sealed interface ScanUIEvent {
-    data class OnFrameAnalyzed(val detection: DetectedDisease?) : ScanUIEvent
+    data class OnFrameAnalyzed(val result: LeafDetectionResult) : ScanUIEvent
     data class OnAnalysisFailed(val error: Throwable) : ScanUIEvent
-    data object OnConfirmDetection : ScanUIEvent
-    data object OnDismissDetection : ScanUIEvent
-    data object OnDismissError : ScanUIEvent
+    data class OnCameraFailed(val error: Throwable) : ScanUIEvent
+    data object OnConfirmCandidate : ScanUIEvent
+    data object OnRetryCamera : ScanUIEvent
+    data object OnStopScanning : ScanUIEvent
+    data object OnResetScan : ScanUIEvent
 }

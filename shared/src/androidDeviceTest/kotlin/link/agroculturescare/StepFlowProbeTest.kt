@@ -1,9 +1,11 @@
 package link.agroculturescare
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.test.assertTrue
+import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.dose.formatDose
@@ -50,6 +52,45 @@ private const val DEFAULT_DISEASE = "вершинная гниль"
 @Probe
 @RunWith(AndroidJUnit4::class)
 class StepFlowProbeTest {
+
+    /** Эталонная метка classifier → тот же запрос, что DiagnosisViewModel → локальный RAG/Gemma. */
+    @Test
+    fun diagnosesClassifierLateBlightLocally() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val label = "Фитофтороз (фитофторозная гниль) пасленовых"
+        val configModule = module {
+            single<Context> { context }
+            single { rerankModeOf(RERANK_MODE) }
+            single { llmBackendOf(LLM_BACKEND) }
+        }
+        val koin = koinApplication {
+            modules(configModule, coreModule, ragModule)
+        }.koin
+
+        koin.get<PrepareKnowledgeUseCase>().execute(Unit).getOrThrow()
+        val engine = koin.get<GemmaEngine>()
+        try {
+            val query = QueryBuilder.diagnosisQuery(label)
+            val startedAt = SystemClock.elapsedRealtime()
+            val answer = koin.get<AskKnowledgeUseCase>()
+                .execute(AskKnowledgeParams(query = query))
+                .getOrThrow()
+            val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+
+            assertTrue(answer.documents.isNotEmpty(), "Справочник ничего не вернул: $query")
+            assertEquals(label, answer.documents.first().title, "Первая запись должна совпадать с меткой")
+            assertTrue(answer.text.isNotBlank(), "Gemma не выдала ответ")
+            println("REFERENCE_RAG query=$query elapsed_ms=$elapsedMs")
+            println("REFERENCE_RAG first=${answer.documents.first().title}")
+            println("REFERENCE_RAG answer=${answer.text.take(1000)}")
+        } finally {
+            try {
+                engine.close()
+            } finally {
+                koin.get<VectorStore>().close()
+            }
+        }
+    }
 
     @Test
     fun walksThroughAllThreeSteps() = runBlocking {

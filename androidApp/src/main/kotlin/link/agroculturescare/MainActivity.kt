@@ -19,7 +19,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import link.agroculturescare.scan.ScanAnalyzerFactory
 import link.agroculturescare.scan.ScanCameraPreview
+import link.agroculturescare.scan.ScanCaptureButton
+import link.agroculturescare.scan.ScanFeedback
 import link.agroculturescare.scan.flow.ScanEffect
+import link.agroculturescare.scan.flow.ScanUIEvent
 import link.agroculturescare.scan.flow.ScanViewModel
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -79,7 +82,13 @@ class MainActivity : ComponentActivity() {
 
             MainScreen(
                 diagnosis = diagnosis,
-                onDiagnosisUIEvent = diagnosisViewModel::onUIEvent,
+                onDiagnosisUIEvent = { event ->
+                    if (event is DiagnosisUIEvent.OnDiagnose || event == DiagnosisUIEvent.OnReset) {
+                        if (imageAnalyzerDelegate.isInitialized()) imageAnalyzer.cancelCapture()
+                        scanViewModel.onUIEvent(ScanUIEvent.OnResetScan)
+                    }
+                    diagnosisViewModel.onUIEvent(event)
+                },
                 agent = agent,
                 onAgentUIEvent = agentViewModel::onUIEvent,
                 cameraPreview = {
@@ -92,7 +101,24 @@ class MainActivity : ComponentActivity() {
                     } else {
                         ScanPlaceholder()
                     }
-                }
+                },
+                cameraAction = if (hasCameraPermission) {
+                    { centerYFraction ->
+                        ScanCaptureButton(
+                            viewState = scan,
+                            onCaptureRequested = {
+                                scanViewModel.onCaptureRequested {
+                                    imageAnalyzer.requestCapture(centerYFraction)
+                                }
+                            },
+                        )
+                    }
+                } else null,
+                cameraFeedback = if (hasCameraPermission) {
+                    {
+                        ScanFeedback(viewState = scan, onUIEvent = scanViewModel::onUIEvent)
+                    }
+                } else null
             )
         }
     }

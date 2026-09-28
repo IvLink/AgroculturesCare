@@ -1,88 +1,170 @@
 package link.agroculturescare.scan.flow
 
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlinx.coroutines.withTimeoutOrNull
 import link.agroculturescare.scan.domain.DetectedDisease
-import link.agroculturescare.scan.domain.DetectionStabilizer
+import link.agroculturescare.scan.domain.LeafDetectionResult
 import org.junit.Test
 
 internal class ScanViewModelTest {
+    private val viewModel by lazy { ScanViewModel() }
+
     @Test
-    fun exposesCandidateOnlyAfterThreeMatchingFrames() {
-        val viewModel = ScanViewModel(DetectionStabilizer(requiredMatches = 3))
-        val detection = DetectedDisease("Фитофтороз", 0.95f)
+    fun whenCapturePressedTwiceThenOnlyOneFrameIsRequested() {
+        var requests = 0
+        viewModel.onCaptureRequested { requests++; true }
+        viewModel.onCaptureRequested { requests++; true }
 
-        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(detection))
-        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(detection))
-        assertNull(viewModel.viewState.value.candidate)
-
-        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(detection))
-        assertEquals(detection, viewModel.viewState.value.candidate)
+        assertEquals(1, requests)
+        assertEquals(ScanStatus.Capturing, viewModel.viewState.value.status)
     }
 
     @Test
-    fun resetsSequenceAfterMismatchAndEmptyResult() {
-        val viewModel = ScanViewModel(DetectionStabilizer(requiredMatches = 2))
-        val bacterial = DetectedDisease("Бактериальная пятнистость", 0.95f)
-        val lateBlight = DetectedDisease("Фитофтороз", 0.96f)
+    fun whenDiseaseArrivesThenDiagnosisStartsOnceAndLaterFramesAreIgnored() = runBlocking {
+        val enabled = ScanViewModel(automaticDiagnosisEnabled = true)
+        val disease = DetectedDisease("Фитофтороз", 0.95f)
+        enabled.onCaptureRequested { true }
+        enabled.onUIEvent(ScanUIEvent.OnFrameAnalyzed(LeafDetectionResult.Disease(disease)))
+        enabled.onUIEvent(ScanUIEvent.OnFrameAnalyzed(LeafDetectionResult.Healthy))
+        enabled.onCaptureRequested { error("Повторный запрос не допускается") }
 
-        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(bacterial))
-        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(lateBlight))
-        assertNull(viewModel.viewState.value.candidate)
-        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(null))
-        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(lateBlight))
-
-        assertNull(viewModel.viewState.value.candidate)
+        assertEquals(ScanStatus.Diagnosing, enabled.viewState.value.status)
+        assertEquals(ScanEffect.DiagnoseDisease(disease.name), enabled.effects.first())
     }
 
     @Test
-    fun confirmationClearsStateAndEmitsDiagnosisEffect() = runBlocking {
-        val viewModel = ScanViewModel(DetectionStabilizer(requiredMatches = 1))
-        val detection = DetectedDisease("Фитофтороз", 0.96f)
-        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(detection))
-        val effect = async(start = CoroutineStart.UNDISPATCHED) { viewModel.effects.first() }
+    fun whenDefaultCameraPredictsDiseaseThenNoRagIsStarted() = runBlocking {
+        val disease = DetectedDisease("Фитофтороз", 0.999f)
+        viewModel.onCaptureRequested { true }
+        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(LeafDetectionResult.Disease(disease)))
+        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(LeafDetectionResult.Disease(disease)))
 
-        viewModel.onUIEvent(ScanUIEvent.OnConfirmDetection)
+        assertEquals(ScanStatus.Candidate, viewModel.viewState.value.status)
+        assertEquals(disease, viewModel.viewState.value.candidate)
+        assertEquals(null, withTimeoutOrNull(100) { viewModel.effects.first() })
 
-        assertEquals(ScanEffect.DiagnoseDisease(detection.name), effect.await())
-        assertEquals(ScanViewState(), viewModel.viewState.value)
+        viewModel.onCaptureRequested { true }
+        assertEquals(ScanStatus.Capturing, viewModel.viewState.value.status)
+        assertEquals(null, viewModel.viewState.value.candidate)
     }
 
     @Test
-    fun effectEmittedBeforeCollectionRemainsBuffered() = runBlocking {
-        val viewModel = ScanViewModel(DetectionStabilizer(requiredMatches = 1))
-        val detection = DetectedDisease("Фитофтороз", 0.96f)
-        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(detection))
+    fun whenCandidateIsConfirmedThenExactlyOneRagEventIsSent() = runBlocking {
+        val disease = DetectedDisease("Фитофтороз", 0.999f)
+        viewModel.onUIEvent(ScanUIEvent.OnConfirmCandidate)
+        assertEquals(null, withTimeoutOrNull(100) { viewModel.effects.first() })
 
-        viewModel.onUIEvent(ScanUIEvent.OnConfirmDetection)
+        viewModel.onCaptureRequested { true }
+        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(LeafDetectionResult.Disease(disease)))
+        assertEquals(ScanStatus.Candidate, viewModel.viewState.value.status)
+        viewModel.onUIEvent(ScanUIEvent.OnConfirmCandidate)
+        viewModel.onUIEvent(ScanUIEvent.OnConfirmCandidate)
+        viewModel.onCaptureRequested { error("Нельзя снимать во время запуска RAG") }
 
-        assertEquals(ScanEffect.DiagnoseDisease(detection.name), viewModel.effects.first())
+        assertEquals(ScanStatus.Diagnosing, viewModel.viewState.value.status)
+        assertEquals(null, viewModel.viewState.value.candidate)
+        assertEquals(ScanEffect.DiagnoseDisease(disease.name), viewModel.effects.first())
+        assertEquals(null, withTimeoutOrNull(100) { viewModel.effects.first() })
     }
 
     @Test
-    fun analysisFailureClearsCandidateAndExposesMessage() {
-        val viewModel = ScanViewModel(DetectionStabilizer(requiredMatches = 1))
-        viewModel.onUIEvent(
-            ScanUIEvent.OnFrameAnalyzed(DetectedDisease("Фитофтороз", 0.96f))
-        )
+    fun whenHealthyOrUncertainIsShownThenConfirmationDoesNotStartRag() = runBlocking {
+        for (result in listOf(LeafDetectionResult.Healthy, LeafDetectionResult.Uncertain)) {
+            viewModel.onCaptureRequested { true }
+            viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(result))
+            viewModel.onUIEvent(ScanUIEvent.OnConfirmCandidate)
+        }
+        assertEquals(ScanStatus.Uncertain, viewModel.viewState.value.status)
+        assertEquals(null, withTimeoutOrNull(100) { viewModel.effects.first() })
+    }
 
-        viewModel.onUIEvent(ScanUIEvent.OnAnalysisFailed(IllegalStateException("camera failed")))
+    @Test
+    fun whenFrameRejectedThenRetryCanCaptureAnotherFrame() {
+        viewModel.onCaptureRequested { true }
+        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(LeafDetectionResult.InputRejected(0.1f)))
+        assertEquals(ScanStatus.InputRejected, viewModel.viewState.value.status)
 
-        assertNull(viewModel.viewState.value.candidate)
+        viewModel.onCaptureRequested { true }
+        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(LeafDetectionResult.Healthy))
+
+        assertEquals(ScanStatus.Healthy, viewModel.viewState.value.status)
+    }
+
+    @Test
+    fun whenConfidenceIsInsufficientThenNoDiagnosisIsShown() {
+        viewModel.onCaptureRequested { true }
+        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(LeafDetectionResult.Uncertain))
+        assertEquals(ScanStatus.Uncertain, viewModel.viewState.value.status)
+    }
+
+    @Test
+    fun whenModelIsUnavailableThenUserIsInformed() {
+        viewModel.onCaptureRequested { true }
+        viewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(LeafDetectionResult.ModelUnavailable))
+        assertEquals(ScanStatus.ModelUnavailable, viewModel.viewState.value.status)
+    }
+
+    @Test
+    fun whenCameraFailsThenRetryRebindsAndAllowsNewCapture() {
+        viewModel.onCaptureRequested { true }
+        viewModel.onUIEvent(ScanUIEvent.OnCameraFailed(IllegalStateException("camera failed")))
         assertEquals("camera failed", viewModel.viewState.value.errorMessage)
+        viewModel.onCaptureRequested { error("Не должен запускать, пока ошибка показана") }
+
+        viewModel.onUIEvent(ScanUIEvent.OnRetryCamera)
+        assertEquals(1, viewModel.viewState.value.cameraRetryKey)
+        assertEquals(null, viewModel.viewState.value.errorMessage)
+        viewModel.onCaptureRequested { true }
+        assertEquals(ScanStatus.Capturing, viewModel.viewState.value.status)
     }
 
     @Test
-    fun dismissErrorClearsOnlyTheError() {
-        val viewModel = ScanViewModel()
-        viewModel.onUIEvent(ScanUIEvent.OnAnalysisFailed(IllegalStateException("camera failed")))
+    fun whenAnalyzeFailsThenErrorReplacesProgress() {
+        viewModel.onCaptureRequested { true }
+        viewModel.onUIEvent(ScanUIEvent.OnAnalysisFailed(IllegalStateException("inference failed")))
+        assertEquals(ScanStatus.Idle, viewModel.viewState.value.status)
+        assertEquals("inference failed", viewModel.viewState.value.errorMessage)
+    }
 
-        viewModel.onUIEvent(ScanUIEvent.OnDismissError)
+    @Test
+    fun whenCaptureCannotBeArmedThenProgressIsCleared() {
+        viewModel.onCaptureRequested { false }
+        assertEquals(ScanStatus.Idle, viewModel.viewState.value.status)
+        assertTrue(viewModel.viewState.value.errorMessage?.contains("Камера не готова") == true)
+    }
 
-        assertEquals(null, viewModel.viewState.value.errorMessage)
+    @Test
+    fun whenPreviewStopsThenLateFrameCannotStartDiagnosis() {
+        viewModel.onCaptureRequested { true }
+        viewModel.onUIEvent(ScanUIEvent.OnStopScanning)
+        viewModel.onUIEvent(
+            ScanUIEvent.OnFrameAnalyzed(
+                LeafDetectionResult.Disease(DetectedDisease("Фитофтороз", 0.95f))
+            )
+        )
+        assertEquals(ScanStatus.Idle, viewModel.viewState.value.status)
+        assertFalse(viewModel.viewState.value.status == ScanStatus.Diagnosing)
+    }
+
+    @Test
+    fun whenDiagnosisScreenResetsThenCameraCanScanAgain() = runBlocking {
+        val enabled = ScanViewModel(automaticDiagnosisEnabled = true)
+        enabled.onCaptureRequested { true }
+        enabled.onUIEvent(
+            ScanUIEvent.OnFrameAnalyzed(
+                LeafDetectionResult.Disease(DetectedDisease("Фитофтороз", 0.95f))
+            )
+        )
+        assertEquals(ScanStatus.Diagnosing, enabled.viewState.value.status)
+        enabled.onUIEvent(ScanUIEvent.OnStopScanning)
+        assertEquals(ScanStatus.Diagnosing, enabled.viewState.value.status)
+
+        enabled.onUIEvent(ScanUIEvent.OnResetScan)
+        enabled.onCaptureRequested { true }
+        assertEquals(ScanStatus.Capturing, enabled.viewState.value.status)
     }
 }
