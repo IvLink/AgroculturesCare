@@ -5,16 +5,20 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.agent.AgentProgress
 import link.agroculturescare.agent.di.agentModule
+import link.agroculturescare.agent.model.AgentUseCases
 import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
 import link.agroculturescare.agent.looksLikeUnexecutedToolCall
 import link.agroculturescare.agent.model.AskAgentParams
 import link.agroculturescare.agent.tools.SEARCH_KNOWLEDGE_TOOL
 import link.agroculturescare.core.di.coreModule
+import link.agroculturescare.diagnosis.di.diagnosisModule
+import link.agroculturescare.diagnosis.model.DiagnosisUseCases
 import link.agroculturescare.dose.di.doseModule
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
@@ -66,8 +70,11 @@ class AppWiringTest {
             single { llmBackendOf(LLM_BACKEND) }
         }
         val koin = koinApplication {
-            modules(agentModule, configModule, coreModule, doseModule, ragModule, webSearchModule)
+            modules(agentModule, configModule, coreModule, diagnosisModule, doseModule, ragModule, webSearchModule)
         }.koin
+
+        assertNotNull(koin.getOrNull<DiagnosisUseCases>(), "Диагноз должен получать свой агрегат из графа")
+        assertNotNull(koin.getOrNull<AgentUseCases>(), "Агент должен получать свой агрегат из графа")
 
         /*
          * VectorStore тут продовый, с продовым именем базы, и это осознанно: подменять его на

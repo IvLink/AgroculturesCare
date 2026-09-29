@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import link.agroculturescare.agent.model.AskAgentParams
-import link.agroculturescare.core.usecase.UseCase
+import link.agroculturescare.agent.model.AgentUseCases
 
 /** Как часто пересчитывается «сколько уже думает» и текущая стадия. */
 private const val TICK_MILLIS = 1000L
@@ -21,15 +21,13 @@ private const val TICK_MILLIS = 1000L
 /**
  * Состояние экрана AgroAI: индексация справочника на первом запуске, вопрос, ответ.
  *
- * Use case'ы приходят ПРОВАЙДЕРАМИ, а не готовыми объектами, и это не украшательство. Сборка
+ * Use case'ы находятся в ленивом AgentUseCases, а не создаются в конструкторе. Сборка
  * `AskAgentUseCase` тянет за собой GemmaEngine (2.6 ГБ, 15 с на GPU-бэкенде), а
  * `PrepareKnowledgeUseCase` — эмбеддер (118 МБ ONNX). ViewModel создаётся на главном потоке, и
- * получи она их через конструктор — приложение открывалось бы в ANR. С провайдером тяжёлое
- * собирается уже внутри корутины, там, где им и место.
+ * получи она их сразу — приложение открывалось бы в ANR. Свойства агрегата разрешаются в фоне.
  */
 class AgentViewModel(
-    private val prepareKnowledge: () -> UseCase<Unit, Boolean>,
-    private val askAgent: () -> UseCase<AskAgentParams, String>,
+    private val useCases: AgentUseCases,
     private val progress: AgentProgressReader
 ) : ViewModel() {
 
@@ -56,7 +54,7 @@ class AgentViewModel(
     private fun prepare() {
         running = viewModelScope.launch {
             _state.value = AgentUiState.PreparingKnowledge
-            _state.value = resolve(prepareKnowledge).execute(Unit)
+            _state.value = resolve { useCases.prepare }.execute(Unit)
                 .fold(
                     onSuccess = {
                         knowledgeReady = true
@@ -90,7 +88,7 @@ class AgentViewModel(
             }
 
             val result = try {
-                resolve(askAgent).execute(AskAgentParams(query = query))
+                resolve { useCases.ask }.execute(AskAgentParams(query = query))
             } finally {
                 ticker.cancel()
             }
@@ -126,9 +124,8 @@ class AgentViewModel(
     }
 
     /**
-     * Сборка use case'а — это загрузка модели, а `viewModelScope` работает на главном потоке.
-     * Провайдер сам по себе от ANR не спасает: он лишь откладывает загрузку, а выполнить её всё
-     * равно надо там, где блокировка никому не мешает.
+     * Получение ленивого свойства агрегата может загрузить модель. `viewModelScope` работает на
+     * Main, поэтому читаем свойство на рабочем dispatcher, до вызова execute().
      */
     private suspend fun <T> resolve(provider: () -> T): T = withContext(Dispatchers.Default) { provider() }
 

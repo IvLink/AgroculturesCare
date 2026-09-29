@@ -9,9 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import link.agroculturescare.agent.AgentProgress
 import link.agroculturescare.agent.WebSearchCitations
 import link.agroculturescare.agent.data.repository.AgroAgentRepositoryImpl
+import link.agroculturescare.agent.domain.AgentUseCasesImpl
 import link.agroculturescare.AgentProgressReader
 import link.agroculturescare.agent.domain.repository.AgroAgentRepository
 import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
+import link.agroculturescare.agent.model.AgentUseCases
 import link.agroculturescare.agent.llm.LiteRtLmClient
 import link.agroculturescare.agent.llm.LiteRtLmProvider
 import link.agroculturescare.agent.llm.gemma4E2B
@@ -21,6 +23,8 @@ import link.agroculturescare.agent.tools.WebSearchTool
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.web.domain.usecase.SearchWebUseCase
+import org.koin.core.module.dsl.factoryOf
+import org.koin.dsl.bind
 import org.koin.dsl.module
 
 /**
@@ -70,6 +74,7 @@ internal val AGENT_SYSTEM_PROMPT = """
  * лишняя итерация — это реально потерянные секунды и батарея.
  */
 val agentModule = module {
+    factoryOf(::AgentUseCasesImpl) bind AgentUseCases::class
     single { LiteRtLmClient(get()) }
     single { AgentProgress() }
     single<AgentProgressReader> { get<AgentProgress>() }

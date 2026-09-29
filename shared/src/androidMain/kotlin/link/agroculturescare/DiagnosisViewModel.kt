@@ -17,16 +17,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import link.agroculturescare.core.usecase.UseCase
+import link.agroculturescare.diagnosis.model.DiagnosisUseCases
 import link.agroculturescare.dose.formatDose
 import link.agroculturescare.dose.model.CalculateDoseParams
-import link.agroculturescare.dose.model.DoseCalculation
 import link.agroculturescare.query.QueryBuilder
 import link.agroculturescare.rag.model.AskKnowledgeParams
-import link.agroculturescare.rag.model.KnowledgeAnswer
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.web.model.SearchWebParams
-import link.agroculturescare.web.model.WebSearchResult
 
 private const val TICK_MILLIS = 1000L
 
@@ -49,15 +46,12 @@ private const val NO_PRODUCTS_FOR_VIRUS =
  *
  * Обращение к модели за весь сценарий одно — на шаге 1. Шаг 2 это HTTP-запрос, шаг 3 арифметика.
  *
- * Use case'ы приходят провайдерами по той же причине, что и в [AgentViewModel]: их сборка тянет
- * GemmaEngine и эмбеддер, а ViewModel создаётся на главном потоке.
+ * Use case'ы лениво доступны через [DiagnosisUseCases]. Их сборка тянет GemmaEngine и эмбеддер:
+ * свойства агрегата разрешаются на рабочем dispatcher, а не при создании ViewModel на Main.
  */
 class DiagnosisViewModel(
     private val saved: SavedStateHandle,
-    private val prepareKnowledge: () -> UseCase<Unit, Boolean>,
-    private val askKnowledge: () -> UseCase<AskKnowledgeParams, KnowledgeAnswer>,
-    private val searchWeb: () -> UseCase<SearchWebParams, List<WebSearchResult>>,
-    private val calculateDose: () -> UseCase<CalculateDoseParams, DoseCalculation>
+    private val useCases: DiagnosisUseCases
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(DiagnosisUiState())
@@ -124,7 +118,7 @@ class DiagnosisViewModel(
     private fun prepare() {
         running = viewModelScope.launch {
             _state.value = DiagnosisUiState(busy = Busy.PreparingKnowledge)
-            resolve(prepareKnowledge).execute(Unit)
+            resolve { useCases.prepare }.execute(Unit)
                 .onSuccess {
                     knowledgeReady = true
                     _state.update { it.copy(busy = null) }
@@ -140,7 +134,7 @@ class DiagnosisViewModel(
 
         running = step(Busy.Diagnosing) {
             _state.value = DiagnosisUiState(busy = Busy.Diagnosing, disease = name)
-            val answer = resolve(askKnowledge)
+            val answer = resolve { useCases.ask }
                 .execute(AskKnowledgeParams(query = QueryBuilder.diagnosisQuery(name)))
                 .getOrThrow()
             documents = answer.documents
@@ -157,7 +151,8 @@ class DiagnosisViewModel(
         }
 
         running = step(Busy.SearchingProducts) {
-            val results = resolve(searchWeb).execute(SearchWebParams(query = query)).getOrThrow()
+            val results = resolve { useCases.search }
+                .execute(SearchWebParams(query = query)).getOrThrow()
             _state.update { current ->
                 current.copy(
                     busy = null,
@@ -180,7 +175,7 @@ class DiagnosisViewModel(
         }
 
         running = step(Busy.Calculating) {
-            val result = resolve(calculateDose).execute(
+            val result = resolve { useCases.calculate }.execute(
                 CalculateDoseParams(
                     areaValue = area,
                     areaUnit = areaUnit,
@@ -231,8 +226,8 @@ class DiagnosisViewModel(
     }
 
     /**
-     * Сборка use case'а тянет за собой модель, а `viewModelScope` работает на главном потоке.
-     * Провайдер лишь откладывает загрузку — выполнить её надо там, где блокировка никому не мешает.
+     * Получение ленивого свойства UseCases тянет модель; `viewModelScope` работает на Main.
+     * Разрешаем свойство агрегата на рабочем dispatcher до вызова execute().
      */
     private suspend fun <T> resolve(provider: () -> T): T = withContext(Dispatchers.Default) { provider() }
 }
