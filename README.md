@@ -12,6 +12,9 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
     Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
     folder is the appropriate location.
 
+* `:web:model` contains KMP search contracts; Android-only `:web:domain` owns the Serper
+  repository, Ktor client, use case and Koin module. `androidApp` supplies the API-key config.
+
 ### Documentation
 
 - [docs/ml-concepts.md](docs/ml-concepts.md) — **start here.** Every concept this project touches,
@@ -443,7 +446,7 @@ LiteRT-LM turns that into a misleading `Can not find OpenCL library on this devi
 
 ### Web search (Serper)
 
-`shared` uses [Serper.dev](https://serper.dev)'s Google Shopping endpoint for `webSearch`
+`:web:domain` uses [Serper.dev](https://serper.dev)'s Google Shopping endpoint for `webSearch`
 (prices/availability of pest-control products — not Yandex Search, which rejects Ukrainian
 payment verification). The API key is read from `local.properties` (gitignored, never committed)
 and exposed to the app via `BuildConfig.SERPER_API_KEY` (see `androidApp/build.gradle.kts`,
@@ -456,6 +459,9 @@ SERPER_API_KEY=your-key-here
 
 Without a key the app still builds — `WebSearchRepository` fails with a clear message only when
 `webSearch` is actually called.
+Offline HTTP-mapping tests now run in `:web:domain:testAndroidHostTest`; the isolated device
+test uses a Ktor MockEngine. The live Serper device test is skipped unless an explicit API key is
+passed to the instrumentation runner.
 
 ---
 

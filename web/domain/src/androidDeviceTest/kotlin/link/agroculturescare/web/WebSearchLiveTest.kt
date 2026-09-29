@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import link.agroculturescare.web.data.repository.WebSearchRepositoryImpl
 import link.agroculturescare.web.model.SerperConfig
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -22,7 +23,7 @@ import org.junit.runner.RunWith
  *
  * adb shell am instrument -w -e serperApiKey <ключ> -e class \
  *   link.agroculturescare.web.WebSearchLiveTest \
- *   link.agroculturescare.shared.test/androidx.test.runner.AndroidJUnitRunner
+ *   link.agroculturescare.web.domain.test/androidx.test.runner.AndroidJUnitRunner
  *
  * Не гоняется в обычном testAndroidHostTest/CI — сеть и реальный оплачиваемый API-лимит.
  */
@@ -32,9 +33,7 @@ class WebSearchLiveTest {
     @Test
     fun findsRealShoppingResultsForFungicideQuery() = runBlocking {
         val apiKey = InstrumentationRegistry.getArguments().getString("serperApiKey")
-        check(!apiKey.isNullOrBlank()) {
-            "Передай ключ через -e serperApiKey <ключ> (см. doc-комментарий класса)."
-        }
+        assumeTrue("Живой тест выполняется только с -e serperApiKey <ключ>", !apiKey.isNullOrBlank())
 
         val client = HttpClient(CIO) {
             install(ContentNegotiation) {
@@ -46,7 +45,7 @@ class WebSearchLiveTest {
                 socketTimeoutMillis = 15_000L
             }
         }
-        val repository = WebSearchRepositoryImpl(client, SerperConfig(apiKey = apiKey))
+        val repository = WebSearchRepositoryImpl(client, SerperConfig(apiKey = apiKey.orEmpty()))
 
         val results = repository.search(query = "фунгицид фитофтороз купить", recency = null, maxResults = 5)
 

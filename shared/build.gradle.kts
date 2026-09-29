@@ -130,18 +130,16 @@ kotlin {
     
     sourceSets {
         androidMain.dependencies {
-            implementation(project(":core"))
-            implementation(project(":vectorstore"))
+             implementation(project(":core"))
+             implementation(project(":vectorstore"))
+             implementation(project(":web:model"))
+             implementation(project(":web:domain"))
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
             implementation(libs.koin.core)
-            implementation(libs.onnxruntime.android)
-            implementation(libs.litertlm.android)
-            implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.cio)
-            implementation(libs.ktor.client.contentNegotiation)
-            implementation(libs.ktor.serialization.kotlinxJson)
-            implementation(libs.koog.agents)
+             implementation(libs.onnxruntime.android)
+             implementation(libs.litertlm.android)
+             implementation(libs.koog.agents)
             /*
              * SavedStateHandle: пошаговый экран восстанавливается после того, как систему убила
              * память. См. DiagnosisViewModel — переход по ссылке магазина открывает Chrome, и
@@ -165,8 +163,7 @@ kotlin {
         }
         getByName("androidHostTest") {
             dependencies {
-                implementation(libs.ktor.client.mock)
-                // На host-тестах org.json из android.jar — заглушка, бросающая исключение;
+                 // На host-тестах org.json из android.jar — заглушка, бросающая исключение;
                 // настоящая реализация нужна, чтобы разбирать tokenizer.json в тестах.
                 implementation(libs.json)
             }
@@ -175,9 +172,14 @@ kotlin {
             kotlin.srcDir(generateTestSecrets)
             dependencies {
                 implementation(libs.kotlin.test)
-                implementation(libs.junit)
-                implementation(libs.androidx.testExt.junit)
-                implementation(libs.androidx.test.runner)
+                 implementation(libs.junit)
+                 implementation(libs.androidx.testExt.junit)
+                 implementation(libs.androidx.test.runner)
+                 // AgentEvalTest собирает собственный HTTP-клиент только внутри instrumented tests.
+                 implementation(libs.ktor.client.core)
+                 implementation(libs.ktor.client.cio)
+                 implementation(libs.ktor.client.contentNegotiation)
+                 implementation(libs.ktor.serialization.kotlinxJson)
             }
         }
     }

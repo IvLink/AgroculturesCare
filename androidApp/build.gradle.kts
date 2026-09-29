@@ -14,8 +14,10 @@ kotlin {
 }
 dependencies {
     implementation(project(":core"))
-    implementation(project(":shared"))
     implementation(project(":scan"))
+    implementation(project(":shared"))
+    implementation(project(":web:domain"))
+    implementation(project(":web:model"))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
