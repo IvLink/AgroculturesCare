@@ -74,7 +74,7 @@ private const val MAX_OUTPUT_TOKENS = 512
  * Если окно снова понадобится расширить, поднимать надо ИЗМЕРЯЯ: цена линейна и составляет
  * примерно 440 КБ на токен.
  */
-internal const val MAX_CONTEXT_TOKENS = 4096
+const val MAX_CONTEXT_TOKENS = 4096
 
 /**
  * temperature = 0: детерминированная генерация. Для агента это не вкусовщина — от неё напрямую

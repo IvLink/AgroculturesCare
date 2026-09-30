@@ -9,6 +9,7 @@ plugins {
 dependencies {
     implementation(project(":core"))
     implementation(project(":dose:domain"))
+    implementation(project(":rag:domain"))
     implementation(project(":scan"))
     implementation(project(":shared"))
     implementation(project(":web:domain"))

@@ -940,7 +940,7 @@ septoria, target spot, yellow leaf curl virus, tomato mosaic virus, `healthy` (�
 а расположенный там же **свободный вопрос** — в другой путь через Koog Agent.
 
 **6. База знаний до первого вопроса.** Markdown находится в APK как
-`shared/src/androidMain/assets/bolezni-tomat.md`. При первом запуске `PrepareKnowledgeUseCase`
+`rag/domain/src/androidMain/assets/bolezni-tomat.md`. При первом запуске `PrepareKnowledgeUseCase`
 читает его, `MarkdownChunker` делит заголовки `##` (запись) и `###` (раздел) на фрагменты и
 сохраняет `title`, `section` и текст. Для каждого фрагмента `MultilingualE5Embedder.embedPassage`
 добавляет префикс `"passage: "`, токенизирует строку локальным `tokenizer.json`, пропускает через

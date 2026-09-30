@@ -21,7 +21,7 @@ from pypdf import PdfReader
 from tokenizers import Tokenizer
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-TOKENIZER = PROJECT_ROOT / "shared" / "src" / "androidMain" / "assets" / "tokenizer.json"
+TOKENIZER = PROJECT_ROOT / "rag" / "domain" / "src" / "androidMain" / "assets" / "tokenizer.json"
 DOCUMENT = PROJECT_ROOT / "shared" / "src" / "androidDeviceTest" / "assets" / "bolezni-tomat.pdf"
 
 # Те же параметры нарезки, что у приложения (TextChunker.kt).

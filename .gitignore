@@ -50,7 +50,7 @@ google-services.json
 *.hprof
 
 # Tokenizer for the embedder and the reranker (17 MB, too large for git — see README)
-shared/src/androidMain/assets/tokenizer.json
+rag/domain/src/androidMain/assets/tokenizer.json
 # LiteRT-LM Gemma model (too large for git, see README "On-device LLM")
 /model/
 # Project planning doc, not part of the codebase

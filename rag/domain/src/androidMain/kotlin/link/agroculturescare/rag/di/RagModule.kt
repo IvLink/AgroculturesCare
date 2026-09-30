@@ -25,7 +25,7 @@ import org.koin.dsl.module
 
 /**
  * MultilingualE5Embedder/VectorStore/GemmaEngine/BgeReranker держат нативные ресурсы (ONNX-сессия,
- * ObjectBox BoxStore, LiteRT-LM Engine+Conversation, PDFBox resource loader) — single, а не factory,
+ * ObjectBox BoxStore, LiteRT-LM Engine+Conversation, Markdown loader) — single, а не factory,
  * чтобы не пересоздавать их на каждую инъекцию (см. logic-koin-feature-wiring: factoryOf — дефолт
  * для дешёвых/stateless биндингов, для тяжёлых ресурсов нужен single).
  * RagRepositoryImpl регистрируется один раз и привязывается к узким domain-портам ниже.
@@ -50,7 +50,7 @@ internal val ragDataModule: Module.() -> Unit = {
  * репозиторий заново в каждом тесте значит рисковать тем, что тест проверяет не ту конфигурацию,
  * которая пойдёт в приложение.
  */
-internal val ragRepositoryModule: Module.() -> Unit = {
+val ragRepositoryModule: Module.() -> Unit = {
     /*
      * getOrNull, а не get: режим кладёт в граф приложение (ConfigModule читает его из
      * local.properties), а инструментированные тесты shared собирают граф сами. Умолчание —
@@ -77,7 +77,7 @@ internal val ragRepositoryModule: Module.() -> Unit = {
     single<KnowledgeAnswerRepository> { get<RagRepositoryImpl>() }
 }
 
-internal val ragDomainModule: Module.() -> Unit = {
+val ragDomainModule: Module.() -> Unit = {
     single { KnowledgePreparationCoordinator() }
     factory {
         PrepareKnowledgeUseCase(

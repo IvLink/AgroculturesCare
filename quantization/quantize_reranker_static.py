@@ -37,7 +37,7 @@ SOURCE = PROJECT_ROOT / "model" / "reranker" / "fp32" / "model.onnx"
 PREPROCESSED = PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_preprocessed.onnx"
 TARGET = PROJECT_ROOT / "model" / "reranker" / "fp32" / "model_static_int8.onnx"
 
-TOKENIZER = PROJECT_ROOT / "shared" / "src" / "androidMain" / "assets" / "tokenizer.json"
+TOKENIZER = PROJECT_ROOT / "rag" / "domain" / "src" / "androidMain" / "assets" / "tokenizer.json"
 DOCUMENT = PROJECT_ROOT / "shared" / "src" / "androidDeviceTest" / "assets" / "bolezni-tomat.pdf"
 
 # Те же параметры нарезки, что у приложения (TextChunker.kt) — калибровка должна видеть ровно то,

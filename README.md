@@ -16,7 +16,10 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
   repository, Ktor client, use case and Koin module. `androidApp` supplies the API-key config.
 * `:dose:model` and `:dose:domain` contain the KMP dose contract, calculation and DI. The shared
   `formatDose` presentation helper remains with its two callers (diagnosis and agent) for now.
-* `:web:model` and `:dose:model` are Kotlin-only KMP libraries with JVM and iOS targets; their
+* `:rag:model` contains Kotlin-only KMP search/answer contracts; Android-only `:rag:domain` owns
+  Markdown loading, indexing, E5/ONNX, ObjectBox integration, reranking, Gemma and their Koin module.
+  Agent and diagnosis still consume those contracts from `:shared` until their flow modules move.
+* `:web:model`, `:dose:model` and `:rag:model` are Kotlin-only KMP libraries with JVM and iOS targets; their
   Android consumers use the JVM variant. Shared Android/KMP Gradle settings and the JVM 17 target
   live in the [build-logic](build-logic/) convention plugins, along with reusable Android
   host/device test setup. `:shared` keeps its own test setup to pass instrumentation arguments.
@@ -292,7 +295,7 @@ needs a separate on-device UI test.
 
 ### On-device embeddings (ONNX)
 
-`shared` uses ONNX Runtime with `intfloat/multilingual-e5-small` for on-device text embeddings
+`:rag:domain` uses ONNX Runtime with `intfloat/multilingual-e5-small` for on-device text embeddings
 (100+ languages, including Russian — replaced `all-MiniLM-L6-v2`, whose tokenizer had zero
 Cyrillic tokens and couldn't do semantic search on Russian text at all). Both files are gitignored,
 but they are delivered differently:
@@ -306,7 +309,7 @@ but they are delivered differently:
   ```
   For instrumented tests the target is the test app: `run-as link.agroculturescare.shared.test`.
 - **Tokenizer** (17 MB) — [tokenizer.json](https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/tokenizer.json)
-  → `shared/src/androidMain/assets/tokenizer.json`, and it stays in `assets`.
+  → `rag/domain/src/androidMain/assets/tokenizer.json`, and it stays in `assets`.
 
 The split is not inconsistency. The model was the one being stored twice: ONNX Runtime needs a file
 path (reading 118 MB into a `ByteArray` crashed the app with `OutOfMemoryError`), so it had to be
@@ -322,13 +325,13 @@ Once the in-app HTTP download exists (Gemma needs it regardless, see the TODO in
 all three models go through it and the question closes.
 
 The tokenizer is SentencePiece Unigram (XLM-RoBERTa-style), not WordPiece — see
-`shared/src/androidMain/kotlin/link/agroculturescare/embeddings/UnigramTokenizer.kt`. E5 models
+`rag/domain/src/androidMain/kotlin/link/agroculturescare/embeddings/UnigramTokenizer.kt`. E5 models
 require prefixing text with `"query: "` or `"passage: "` before embedding — see
 `MultilingualE5Embedder.embedQuery`/`embedPassage`.
 
 ### Cross-encoder reranker (ONNX)
 
-`shared` reranks retrieved chunks with **BAAI/bge-reranker-v2-m3**. Unlike the embedder, a
+`:rag:domain` reranks retrieved chunks with **BAAI/bge-reranker-v2-m3**. Unlike the embedder, a
 cross-encoder sees the query and the passage *together*, which is what separates two entries of
 the same reference book: measured on device, the correct disease scores 0.83 while another
 disease from the same book scores 0.013 for the same question.

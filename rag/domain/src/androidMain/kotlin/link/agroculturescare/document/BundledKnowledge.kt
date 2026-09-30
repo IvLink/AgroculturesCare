@@ -6,7 +6,7 @@ import java.security.MessageDigest
 import link.agroculturescare.rag.domain.repository.KnowledgeSource
 
 /**
- * Справочник, лежащий в assets приложения (shared/src/androidMain/assets).
+ * Справочник, лежащий в assets RAG-модуля (rag/domain/src/androidMain/assets).
  *
  * Markdown, а не PDF: в PDF структуры нет, и разбор её угадывал шестью эвристиками, каждая из
  * которых ошибалась (см. MarkdownChunker). Замер обоих индексов на одних вопросах

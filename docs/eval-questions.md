@@ -4,7 +4,7 @@
 `bolezni-tomat.pdf` и агента с тремя тулами (`AgroKnowledgeTool` — RAG по документу,
 `WebSearchTool` — актуальные цены/наличие, `CalculateDoseTool` — расчёт по площади/дозировке).
 В AgroculturesCare этот набор запускается через `AgentEvalTest` и агента Koog. Текущий источник —
-`shared/src/androidMain/assets/bolezni-tomat.md`: тот же справочник в структурированном Markdown,
+`rag/domain/src/androidMain/assets/bolezni-tomat.md`: тот же справочник в структурированном Markdown,
 индексируемый через `MarkdownChunker`. PDF выше — исторический источник MiniRAG.
 
 ## Только документ (RAG)
