@@ -29,13 +29,18 @@ dependencyResolutionManagement {
 }
 
 include(":androidApp")
+include(":agent:model")
+include(":agent:domain")
+include(":agent:ui-flow")
 include(":shared")
 include(":scan")
 include(":core")
 include(":dose:model")
 include(":dose:domain")
+include(":dose:formatting")
 include(":rag:model")
 include(":rag:domain")
 include(":vectorstore")
+include(":ui-core")
 include(":web:model")
 include(":web:domain")

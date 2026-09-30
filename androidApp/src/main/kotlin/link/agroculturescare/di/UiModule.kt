@@ -1,19 +1,16 @@
 package link.agroculturescare.di
 
-import link.agroculturescare.AgentViewModel
 import link.agroculturescare.DiagnosisViewModel
-import link.agroculturescare.AgentProgressReader
-import link.agroculturescare.agent.model.AgentUseCases
 import link.agroculturescare.diagnosis.model.DiagnosisUseCases
 import link.agroculturescare.scan.flow.ScanViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 /**
- * Единственное место, где UI встречается с графом. Живёт в androidApp, а не в shared, потому что
- * ViewModel к экрану привязывает Android (koin-android), а shared про Android-жизненный цикл не знает.
+ * Оставшаяся регистрация Diagnosis/Scan до их переноса в flow-модули.
+ * AgentViewModel уже регистрируется в :agent:ui-flow.
  *
- * Оба flow получают ленивые агрегаты UseCases: за use case'ами стоят
+ * Diagnosis получает ленивый агрегат UseCases: за use case'ами стоят
  * GemmaEngine (2.6 ГБ) и эмбеддер (118 МБ). ViewModel создаётся на главном потоке, поэтому
  * тяжёлые реализации разрешаются позже, на рабочем dispatcher.
  */
@@ -27,12 +24,6 @@ val uiModule = module {
         DiagnosisViewModel(
             saved = it.get(),
             useCases = get<DiagnosisUseCases>()
-        )
-    }
-    viewModel {
-        AgentViewModel(
-            useCases = get<AgentUseCases>(),
-            progress = get<AgentProgressReader>()
         )
     }
     viewModel { ScanViewModel() }

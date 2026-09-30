@@ -1,0 +1,25 @@
+plugins {
+    id("agro.kotlin.kmp.library")
+    id("agro.kotlin.android.tests")
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeCompiler)
+}
+
+kotlin {
+    android {
+        androidResources {
+            enable = true
+        }
+    }
+    sourceSets {
+        commonMain.dependencies {
+            api(libs.compose.ui)
+        }
+        getByName("androidHostTest") {
+            dependencies {
+                implementation(libs.kotlin.test)
+                implementation(libs.junit)
+            }
+        }
+    }
+}

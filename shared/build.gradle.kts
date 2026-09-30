@@ -121,6 +121,7 @@ kotlin {
         androidMain.dependencies {
             implementation(project(":core"))
             implementation(project(":dose:domain"))
+            implementation(project(":dose:formatting"))
             implementation(project(":dose:model"))
             implementation(project(":rag:domain"))
             implementation(project(":rag:model"))
@@ -129,7 +130,6 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
             implementation(libs.koin.core)
-            implementation(libs.koog.agents)
             /*
              * SavedStateHandle: пошаговый экран восстанавливается после того, как систему убила
              * память. См. DiagnosisViewModel — переход по ссылке магазина открывает Chrome, и
@@ -138,6 +138,8 @@ kotlin {
             implementation(libs.androidx.lifecycle.viewmodelSavedstate)
         }
         commonMain.dependencies {
+            api(project(":agent:ui-flow"))
+            implementation(project(":ui-core"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -154,7 +156,9 @@ kotlin {
         getByName("androidDeviceTest") {
             kotlin.srcDir(generateTestSecrets)
             dependencies {
+                implementation(project(":agent:domain"))
                 implementation(project(":vectorstore"))
+                implementation(libs.koog.agents)
                 implementation(libs.kotlin.test)
                 implementation(libs.junit)
                 implementation(libs.androidx.testExt.junit)

@@ -7,6 +7,8 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":agent:domain"))
+    implementation(project(":agent:ui-flow"))
     implementation(project(":core"))
     implementation(project(":dose:domain"))
     implementation(project(":rag:domain"))

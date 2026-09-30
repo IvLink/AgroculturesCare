@@ -1,5 +1,5 @@
 plugins {
-    id("agro.kotlin.kmp.library")
+    id("agro.kotlin.model")
 }
 
 kotlin {
