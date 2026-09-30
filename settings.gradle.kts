@@ -1,6 +1,7 @@
 rootProject.name = "AgroculturesCare"
 
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             mavenContent {
@@ -31,6 +32,8 @@ include(":androidApp")
 include(":shared")
 include(":scan")
 include(":core")
+include(":dose:model")
+include(":dose:domain")
 include(":vectorstore")
 include(":web:model")
 include(":web:domain")

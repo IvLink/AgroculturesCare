@@ -14,6 +14,12 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
 
 * `:web:model` contains KMP search contracts; Android-only `:web:domain` owns the Serper
   repository, Ktor client, use case and Koin module. `androidApp` supplies the API-key config.
+* `:dose:model` and `:dose:domain` contain the KMP dose contract, calculation and DI. The shared
+  `formatDose` presentation helper remains with its two callers (diagnosis and agent) for now.
+* `:web:model` and `:dose:model` are Kotlin-only KMP libraries with JVM and iOS targets; their
+  Android consumers use the JVM variant. Shared Android/KMP Gradle settings and the JVM 17 target
+  live in the [build-logic](build-logic/) convention plugins, along with reusable Android
+  host/device test setup. `:shared` keeps its own test setup to pass instrumentation arguments.
 
 ### Documentation
 

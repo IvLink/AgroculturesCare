@@ -1,5 +1,4 @@
 import java.util.Properties
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 /*
  * Тот же ключ, что и у приложения (см. androidApp/build.gradle.kts), но приложение получает его
@@ -80,8 +79,7 @@ tasks.matching { it.name == "prepareKotlinIdeaImport" }.configureEach {
 }
 
 plugins {
-    alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.androidMultiplatformLibrary)
+    id("agro.kotlin.kmp.library")
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
@@ -99,15 +97,6 @@ kotlin {
     }
     
     android {
-       namespace = "link.agroculturescare.shared"
-       compileSdk = libs.versions.android.compileSdk.get().toInt()
-       minSdk = libs.versions.android.minSdk.get().toInt()
-    
-       compilerOptions {
-           // koog-agents (serialization-core's typeToken<T>() inline fun) ships bytecode
-           // compiled at a higher JVM target than 11 — inlining it needs a matching target here.
-           jvmTarget = JvmTarget.JVM_17
-       }
        androidResources {
            enable = true
        }
@@ -131,6 +120,8 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
              implementation(project(":core"))
+             implementation(project(":dose:domain"))
+             implementation(project(":dose:model"))
              implementation(project(":vectorstore"))
              implementation(project(":web:model"))
              implementation(project(":web:domain"))
