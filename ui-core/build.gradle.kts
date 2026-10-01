@@ -14,6 +14,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(libs.compose.ui)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
         }
         getByName("androidHostTest") {
             dependencies {

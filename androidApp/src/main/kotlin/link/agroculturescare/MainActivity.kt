@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.ContextCompat
 import link.agroculturescare.agent.flow.AgentViewModel
+import link.agroculturescare.diagnosis.flow.DiagnosisViewModel
 import link.agroculturescare.scan.ScanAnalyzerFactory
 import link.agroculturescare.scan.ScanCameraPreview
 import link.agroculturescare.scan.ScanCaptureButton

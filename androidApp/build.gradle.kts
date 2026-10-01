@@ -10,10 +10,13 @@ dependencies {
     implementation(project(":agent:domain"))
     implementation(project(":agent:ui-flow"))
     implementation(project(":core"))
+    implementation(project(":diagnosis:domain"))
+    implementation(project(":diagnosis:ui-flow"))
     implementation(project(":dose:domain"))
     implementation(project(":rag:domain"))
     implementation(project(":scan"))
     implementation(project(":shared"))
+    implementation(project(":ui-core"))
     implementation(project(":web:domain"))
     implementation(project(":web:model"))
 

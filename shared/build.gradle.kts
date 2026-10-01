@@ -119,26 +119,12 @@ kotlin {
     
     sourceSets {
         androidMain.dependencies {
-            implementation(project(":core"))
-            implementation(project(":dose:domain"))
-            implementation(project(":dose:formatting"))
-            implementation(project(":dose:model"))
-            implementation(project(":rag:domain"))
-            implementation(project(":rag:model"))
-            implementation(project(":web:model"))
-            implementation(project(":web:domain"))
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
-            implementation(libs.koin.core)
-            /*
-             * SavedStateHandle: пошаговый экран восстанавливается после того, как систему убила
-             * память. См. DiagnosisViewModel — переход по ссылке магазина открывает Chrome, и
-             * lowmemorykiller сносит наш процесс (1.4 ГБ RSS) прямо во время просмотра товара.
-             */
-            implementation(libs.androidx.lifecycle.viewmodelSavedstate)
         }
         commonMain.dependencies {
             api(project(":agent:ui-flow"))
+            api(project(":diagnosis:ui-flow"))
             implementation(project(":ui-core"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
@@ -157,8 +143,14 @@ kotlin {
             kotlin.srcDir(generateTestSecrets)
             dependencies {
                 implementation(project(":agent:domain"))
+                implementation(project(":diagnosis:domain"))
+                implementation(project(":dose:domain"))
+                implementation(project(":dose:formatting"))
+                implementation(project(":rag:domain"))
                 implementation(project(":vectorstore"))
+                implementation(project(":web:domain"))
                 implementation(libs.koog.agents)
+                implementation(libs.koin.core)
                 implementation(libs.kotlin.test)
                 implementation(libs.junit)
                 implementation(libs.androidx.testExt.junit)

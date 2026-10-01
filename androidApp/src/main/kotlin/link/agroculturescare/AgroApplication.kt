@@ -3,7 +3,7 @@ package link.agroculturescare
 import android.app.Application
 import link.agroculturescare.di.agentModule
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.diagnosis.di.diagnosisModule
+import link.agroculturescare.di.diagnosisModule
 import link.agroculturescare.di.configModule
 import link.agroculturescare.di.scanModule
 import link.agroculturescare.di.uiModule

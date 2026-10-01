@@ -18,10 +18,13 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
   `:dose:formatting` contains the shared text formatter used by diagnosis and the agent tool.
 * `:rag:model` contains Kotlin-only KMP search/answer contracts; Android-only `:rag:domain` owns
   Markdown loading, indexing, E5/ONNX, ObjectBox integration, reranking, Gemma and their Koin module.
-  Agent consumes it from its domain module; diagnosis remains in `:shared` for now.
+  Agent and diagnosis consume it from their domain modules.
 * `:agent:model` owns the use-case/progress contracts; `:agent:domain` owns Koog, tools and lazy DI;
   `:agent:ui-flow` owns the screen, UI state/actions and Android ViewModel/DI. Its UI layer depends
   on the contracts, not the agent domain. Shared Markdown rendering lives in `:ui-core`.
+* `:diagnosis:model` owns the step/query contracts; `:diagnosis:domain` owns QueryBuilder use cases
+  and lazy wiring; `:diagnosis:ui-flow` owns the screen, state/actions, ViewModel and saved snapshot.
+  `:shared` composes the two feature screens; its domain dependencies are now test-only.
 * `:core` and all feature `:model` modules are Kotlin-only KMP libraries with JVM and iOS targets; their
   Android consumers use the JVM variant. Shared Android/KMP Gradle settings and the JVM 17 target
   live in the [build-logic](build-logic/) convention plugins, along with reusable Android

@@ -1,6 +1,6 @@
 # План рефакторинга: фичи, flow и DI
 
-**Статус:** этап 1 (оба `*UseCases`) и перенос `web`/`dose`/RAG/Agent в Gradle-модули выполнены; Diagnosis и навигация ещё не переносились.
+**Статус:** этап 1 и перенос `web`/`dose`/RAG/Agent/Diagnosis в Gradle-модули выполнены; навигация и flow-scoped владельцы ViewModel ещё впереди.
 **Ветка:** `refactor/feature-flow-modules` от `ba49254`.
 **Граница задачи:** архитектурное разбиение без смены алгоритмов RAG/CV, UI-сценария и контрактов моделей. Доставку моделей из R2 делаем после этого рефакторинга, перед Raspberry Pi; обучаемый `warning` — после накопления размеченных полевых фото.
 
@@ -18,15 +18,17 @@
 
 **Чекпоинт переноса Agent (30.09.2026):** `:agent:model` содержит `AgentUseCases`, параметры, progress reader/state и имена инструментов; Android-only `:agent:domain` — Koog, tools, citations, репозиторий и ленивый aggregate wiring. KMP `:agent:ui-flow` содержит экран/state/actions, `agent.flow.AgentViewModel`, mapper стадии и Koin-регистрацию ViewModel. UI-flow зависит только от model и `:ui-core`, без agent/domain или shared. App собирает domain+UI Koin-модули одной записью. Markdown-рендерер и его тесты вынесены в `:ui-core`; общий текстовый `formatDose` и тест — в Android-only `:dose:formatting`, чтобы tool не зависел от shared или Compose. `:core` переведён в Kotlin-only JVM/iOS KMP: его исходники уже целиком common, а JVM-вариант нужен Kotlin-only agent:model с публичным UseCase-контрактом. Singleton Gemma по-прежнему находится только в RAG. Перенесённые host-тесты Agent, стадии, Markdown и formatter прошли; host-регрессии shared/RAG/web/dose/scan, commonMain metadata Agent, debug APK и lint прошли. На Pixel_10a `AgentViewModelDeviceTest` из нового ui-flow через настоящий Koin UI-модуль прошёл 1/1, Diagnosis smoke — 1/1. Модельные device-пробы пока остаются integration-тестами :shared и компилируются. Владельцем ViewModel пока остаётся Activity; отдельный навигационный EntryPoint/back stack — следующий этап после Diagnosis, а не выполненная часть этого переноса. Полная Koog/Gemma runtime-интеграция на эмуляторе без моделей не запускалась; iOS нативная сборка недоступна на Windows.
 
+**Чекпоинт Diagnosis (01.10.2026):** `:diagnosis:model` содержит контракты шагов и параметры построения товарного запроса; Android-only `:diagnosis:domain` — ленивый агрегат и QueryBuilder за `BuildDiagnosisQueryUseCase`/`BuildProductSearchQueryUseCase`. KMP `:diagnosis:ui-flow` содержит экран, состояние/действия, ViewModel, snapshot и Koin-регистрацию. UI-flow не зависит от domain/shared. Production-зависимости shared на feature-domain удалены; integration-пробы сохраняют их в androidDeviceTest. Snapshot и его ключ сохранены. Host-тесты Diagnosis/Agent/RAG/dose/web/scan/ui-core, commonMain metadata Diagnosis, debug APK и lint прошли. На Pixel_10a Diagnosis 2/2 (шаги через Koin, восстановление документов и отсутствие HTTP при null товарном запросе), Agent 1/1. Реальная Gemma/E5 генерация и нативная iOS-сборка не проверялись. Activity пока остаётся владельцем ViewModel; далее — граница Scan/shared и навигация.
+
 ## 1. Что реально происходит сейчас
 
 | Факт | Текущее место | Следствие |
 | --- | --- | --- |
-| `:shared` ещё держит Diagnosis и переключение экранов; Agent, RAG, Serper, расчёт/форматирование и общий Markdown вынесены | `shared/src/{commonMain,androidMain}`; `agent/{model,domain,ui-flow}`, `ui-core`, `rag`, `web`, `dose` | Agent не зависит от shared; shared подключает только его ui-flow. Следующий срез — Diagnosis. |
+| `:shared` держит переключение экранов и iOS-вход; бизнес-фичи вынесены | `shared/src/commonMain`; `agent`, `diagnosis`, `rag`, `web`, `dose`, `ui-core` | Production shared подключает два ui-flow, а domain нужен только integration-пробам. |
 | `:scan` уже отдельный Android-only модуль | `scan/`; `scan/build.gradle.kts` содержит `implementation(project(":shared"))` | При переносе экранов из `:shared` легко получить цикл `shared ↔ scan`. Сначала разорвать зависимость, проверить фактические imports. |
-| Поисковый RAG вынесен с `model/domain/data/di`, Markdown assets, E5 и Gemma в отдельные Gradle-модули | `rag/model`, `rag/domain` | Agent использует его из своего domain; Diagnosis пока из shared. Gemma-синглтон остаётся один. |
+| Поисковый RAG вынесен с Markdown assets, E5 и Gemma в отдельные Gradle-модули | `rag/model`, `rag/domain` | Agent и Diagnosis используют его из своих domain. Gemma-синглтон остаётся один. |
 | Агент зависит от `SearchKnowledgeUseCase`, `SearchWebUseCase`, `CalculateDoseUseCase` | `agent/di/AgentModule.kt` | Направление зависимостей после разделения: `agent → rag, web, dose`, не наоборот. |
-| Пошаговый диагноз смешивает состояние UI, бизнес-правило выбора товарного запроса и четыре чужих use case | `DiagnosisViewModel.kt`, `DiagnosisSnapshot.kt`, `query/QueryBuilder.kt`, `di/UiModule.kt` | Нужен отдельный `diagnosis`-flow и его `DiagnosisUseCases`. `QueryBuilder` принадлежит бизнес-оркестрации диагноза, не низкоуровневому RAG. |
+| Пошаговый диагноз отделён от правил построения запросов | `diagnosis/ui-flow`, `diagnosis/model`, `diagnosis/domain` | ViewModel управляет UI/snapshot, QueryBuilder вызывается через domain UseCase. |
 | `MainActivity` получает сразу три ViewModel и соединяет `ScanEffect.DiagnoseDisease` с `DiagnosisUIEvent.OnDiagnose` | `androidApp/MainActivity.kt` | Activity знает внутренности разных flow; растёт с каждой фичей. |
 | Сейчас настоящего navigation graph нет: `MainScreen` переключает `agentOpen` локальным `remember` | `shared/commonMain/MainScreen.kt`; `gradle/libs.versions.toml` без навигационной библиотеки | Просто перенести `by viewModel()` внутрь Composable недостаточно: с Activity как `ViewModelStoreOwner` lifecycle останется Activity-scoped. Нужны реальные flow-entry и владельцы back stack. |
 | Lazy-провайдеры в `UiModule` имеют причину | `prepareKnowledge = { get<...>() }` и т. д.; `DiagnosisViewModel.resolve()` переносит вызов на `Dispatchers.Default` | Немедленное разрешение Gemma/E5 из конструктора ViewModel может заблокировать Main/дать ANR. Убрать **четыре лямбды**, сохранив **ленивость и фон**. |
@@ -69,11 +71,13 @@ web:domain -> web:model, core       dose:domain -> dose:model, core
 
 ## 3. `DiagnosisUseCases` вместо четырёх лямбд
 
-Интерфейс в `:diagnosis:model` — ровно четыре **ленивых свойства**, имена по ответственности (без суффикса `UseCase` у свойств):
+Интерфейс в `:diagnosis:model` — четыре исходных шага и два построителя запросов, все свойства ленивые:
 
 ```kotlin
 interface DiagnosisUseCases {
     val prepare: UseCase<Unit, Boolean>
+    val buildDiagnosisQuery: UseCase<String, String>
+    val buildProductQuery: UseCase<BuildProductSearchParams, String?>
     val ask: UseCase<AskKnowledgeParams, KnowledgeAnswer>
     val search: UseCase<SearchWebParams, List<WebSearchResult>>
     val calculate: UseCase<CalculateDoseParams, DoseCalculation>
@@ -94,7 +98,7 @@ class DiagnosisViewModel(
 
 `KoinComponent` допускается **только** в агрегате-wiring, не внутри ViewModel, UseCase или репозитория. `by inject` откладывает создание тяжёлой цепочки до обращения к свойству; `resolve()`/`withContext(Dispatchers.Default)` по-прежнему выполняет это обращение вне Main. Даже `PrepareKnowledgeUseCase` тянет E5/индекс: сам факт `viewModel { DiagnosisViewModel(..., get<DiagnosisUseCases>()) }` должен оставаться дешёвым. В тестах — hand-written fake агрегата с четырьмя свойствами и отдельный Koin-test на lazy resolution (конструирование VM не открывает Gemma/E5). Для `getOrThrow()` внутри ViewModel сохранить обработку ошибок/cancellation. Обновить любые аргументы конструктора в существующих host/device тестах, не менять контракт шагов.
 
-Первый срез объединяет **четыре уже существующих UseCase**. Позже переносим правила `QueryBuilder.diagnosisQuery/productQuery` из ViewModel в собственные domain UseCase (например `BuildDiagnosisQueryUseCase` и `BuildProductSearchQueryUseCase`) и добавляем их в `DiagnosisUseCases`: после физического разделения `ui-flow` не сможет и не должен вызывать реализацию `:diagnosis:domain` напрямую. RAG остаётся универсальным и не получает правила «вирус → переносчик → инсектицид» внутрь себя.
+Первый срез объединил четыре исходных UseCase. При переносе Diagnosis правила QueryBuilder вынесены за `BuildDiagnosisQueryUseCase` и `BuildProductSearchQueryUseCase`; ViewModel получает только их контракты. RAG остаётся универсальным и не получает правила выбора препарата внутрь себя.
 
 ## 4. Владение экраном и переходы между flow
 
@@ -112,7 +116,7 @@ class DiagnosisViewModel(
 2. **Малый вертикальный срез DiagnosisUseCases.** Пока в `:shared` завести модельный контракт и KoinComponent-impl в правильных пакетах, заменить четыре провайдера в `DiagnosisViewModel` одним `val useCases`; обновить `UiModule` и тесты. Verify: `:shared:testAndroidHostTest`, сборка device tests и debug APK; Koin graph resolves lazily off Main, ошибка/отмена/снимок/дозировка не изменились. Это самостоятельный checkpoint до переносов файлов.
 3. **Web и dose — выполнены отдельными срезами.** Модели/use cases/DI и их тесты перенесены; Serper `BuildConfig` остаётся в app, Ktor CIO/ошибка при отсутствии ключа сохранены. В `appComponent` по одному модулю на фичу, прежних дублирующих определений нет.
 4. **RAG и Agent вынесены.** RAG сохраняет Markdown/tokenizer и один Gemma singleton; Agent имеет model/domain/ui-flow и направление `agent → rag/web/dose`, UI → model/ui-core. App собирает один граф. Полные runtime-проверки с установленными моделями остаются частью end-to-end этапа.
-5. **Вынести Diagnosis, `QueryBuilder` и app-shell.** Перенести common UI/snapshot и тесты; общий Markdown уже в `:ui-core`. Убрать зависимость `:scan → :shared` до объявления зависимости app-shell → scan, иначе цикл. Затем flow-entry + навигация и перенос объявления VM из Activity. На каждом промежуточном шаге `settings.gradle.kts`, `build.gradle.kts`, Koin graph и сборка должны оставаться согласованными.
+5. **Diagnosis и QueryBuilder вынесены; дальше app-shell.** Убрать зависимость `:scan → :shared` до подключения app-shell → scan. Затем flow-entry, навигация и перенос владения ViewModel из Activity. Gradle/Koin и сборка должны оставаться согласованными.
 6. **Очистка и end-to-end.** Удалить старые регистрации `uiModule`/дубли ресурсов в shared только после соответствующих миграций; оставить `:shared` как тонкий KMP-корень без реализации бизнес-фич. Прогнать `:shared:testAndroidHostTest`, тесты новых модулей, `:scan:testAndroidHostTest`, `:scan:assembleAndroidDeviceTest`, `:androidApp:assembleDebug :androidApp:lintDebug`; на macOS — iOS-компиляция/симулятор; на POCO F3 — ручной ввод, фото→Candidate→подтверждение→один RAG, Healthy/Uncertain без RAG, восстановление после Chrome, агент, препарат и расчёт. Device-тесты с Gemma запускать по классу/процессу из-за измеренного накопления памяти.
 
 **Готово**, когда Activity ничего не знает о конкретных трёх ViewModel/use cases, в app есть один Koin root, `shared` больше не содержит бизнес-реализации rag/web/dose/agent, Gradle граф ацикличен, тяжёлые ресурсы всё ещё создаются не на Main, iOS UI-заглушка собирается, а прежние телефонные и RAG-сценарии подтверждены тестами и устройством. До согласования плана production-код не менять.
