@@ -8,6 +8,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import link.agroculturescare.BuildConfig
 import link.agroculturescare.scan.AgroImageAnalyzer
 import link.agroculturescare.scan.ScanAnalyzerFactory
+import link.agroculturescare.scan.flow.di.scanUiFlowModule
 import link.agroculturescare.scan.detector.OnnxLeafDetector
 import link.agroculturescare.scan.detector.OnnxTomatoLeafGate
 import link.agroculturescare.scan.detector.TOMATO_MODEL_DIRECTORY
@@ -18,6 +19,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 val scanModule = module {
+    includes(scanUiFlowModule)
     single<ScanAnalyzerFactory> {
         val context = androidContext()
         ScanAnalyzerFactory { onUIEvent ->

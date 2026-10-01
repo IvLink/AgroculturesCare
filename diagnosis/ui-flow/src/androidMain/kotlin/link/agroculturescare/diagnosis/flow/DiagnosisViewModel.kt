@@ -35,6 +35,9 @@ private const val TICK_MILLIS = 1000L
 
 /** Ключ снимка в SavedStateHandle. См. [DiagnosisSnapshot] — зачем снимок вообще нужен. */
 private const val SNAPSHOT_KEY = "diagnosis"
+private const val PENDING_ID = "diagnosis.pendingId"
+private const val PENDING_DISEASE = "diagnosis.pendingDisease"
+private const val COMPLETED_ID = "diagnosis.completedId"
 
 private val SNAPSHOT_FORMAT = Json { ignoreUnknownKeys = true }
 
@@ -70,13 +73,38 @@ class DiagnosisViewModel(
 
     init {
         val restored = restore()
-        if (restored == null) {
+        if (restored == null || saved.get<String>(PENDING_ID) != null) {
             prepare()
         } else {
             documents = restored.documents
             _state.value = restored.toState()
         }
         keepSnapshot()
+    }
+
+    /** Retains the route request until preparation succeeds, and rejects delivery of the same ID twice. */
+    fun onIncomingDiagnosis(requestId: String, disease: String) {
+        if (requestId == saved.get<String>(COMPLETED_ID) || disease.isBlank()) return
+        if (requestId != saved.get<String>(PENDING_ID)) {
+            saved[PENDING_ID] = requestId
+            saved[PENDING_DISEASE] = disease
+        }
+        if (!knowledgeReady && _state.value.busy != Busy.PreparingKnowledge) prepare()
+        deliverPendingDiagnosis()
+    }
+
+    private fun deliverPendingDiagnosis() {
+        if (!knowledgeReady || running?.isActive == true) return
+        val id = saved.get<String>(PENDING_ID) ?: return
+        val disease = saved.get<String>(PENDING_DISEASE) ?: return
+        val work = diagnose(disease) ?: return
+        work.invokeOnCompletion { failure ->
+            if (failure == null && saved.get<String>(PENDING_ID) == id) {
+                saved[COMPLETED_ID] = id
+                saved.remove<String>(PENDING_ID)
+                saved.remove<String>(PENDING_DISEASE)
+            }
+        }
     }
 
     fun onUIEvent(event: DiagnosisUIEvent) {
@@ -128,15 +156,17 @@ class DiagnosisViewModel(
                 .onSuccess {
                     knowledgeReady = true
                     _state.update { it.copy(busy = null) }
+                    running = null
+                    deliverPendingDiagnosis()
                 }
                 .onFailure { failure -> fail(failure) }
         }
     }
 
     /** Шаг 1. [disease] — то, что даст детектор; пока его нет, это текст из поля. */
-    private fun diagnose(disease: String) {
+    private fun diagnose(disease: String): Job? {
         val name = disease.trim()
-        if (name.isEmpty() || !knowledgeReady || running?.isActive == true) return
+        if (name.isEmpty() || !knowledgeReady || running?.isActive == true) return null
 
         running = step(Busy.Diagnosing) {
             _state.value = DiagnosisUiState(busy = Busy.Diagnosing, disease = name)
@@ -147,6 +177,7 @@ class DiagnosisViewModel(
             documents = answer.documents
             _state.update { it.copy(busy = null, diagnosis = answer.text) }
         }
+        return running
     }
 
     /** Шаг 2. Запрос строится из метаданных найденной записи, а не из текста ответа модели. */
@@ -196,6 +227,8 @@ class DiagnosisViewModel(
 
     /** Сброс к вводу болезни. Индексацию не повторяем, если она уже прошла. */
     private fun reset() {
+        saved.remove<String>(PENDING_ID)
+        saved.remove<String>(PENDING_DISEASE)
         running?.cancel()
         running = null
         if (knowledgeReady) _state.value = DiagnosisUiState(busy = null) else prepare()

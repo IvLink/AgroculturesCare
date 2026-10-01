@@ -10,10 +10,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-internal data class CameraFocusBounds(val left: Float, val top: Float, val side: Float)
+data class CameraFocusBounds(val left: Float, val top: Float, val side: Float)
 
 /** Центр свободной зоны между кнопкой камеры и ручным вводом, включая блок статуса. */
-internal fun cameraFocusBounds(
+fun cameraFocusBounds(
     width: Float,
     height: Float,
     topInset: Float,
@@ -30,7 +30,7 @@ internal fun cameraFocusBounds(
 }
 
 @Composable
-internal fun CameraFocusOverlay(frame: CameraFocusBounds, modifier: Modifier = Modifier) {
+fun CameraFocusOverlay(frame: CameraFocusBounds, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         if (frame.side < 1f) return@Canvas
 

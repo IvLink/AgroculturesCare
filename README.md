@@ -24,7 +24,8 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
   on the contracts, not the agent domain. Shared Markdown rendering lives in `:ui-core`.
 * `:diagnosis:model` owns the step/query contracts; `:diagnosis:domain` owns QueryBuilder use cases
   and lazy wiring; `:diagnosis:ui-flow` owns the screen, state/actions, ViewModel and saved snapshot.
-  `:shared` composes the two feature screens; its domain dependencies are now test-only.
+  `:shared` composes the two feature screens and the Navigation graph; its domain dependencies are
+  test-only.
 * `:core` and all feature `:model` modules are Kotlin-only KMP libraries with JVM and iOS targets; their
   Android consumers use the JVM variant. Shared Android/KMP Gradle settings and the JVM 17 target
   live in the [build-logic](build-logic/) convention plugins, along with reusable Android

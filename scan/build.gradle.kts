@@ -14,7 +14,7 @@ kotlin {
 
     sourceSets {
         androidMain.dependencies {
-            implementation(project(":shared"))
+            implementation(project(":ui-core"))
             implementation(project(":core"))
             implementation(libs.kotlinx.coroutines.core)
 
@@ -24,6 +24,9 @@ kotlin {
             implementation(libs.compose.ui)
             implementation(libs.androidx.lifecycle.runtimeCompose)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.koin.compose)
+            implementation(libs.koin.android)
 
             api(libs.androidx.camera.core)
             implementation(libs.androidx.camera.camera2)

@@ -119,10 +119,13 @@ kotlin {
     
     sourceSets {
         androidMain.dependencies {
+            implementation(project(":scan"))
+            implementation(libs.koin.compose)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
         commonMain.dependencies {
+            implementation(libs.androidx.navigation.compose)
             api(project(":agent:ui-flow"))
             api(project(":diagnosis:ui-flow"))
             implementation(project(":ui-core"))
@@ -155,6 +158,9 @@ kotlin {
                 implementation(libs.junit)
                 implementation(libs.androidx.testExt.junit)
                 implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.lifecycle.viewmodelSavedstate)
+                implementation(libs.compose.uiTestJunit4)
+                implementation(libs.androidx.activity.compose)
                 // Остались только прямые вызовы ONNX/LiteRT-LM в instrumented probes.
                 implementation(libs.onnxruntime.android)
                 implementation(libs.litertlm.android)

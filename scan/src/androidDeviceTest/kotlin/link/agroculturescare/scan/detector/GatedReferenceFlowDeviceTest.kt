@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import link.agroculturescare.query.QueryBuilder
 import link.agroculturescare.scan.domain.LeafDetectionResult
 import link.agroculturescare.scan.domain.LeafImage
 import link.agroculturescare.scan.flow.ScanEffect
@@ -79,10 +78,6 @@ class GatedReferenceFlowDeviceTest {
                 )
                 assertEquals(ScanEffect.DiagnoseDisease(LATE_BLIGHT_ENTRY), effect)
                 assertNull(withTimeoutOrNull(200) { diseaseViewModel.effects.first() })
-                assertEquals(
-                    "$LATE_BLIGHT_ENTRY: симптомы, возбудитель, условия развития и меры борьбы",
-                    QueryBuilder.diagnosisQuery(effect.disease)
-                )
                 println("REFERENCE_FLOW healthy=no RAG; late_blight=${effect.disease}; one query")
             }
         }

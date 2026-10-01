@@ -6,7 +6,6 @@ import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.di.diagnosisModule
 import link.agroculturescare.di.configModule
 import link.agroculturescare.di.scanModule
-import link.agroculturescare.di.uiModule
 import link.agroculturescare.dose.di.doseModule
 import link.agroculturescare.rag.di.ragModule
 import link.agroculturescare.web.di.webSearchModule
@@ -24,7 +23,6 @@ val appComponent: List<Module> =
         doseModule,
         ragModule,
         scanModule,
-        uiModule,
         webSearchModule
     )
 
