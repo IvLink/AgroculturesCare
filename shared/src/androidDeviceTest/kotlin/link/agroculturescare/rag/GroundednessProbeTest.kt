@@ -9,12 +9,12 @@ import kotlin.test.assertTrue
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.data.repository.RagRepositoryImpl
+import link.agroculturescare.data.repository.RagRepositoryImpl
 import link.agroculturescare.RERANK_MODE
-import link.agroculturescare.rag.rerank.BgeReranker
-import link.agroculturescare.rag.rerank.RerankAvailability
-import link.agroculturescare.rag.rerank.RerankMode
-import link.agroculturescare.rag.retrieval.buildContext
+import link.agroculturescare.rerank.BgeReranker
+import link.agroculturescare.rerank.RerankAvailability
+import link.agroculturescare.rerank.RerankMode
+import link.agroculturescare.retrieval.buildContext
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test
 import org.junit.runner.RunWith

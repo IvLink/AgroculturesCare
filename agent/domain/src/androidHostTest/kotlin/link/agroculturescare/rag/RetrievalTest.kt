@@ -4,10 +4,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import link.agroculturescare.rag.model.RetrievedDocument
-import link.agroculturescare.rag.retrieval.NO_RELEVANT_CONTEXT_MESSAGE
+import link.agroculturescare.retrieval.NO_RELEVANT_CONTEXT_MESSAGE
 import link.agroculturescare.agent.llm.MAX_TOOL_RESULT_CHARS
-import link.agroculturescare.rag.retrieval.buildContext
-import link.agroculturescare.rag.retrieval.capPerSection
+import link.agroculturescare.retrieval.buildContext
+import link.agroculturescare.retrieval.capPerSection
 
 private fun document(
     text: String,

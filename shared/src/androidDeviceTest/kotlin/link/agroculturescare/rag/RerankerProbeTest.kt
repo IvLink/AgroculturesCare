@@ -5,8 +5,8 @@ import link.agroculturescare.Probe
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.system.measureTimeMillis
 import kotlin.test.assertTrue
-import link.agroculturescare.rag.rerank.BgeReranker
-import link.agroculturescare.rag.rerank.RerankCandidate
+import link.agroculturescare.rerank.BgeReranker
+import link.agroculturescare.rerank.RerankCandidate
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -58,7 +58,7 @@ class RerankerProbeTest {
         println("========== RERANKER PROBE ==========")
         println("загрузка модели: ${loadMs}мс")
 
-        val results: List<link.agroculturescare.rag.rerank.RerankResult>
+        val results: List<link.agroculturescare.rerank.RerankResult>
         val scoreMs = measureTimeMillis {
             results = reranker.rerank(
                 query = query,

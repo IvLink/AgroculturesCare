@@ -48,7 +48,7 @@ fun resolveLlmBackend(mode: LlmBackend, openClAvailable: Boolean): LlmBackend = 
  *
  * Отдельная функция рядом с самим перечислением и без единого импорта LiteRT-LM: так её проверяет
  * host-тест, которому не нужны ни устройство, ни модель. Ровно та же схема, что у
- * [link.agroculturescare.rag.rerank.rerankModeOf] — и по той же причине: ошибиться проще всего в
+ * [link.agroculturescare.rerank.rerankModeOf] — и по той же причине: ошибиться проще всего в
  * local.properties, а голый `valueOf` бросает IllegalArgumentException без намёка, где искать.
  */
 fun llmBackendOf(raw: String): LlmBackend =

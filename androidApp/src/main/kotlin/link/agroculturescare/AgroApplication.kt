@@ -7,7 +7,7 @@ import link.agroculturescare.di.diagnosisModule
 import link.agroculturescare.di.configModule
 import link.agroculturescare.di.scanModule
 import link.agroculturescare.dose.di.doseModule
-import link.agroculturescare.rag.di.ragModule
+import link.agroculturescare.di.ragModule
 import link.agroculturescare.web.di.webSearchModule
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin

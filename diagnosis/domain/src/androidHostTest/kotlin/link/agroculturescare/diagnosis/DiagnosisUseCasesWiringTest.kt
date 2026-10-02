@@ -11,8 +11,8 @@ import link.agroculturescare.diagnosis.model.BuildProductSearchParams
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.dose.di.doseModule
 import link.agroculturescare.dose.model.CalculateDoseParams
-import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.domain.usecase.AskKnowledgeUseCase
+import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.web.domain.usecase.SearchWebUseCase
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin

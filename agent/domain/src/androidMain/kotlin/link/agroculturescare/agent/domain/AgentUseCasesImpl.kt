@@ -4,7 +4,7 @@ import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
 import link.agroculturescare.agent.model.AgentUseCases
 import link.agroculturescare.agent.model.AskAgentParams
 import link.agroculturescare.core.usecase.UseCase
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 

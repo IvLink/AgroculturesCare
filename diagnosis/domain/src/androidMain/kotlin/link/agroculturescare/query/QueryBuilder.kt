@@ -149,7 +149,7 @@ object QueryBuilder {
      * гниль плодов и корней». Без этого отсева построитель брал раздел «Переносчик» у соседней
      * записи и на грибную болезнь выдавал инсектицид против белокрылки (замерено вживую).
      *
-     * То же правило, что и [link.agroculturescare.rag.retrieval.keepLeadingEntry] в retrieval, и по
+     * То же правило, что и [link.agroculturescare.retrieval.keepLeadingEntry] в retrieval, и по
      * той же причине: разделы у всех записей называются одинаково, и перепутать их легко.
      */
     private fun leadingEntry(documents: List<RetrievedDocument>): List<RetrievedDocument> {

@@ -6,7 +6,7 @@ import kotlin.test.assertFails
 import link.agroculturescare.agent.di.agentModule
 import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
 import link.agroculturescare.agent.model.AgentUseCases
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module

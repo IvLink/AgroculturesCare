@@ -14,11 +14,11 @@ import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.MAX_CONTEXT_TOKENS
 import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.query.QueryBuilder
-import link.agroculturescare.rag.di.ragModule
-import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.di.ragModule
+import link.agroculturescare.domain.usecase.AskKnowledgeUseCase
+import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.rag.model.AskKnowledgeParams
-import link.agroculturescare.rag.rerank.rerankModeOf
+import link.agroculturescare.rerank.rerankModeOf
 import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.dose.di.doseModule
 import link.agroculturescare.vectorstore.VectorStore

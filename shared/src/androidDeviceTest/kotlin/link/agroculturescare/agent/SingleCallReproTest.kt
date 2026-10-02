@@ -21,8 +21,8 @@ import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.data.repository.RagRepositoryImpl
-import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
+import link.agroculturescare.data.repository.RagRepositoryImpl
+import link.agroculturescare.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test
 import org.junit.runner.RunWith

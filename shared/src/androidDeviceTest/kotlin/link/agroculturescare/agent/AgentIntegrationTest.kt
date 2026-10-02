@@ -24,11 +24,11 @@ import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.RERANK_MODE
-import link.agroculturescare.rag.di.ragRepositoryModule
-import link.agroculturescare.rag.rerank.RerankMode
-import link.agroculturescare.rag.di.ragDomainModule
-import link.agroculturescare.rag.domain.usecase.IndexDocumentUseCase
-import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
+import link.agroculturescare.di.ragRepositoryModule
+import link.agroculturescare.rerank.RerankMode
+import link.agroculturescare.di.ragDomainModule
+import link.agroculturescare.domain.usecase.IndexDocumentUseCase
+import link.agroculturescare.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.rag.model.IndexDocumentParams
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test

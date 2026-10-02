@@ -11,10 +11,10 @@ import link.agroculturescare.SERPER_API_KEY
 import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.query.QueryBuilder
-import link.agroculturescare.rag.di.ragModule
-import link.agroculturescare.rag.domain.repository.KnowledgeSearchRepository
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
-import link.agroculturescare.rag.rerank.rerankModeOf
+import link.agroculturescare.di.ragModule
+import link.agroculturescare.data.repository.RagRepositoryImpl
+import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.rerank.rerankModeOf
 import link.agroculturescare.vectorstore.VectorStore
 import link.agroculturescare.web.model.SerperConfig
 import org.junit.Test
@@ -117,7 +117,7 @@ class DetectorLabelProbeTest {
         }
         val koin = koinApplication { modules(configModule, coreModule, ragModule) }.koin
         koin.get<PrepareKnowledgeUseCase>().execute(Unit).getOrThrow()
-        val repository = koin.get<KnowledgeSearchRepository>()
+        val repository = koin.get<RagRepositoryImpl>()
 
         println("========== МЕТКИ ДЕТЕКТОРА В СПРАВОЧНИКЕ ==========")
         for ((className, candidates) in PLANT_VILLAGE_TOMATO) {

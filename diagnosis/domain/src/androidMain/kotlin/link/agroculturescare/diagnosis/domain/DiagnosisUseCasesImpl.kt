@@ -8,8 +8,8 @@ import link.agroculturescare.diagnosis.domain.usecase.BuildProductSearchQueryUse
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.dose.model.CalculateDoseParams
 import link.agroculturescare.dose.model.DoseCalculation
-import link.agroculturescare.rag.domain.usecase.AskKnowledgeUseCase
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.domain.usecase.AskKnowledgeUseCase
+import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.rag.model.AskKnowledgeParams
 import link.agroculturescare.rag.model.KnowledgeAnswer
 import link.agroculturescare.web.domain.usecase.SearchWebUseCase

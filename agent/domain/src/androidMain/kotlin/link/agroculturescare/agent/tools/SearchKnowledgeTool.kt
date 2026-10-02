@@ -9,7 +9,7 @@ import link.agroculturescare.core.usecase.UseCase
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.rag.model.SearchKnowledgeParams
 import link.agroculturescare.agent.llm.KNOWLEDGE_RESULT_CHARS
-import link.agroculturescare.rag.retrieval.buildContext
+import link.agroculturescare.retrieval.buildContext
 
 @Serializable
 data class SearchKnowledgeArgs(

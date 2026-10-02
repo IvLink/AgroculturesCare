@@ -2,7 +2,7 @@ package link.agroculturescare.di
 
 import link.agroculturescare.BuildConfig
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.rerank.rerankModeOf
+import link.agroculturescare.rerank.rerankModeOf
 import link.agroculturescare.web.model.SerperConfig
 import org.koin.dsl.module
 

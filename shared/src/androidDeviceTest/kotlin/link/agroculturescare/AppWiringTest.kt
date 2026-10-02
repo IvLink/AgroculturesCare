@@ -22,13 +22,11 @@ import link.agroculturescare.diagnosis.model.DiagnosisUseCases
 import link.agroculturescare.dose.di.doseModule
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.di.ragModule
-import link.agroculturescare.rag.domain.repository.KnowledgeAnswerRepository
-import link.agroculturescare.rag.domain.repository.KnowledgeIndexRepository
-import link.agroculturescare.rag.domain.repository.KnowledgeSearchRepository
-import link.agroculturescare.rag.domain.repository.KnowledgeSource
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
-import link.agroculturescare.rag.rerank.rerankModeOf
+import link.agroculturescare.di.ragModule
+import link.agroculturescare.document.BundledKnowledge
+import link.agroculturescare.data.repository.RagRepositoryImpl
+import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.rerank.rerankModeOf
 import link.agroculturescare.vectorstore.VectorStore
 import link.agroculturescare.web.di.webSearchModule
 import link.agroculturescare.web.model.SerperConfig
@@ -81,16 +79,14 @@ class AppWiringTest {
          * временный значило бы проверять не ту конфигурацию. Прогон от прошлого прогона не зависит
          * — снятая отметка заставляет PrepareKnowledgeUseCase стереть индекс и начать заново.
          */
-        koin.get<KnowledgeSource>().forgetIndexed()
+        koin.get<BundledKnowledge>().forgetIndexed()
 
         val prepare = koin.get<PrepareKnowledgeUseCase>()
         assertTrue(prepare.execute(Unit).getOrThrow(), "первый запуск обязан проиндексировать справочник")
 
         val indexedChunks = koin.get<VectorStore>().count()
         assertTrue(indexedChunks > 0, "после индексации база не может быть пустой")
-        assertTrue(koin.get<KnowledgeIndexRepository>().hasIndex())
-        assertSame<Any>(koin.get<KnowledgeIndexRepository>(), koin.get<KnowledgeSearchRepository>())
-        assertSame<Any>(koin.get<KnowledgeIndexRepository>(), koin.get<KnowledgeAnswerRepository>())
+        assertTrue(koin.get<RagRepositoryImpl>().hasIndex())
         assertSame(koin.get<AgentProgress>(), koin.get<AgentProgressReader>())
 
         /*

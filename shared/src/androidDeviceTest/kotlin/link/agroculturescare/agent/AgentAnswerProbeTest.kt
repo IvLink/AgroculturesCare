@@ -16,9 +16,9 @@ import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.dose.di.doseModule
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.di.ragModule
-import link.agroculturescare.rag.domain.usecase.PrepareKnowledgeUseCase
-import link.agroculturescare.rag.rerank.rerankModeOf
+import link.agroculturescare.di.ragModule
+import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
+import link.agroculturescare.rerank.rerankModeOf
 import link.agroculturescare.vectorstore.VectorStore
 import link.agroculturescare.web.di.webSearchModule
 import link.agroculturescare.web.model.SerperConfig

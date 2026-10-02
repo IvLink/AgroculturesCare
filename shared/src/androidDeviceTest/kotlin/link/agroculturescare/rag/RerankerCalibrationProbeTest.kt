@@ -9,9 +9,9 @@ import kotlin.test.assertTrue
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
-import link.agroculturescare.rag.data.repository.RagRepositoryImpl
-import link.agroculturescare.rag.rerank.BgeReranker
-import link.agroculturescare.rag.rerank.RerankCandidate
+import link.agroculturescare.data.repository.RagRepositoryImpl
+import link.agroculturescare.rerank.BgeReranker
+import link.agroculturescare.rerank.RerankCandidate
 import link.agroculturescare.vectorstore.VectorStore
 import org.junit.Test
 import org.junit.runner.RunWith

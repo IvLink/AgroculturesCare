@@ -21,7 +21,7 @@ import link.agroculturescare.agent.tools.CalculateDoseTool
 import link.agroculturescare.agent.tools.SearchKnowledgeTool
 import link.agroculturescare.agent.tools.WebSearchTool
 import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
-import link.agroculturescare.rag.domain.usecase.SearchKnowledgeUseCase
+import link.agroculturescare.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.web.domain.usecase.SearchWebUseCase
 import org.koin.core.module.dsl.factoryOf
 import org.koin.dsl.bind
