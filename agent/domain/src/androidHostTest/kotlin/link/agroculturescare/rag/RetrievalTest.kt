@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.retrieval.NO_RELEVANT_CONTEXT_MESSAGE
-import link.agroculturescare.agent.llm.MAX_TOOL_RESULT_CHARS
+import link.agroculturescare.llm.MAX_TOOL_RESULT_CHARS
 import link.agroculturescare.retrieval.buildContext
 import link.agroculturescare.retrieval.capPerSection
 

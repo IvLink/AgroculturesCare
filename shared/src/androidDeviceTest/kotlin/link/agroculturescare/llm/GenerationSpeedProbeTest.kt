@@ -5,7 +5,7 @@ import com.google.ai.edge.litertlm.ExperimentalFlags
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import link.agroculturescare.LLM_BACKEND
-import link.agroculturescare.agent.di.AGENT_SYSTEM_PROMPT
+import link.agroculturescare.di.AGENT_SYSTEM_PROMPT
 import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith

@@ -1,4 +1,4 @@
-package link.agroculturescare.agent
+package link.agroculturescare
 
 import ai.koog.agents.core.agent.AIAgent
 import ai.koog.agents.core.tools.Tool
@@ -17,19 +17,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import link.agroculturescare.LLM_BACKEND
-import link.agroculturescare.agent.di.AGENT_SYSTEM_PROMPT
-import link.agroculturescare.agent.WebSearchCitations
-import link.agroculturescare.agent.llm.LiteRtLmClient
-import link.agroculturescare.agent.llm.LiteRtLmProvider
-import link.agroculturescare.agent.llm.gemma4E2B
-import link.agroculturescare.agent.tools.CalculateDoseTool
-import link.agroculturescare.agent.tools.SearchKnowledgeTool
-import link.agroculturescare.agent.tools.WebSearchTool
+import link.agroculturescare.di.AGENT_SYSTEM_PROMPT
+import link.agroculturescare.WebSearchCitations
+import link.agroculturescare.llm.LiteRtLmClient
+import link.agroculturescare.llm.LiteRtLmProvider
+import link.agroculturescare.llm.gemma4E2B
+import link.agroculturescare.tools.CalculateDoseTool
+import link.agroculturescare.tools.SearchKnowledgeTool
+import link.agroculturescare.tools.WebSearchTool
 import link.agroculturescare.SERPER_API_KEY
 import link.agroculturescare.core.di.coreModule
 import link.agroculturescare.document.withBundledKnowledge
 import link.agroculturescare.core.error.ExceptionsResolver
-import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
@@ -41,8 +41,8 @@ import link.agroculturescare.domain.usecase.IndexDocumentUseCase
 import link.agroculturescare.domain.usecase.SearchKnowledgeUseCase
 import link.agroculturescare.rag.model.IndexDocumentParams
 import link.agroculturescare.vectorstore.VectorStore
-import link.agroculturescare.web.data.repository.WebSearchRepositoryImpl
-import link.agroculturescare.web.domain.usecase.SearchWebUseCase
+import link.agroculturescare.data.repository.WebSearchRepositoryImpl
+import link.agroculturescare.domain.usecase.SearchWebUseCase
 import link.agroculturescare.web.model.SerperConfig
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -129,7 +129,7 @@ class AgentEvalTest {
         /*
          * Свои цитаты, а не из графа: тест собирает агента руками, и разделять состояние с
          * приложением ему незачем. Ссылки подставляются в ответ здесь же — в приложении это
-         * делает AgroAgentRepository, мимо которого eval идёт.
+         * делает AgroAgentRepositoryImpl, мимо которого eval идёт.
          */
         val citations = WebSearchCitations()
         val tools: MutableList<Tool<*, *>> = mutableListOf(

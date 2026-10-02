@@ -1,11 +1,11 @@
-package link.agroculturescare.dose
+package link.agroculturescare
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.dose.di.doseModule
-import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.di.doseModule
+import link.agroculturescare.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.dose.model.CalculateDoseParams
 import org.junit.Test
 import org.junit.runner.RunWith

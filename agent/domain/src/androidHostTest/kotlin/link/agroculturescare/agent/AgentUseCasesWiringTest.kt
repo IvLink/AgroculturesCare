@@ -1,10 +1,10 @@
-package link.agroculturescare.agent
+package link.agroculturescare
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
-import link.agroculturescare.agent.di.agentModule
-import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
+import link.agroculturescare.di.agentModule
+import link.agroculturescare.domain.usecase.AskAgentUseCase
 import link.agroculturescare.agent.model.AgentUseCases
 import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
 import org.koin.core.context.startKoin

@@ -1,4 +1,4 @@
-package link.agroculturescare.web
+package link.agroculturescare
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -17,8 +17,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import link.agroculturescare.web.data.repository.WebSearchRepositoryImpl
-import link.agroculturescare.web.domain.repository.WebSearchRepository
+import link.agroculturescare.data.repository.WebSearchRepositoryImpl
 import link.agroculturescare.web.model.SerperConfig
 
 private const val SHOPPING_RESPONSE_TEMPLATE = """
@@ -39,7 +38,7 @@ private fun repositoryWith(
     responseBody: String = SHOPPING_RESPONSE_TEMPLATE,
     apiKey: String = "test-key",
     captured: MutableList<HttpRequestData> = mutableListOf()
-): WebSearchRepository {
+): WebSearchRepositoryImpl {
     val engine = MockEngine { request ->
         captured += request
         respond(

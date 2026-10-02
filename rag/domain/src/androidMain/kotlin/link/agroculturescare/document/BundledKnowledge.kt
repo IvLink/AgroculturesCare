@@ -76,7 +76,6 @@ open class BundledKnowledge(
         marker.delete()
     }
 }
-
 internal fun knowledgeStamp(assetName: String, pipelineVersion: Int, markdown: String): String {
     val digest = MessageDigest.getInstance("SHA-256")
         .digest(markdown.toByteArray())

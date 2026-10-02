@@ -9,17 +9,16 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import link.agroculturescare.agent.AgentProgress
-import link.agroculturescare.agent.di.agentModule
+import link.agroculturescare.AgentProgress
+import link.agroculturescare.di.agentModule
 import link.agroculturescare.agent.model.AgentUseCases
-import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
-import link.agroculturescare.agent.looksLikeUnexecutedToolCall
+import link.agroculturescare.domain.usecase.AskAgentUseCase
 import link.agroculturescare.agent.model.AskAgentParams
-import link.agroculturescare.agent.tools.SEARCH_KNOWLEDGE_TOOL
+import link.agroculturescare.tools.SEARCH_KNOWLEDGE_TOOL
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.diagnosis.di.diagnosisModule
+import link.agroculturescare.di.diagnosisModule
 import link.agroculturescare.diagnosis.model.DiagnosisUseCases
-import link.agroculturescare.dose.di.doseModule
+import link.agroculturescare.di.doseModule
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.di.ragModule
@@ -28,7 +27,7 @@ import link.agroculturescare.data.repository.RagRepositoryImpl
 import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.rerank.rerankModeOf
 import link.agroculturescare.vectorstore.VectorStore
-import link.agroculturescare.web.di.webSearchModule
+import link.agroculturescare.di.webSearchModule
 import link.agroculturescare.web.model.SerperConfig
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +39,7 @@ import org.koin.dsl.module
  *
  * Все остальные инструментированные тесты собирают агента руками — и поэтому мимо них прошла
  * ошибка в самой регистрации: `AIAgent(...)` возвращает GraphAIAgent, Koin индексирует определение
- * по классу возвращаемого значения, а AgroAgentRepository просит AIAgent. Граф компилировался,
+ * по классу возвращаемого значения, а AgroAgentRepositoryImpl просит AIAgent. Граф компилировался,
  * тесты были зелёными, а приложение упало бы на первом же вопросе. Единственная защита от такого —
  * поднять граф из продовых модулей и что-нибудь у него попросить.
  *

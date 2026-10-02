@@ -2,9 +2,9 @@ package link.agroculturescare.agent.flow
 
 import link.agroculturescare.AgentStage
 
-import link.agroculturescare.agent.tools.CALCULATE_DOSE_TOOL
-import link.agroculturescare.agent.tools.SEARCH_KNOWLEDGE_TOOL
-import link.agroculturescare.agent.tools.WEB_SEARCH_TOOL
+import link.agroculturescare.tools.CALCULATE_DOSE_TOOL
+import link.agroculturescare.tools.SEARCH_KNOWLEDGE_TOOL
+import link.agroculturescare.tools.WEB_SEARCH_TOOL
 
 /**
  * Инструмент агента -> то, что видит пользователь. null означает «такого инструмента мы не знаем»:

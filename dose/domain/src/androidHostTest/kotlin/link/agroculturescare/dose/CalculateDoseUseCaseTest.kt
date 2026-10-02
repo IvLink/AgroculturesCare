@@ -1,4 +1,4 @@
-package link.agroculturescare.dose
+package link.agroculturescare
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -6,7 +6,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.core.error.DefaultExceptionsResolver
-import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.dose.model.CalculateDoseParams
 
 class CalculateDoseUseCaseTest {

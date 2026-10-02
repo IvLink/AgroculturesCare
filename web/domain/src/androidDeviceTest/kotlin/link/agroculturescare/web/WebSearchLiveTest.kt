@@ -1,4 +1,4 @@
-package link.agroculturescare.web
+package link.agroculturescare
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,7 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import link.agroculturescare.web.data.repository.WebSearchRepositoryImpl
+import link.agroculturescare.data.repository.WebSearchRepositoryImpl
 import link.agroculturescare.web.model.SerperConfig
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
  *
  * adb shell am instrument -w -e serperApiKey <ключ> -e class \
  *   link.agroculturescare.web.WebSearchLiveTest \
- *   link.agroculturescare.web.domain.test/androidx.test.runner.AndroidJUnitRunner
+ *   link.agroculturescare.domain.test/androidx.test.runner.AndroidJUnitRunner
  *
  * Не гоняется в обычном testAndroidHostTest/CI — сеть и реальный оплачиваемый API-лимит.
  */

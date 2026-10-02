@@ -7,7 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
-import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.dose.formatDose
 import link.agroculturescare.dose.model.CalculateDoseParams
 import link.agroculturescare.llm.GemmaEngine
@@ -20,10 +20,10 @@ import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.rag.model.AskKnowledgeParams
 import link.agroculturescare.rerank.rerankModeOf
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.dose.di.doseModule
+import link.agroculturescare.di.doseModule
 import link.agroculturescare.vectorstore.VectorStore
-import link.agroculturescare.web.di.webSearchModule
-import link.agroculturescare.web.domain.usecase.SearchWebUseCase
+import link.agroculturescare.di.webSearchModule
+import link.agroculturescare.domain.usecase.SearchWebUseCase
 import link.agroculturescare.web.model.SearchWebParams
 import link.agroculturescare.web.model.SerperConfig
 import org.junit.Test

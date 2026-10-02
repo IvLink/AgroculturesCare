@@ -1,4 +1,4 @@
-package link.agroculturescare.agent
+package link.agroculturescare
 
 import ai.koog.agents.core.tools.Tool
 import ai.koog.prompt.Prompt
@@ -11,13 +11,13 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.LLM_BACKEND
-import link.agroculturescare.agent.di.AGENT_SYSTEM_PROMPT
-import link.agroculturescare.agent.llm.LiteRtLmClient
-import link.agroculturescare.agent.llm.gemma4E2B
-import link.agroculturescare.agent.tools.CalculateDoseTool
-import link.agroculturescare.agent.tools.SearchKnowledgeTool
+import link.agroculturescare.di.AGENT_SYSTEM_PROMPT
+import link.agroculturescare.llm.LiteRtLmClient
+import link.agroculturescare.llm.gemma4E2B
+import link.agroculturescare.tools.CalculateDoseTool
+import link.agroculturescare.tools.SearchKnowledgeTool
 import link.agroculturescare.core.error.DefaultExceptionsResolver
-import link.agroculturescare.dose.domain.usecase.CalculateDoseUseCase
+import link.agroculturescare.domain.usecase.CalculateDoseUseCase
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf

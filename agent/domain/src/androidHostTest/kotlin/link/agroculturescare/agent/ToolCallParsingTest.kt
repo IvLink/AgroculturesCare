@@ -1,4 +1,4 @@
-package link.agroculturescare.agent
+package link.agroculturescare
 
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.MessagePart
@@ -8,16 +8,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import link.agroculturescare.agent.llm.continuationDelta
-import link.agroculturescare.agent.llm.parseAssistantMessage
-import link.agroculturescare.agent.llm.trimHistory
-import link.agroculturescare.agent.llm.MAX_TOOL_RESULT_CHARS
-import link.agroculturescare.agent.llm.KNOWLEDGE_RESULT_CHARS
-import link.agroculturescare.agent.llm.MEASURED_HEADER_CHARS
-import link.agroculturescare.agent.llm.WEB_RESULT_CHARS
-import link.agroculturescare.agent.llm.announcedButNotCalled
-import link.agroculturescare.agent.llm.historyBudgetChars
-import link.agroculturescare.agent.llm.truncate
+import link.agroculturescare.llm.continuationDelta
+import link.agroculturescare.llm.parseAssistantMessage
+import link.agroculturescare.llm.trimHistory
+import link.agroculturescare.llm.MAX_TOOL_RESULT_CHARS
+import link.agroculturescare.llm.KNOWLEDGE_RESULT_CHARS
+import link.agroculturescare.llm.MEASURED_HEADER_CHARS
+import link.agroculturescare.llm.WEB_RESULT_CHARS
+import link.agroculturescare.llm.announcedButNotCalled
+import link.agroculturescare.llm.historyBudgetChars
+import link.agroculturescare.llm.truncate
 
 private fun toolCallOf(rawText: String): MessagePart.Tool.Call? =
     parseAssistantMessage(rawText, maxCalls = Int.MAX_VALUE).parts.filterIsInstance<MessagePart.Tool.Call>().firstOrNull()

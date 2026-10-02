@@ -1,4 +1,4 @@
-package link.agroculturescare.agent
+package link.agroculturescare
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

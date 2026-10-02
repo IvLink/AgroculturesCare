@@ -1,4 +1,4 @@
-package link.agroculturescare.web
+package link.agroculturescare
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.ktor.client.HttpClient
@@ -16,8 +16,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.web.di.webSearchModule
-import link.agroculturescare.web.domain.usecase.SearchWebUseCase
+import link.agroculturescare.di.webSearchModule
+import link.agroculturescare.domain.usecase.SearchWebUseCase
 import link.agroculturescare.web.model.SearchWebParams
 import link.agroculturescare.web.model.SerperConfig
 import org.junit.Test

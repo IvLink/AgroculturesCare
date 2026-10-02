@@ -1,19 +1,19 @@
-package link.agroculturescare.diagnosis
+package link.agroculturescare
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.diagnosis.di.diagnosisModule
+import link.agroculturescare.di.diagnosisModule
 import link.agroculturescare.diagnosis.model.DiagnosisUseCases
 import link.agroculturescare.diagnosis.model.BuildProductSearchParams
 import link.agroculturescare.rag.model.RetrievedDocument
-import link.agroculturescare.dose.di.doseModule
+import link.agroculturescare.di.doseModule
 import link.agroculturescare.dose.model.CalculateDoseParams
 import link.agroculturescare.domain.usecase.AskKnowledgeUseCase
 import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
-import link.agroculturescare.web.domain.usecase.SearchWebUseCase
+import link.agroculturescare.domain.usecase.SearchWebUseCase
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module

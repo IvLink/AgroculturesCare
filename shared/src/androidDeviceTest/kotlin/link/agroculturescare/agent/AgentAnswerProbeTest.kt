@@ -1,4 +1,4 @@
-package link.agroculturescare.agent
+package link.agroculturescare
 
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -9,18 +9,18 @@ import link.agroculturescare.LLM_BACKEND
 import link.agroculturescare.Probe
 import link.agroculturescare.RERANK_MODE
 import link.agroculturescare.SERPER_API_KEY
-import link.agroculturescare.agent.di.agentModule
-import link.agroculturescare.agent.domain.usecase.AskAgentUseCase
+import link.agroculturescare.di.agentModule
+import link.agroculturescare.domain.usecase.AskAgentUseCase
 import link.agroculturescare.agent.model.AskAgentParams
 import link.agroculturescare.core.di.coreModule
-import link.agroculturescare.dose.di.doseModule
+import link.agroculturescare.di.doseModule
 import link.agroculturescare.llm.GemmaEngine
 import link.agroculturescare.llm.llmBackendOf
 import link.agroculturescare.di.ragModule
 import link.agroculturescare.domain.usecase.PrepareKnowledgeUseCase
 import link.agroculturescare.rerank.rerankModeOf
 import link.agroculturescare.vectorstore.VectorStore
-import link.agroculturescare.web.di.webSearchModule
+import link.agroculturescare.di.webSearchModule
 import link.agroculturescare.web.model.SerperConfig
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +31,7 @@ private const val DEFAULT_QUESTION = "жёлтая курчавость лист
 
 /**
  * Прогоняет живой вопрос через ТОТ ЖЕ путь, что и приложение: продовый Koin-граф ->
- * [AskAgentUseCase] -> AgroAgentRepository -> агент.
+ * [AskAgentUseCase] -> AgroAgentRepositoryImpl -> агент.
  *
  * Отличие от AgentEvalTest принципиальное: тот собирает агента руками и вызывает `agent.run`
  * напрямую, минуя репозиторий. Всё, что репозиторий делает вокруг вызова — отмена и спасение уже
