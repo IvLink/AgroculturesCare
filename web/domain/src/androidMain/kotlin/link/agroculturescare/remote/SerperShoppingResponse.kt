@@ -10,7 +10,7 @@ internal data class SerperShoppingResponse(
 @Serializable
 internal data class SerperShoppingResult(
     val title: String,
-    val link: String,
+    val link: String?,
     val source: String? = null,
     val price: String? = null
 )

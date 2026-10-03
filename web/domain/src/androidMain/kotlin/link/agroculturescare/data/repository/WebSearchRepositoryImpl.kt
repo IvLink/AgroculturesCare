@@ -49,11 +49,12 @@ class WebSearchRepositoryImpl(
         }.body<SerperShoppingResponse>()
 
         return response.shopping
+            .filter { it.link != null }
             .take(maxResults)
             .map {
                 WebSearchResult(
                     title = it.title,
-                    url = it.link,
+                    url = it.link!!,
                     /*
                      * trimEnd('.') — каталог отдаёт цену и с точкой на конце («22,00 грн.»), и без
                      * неё; склейка через ". " давала «22,00 грн.. Магазин».
