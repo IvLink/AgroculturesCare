@@ -1,5 +1,6 @@
 package link.agroculturescare.agent.flow
 
+import link.agroculturescare.AppStrings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,9 +21,9 @@ internal fun AgentDiseaseInput(onDiagnose: (String) -> Unit) {
     var disease by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         OutlinedTextField(value = disease, onValueChange = { disease = it },
-            label = { Text("Болезнь или симптом") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            label = { Text(AppStrings.diagnosisInputLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(onClick = { onDiagnose(disease) }, enabled = disease.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Text("ОПРЕДЕЛИТЬ")
+            Text(AppStrings.diagnosisConfirm)
         }
     }
 }

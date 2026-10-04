@@ -1,5 +1,6 @@
 package link.agroculturescare.downloader
 
+import link.agroculturescare.AppStrings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -52,17 +53,17 @@ fun ModelDownloadScreen(
 
         when (state) {
             is ModelDownloadState.Idle -> {
-                Text("Нажмите для загрузки моделей", style = MaterialTheme.typography.bodyLarge)
+                Text(AppStrings.modelDownloadHint, style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = { scope.launch { manager.downloadMissing(manifestUrl) } }) {
-                    Text("ЗАГРУЗИТЬ МОДЕЛИ")
+                    Text(AppStrings.modelDownloadButton)
                 }
             }
 
             is ModelDownloadState.CheckingManifest -> {
                 CircularProgressIndicator()
                 Spacer(Modifier.height(16.dp))
-                Text("Проверяю наличие моделей...", style = MaterialTheme.typography.bodyLarge)
+                Text(AppStrings.modelChecking, style = MaterialTheme.typography.bodyLarge)
             }
 
             is ModelDownloadState.Downloading -> {
@@ -89,29 +90,29 @@ fun ModelDownloadScreen(
                 val s = state as ModelDownloadState.Verifying
                 CircularProgressIndicator()
                 Spacer(Modifier.height(16.dp))
-                Text("Проверяю ${s.fileName.substringAfterLast('/')}...", style = MaterialTheme.typography.bodyLarge)
+                Text(AppStrings.modelVerifying(s.fileName.substringAfterLast('/')), style = MaterialTheme.typography.bodyLarge)
             }
 
             is ModelDownloadState.Error -> {
                 val s = state as ModelDownloadState.Error
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Ошибка", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                        Text(AppStrings.modelError, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(8.dp))
                         Text(s.message, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = { scope.launch { manager.downloadMissing(manifestUrl) } }) {
-                    Text("ПОВТОРИТЬ")
+                    Text(AppStrings.modelRetry)
                 }
             }
 
             is ModelDownloadState.Complete -> {
-                Text("Модели готовы", style = MaterialTheme.typography.titleMedium)
+                Text(AppStrings.modelReady, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = onComplete) {
-                    Text("ПРОДОЛЖИТЬ")
+                    Text(AppStrings.modelContinue)
                 }
             }
         }

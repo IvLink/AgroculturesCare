@@ -102,7 +102,7 @@ private fun QuestionCard(onAsk: (String) -> Unit) {
                 value = question,
                 onValueChange = { question = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Вопрос про болезнь, лечение или препараты") },
+                label = { Text(AppStrings.agentQuestionLabel) },
                 /*
                  * singleLine, иначе Enter вставляет перевод строки, хотя на клавиатуре нарисована
                  * кнопка «отправить»: ImeAction.Send в многострочном поле задаёт вид кнопки, но не
@@ -122,7 +122,7 @@ private fun QuestionCard(onAsk: (String) -> Unit) {
                     .fillMaxWidth()
                     .height(56.dp)
             ) {
-                Text("Спросить", style = MaterialTheme.typography.titleMedium)
+                Text(AppStrings.agentAskButton, style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -143,7 +143,7 @@ private fun ProgressCard(message: String, onCancel: (() -> Unit)? = null) {
                     onClick = onCancel,
                     modifier = Modifier.align(Alignment.End)
                 ) {
-                    Text("Отмена")
+                    Text(AppStrings.agentCancelButton)
                 }
             }
         }
@@ -199,7 +199,7 @@ private fun AnswerCard(state: AgentUiState.Answer, onReset: () -> Unit) {
                     .fillMaxWidth()
                     .height(56.dp)
             ) {
-                Text("НОВЫЙ ВОПРОС")
+                Text(AppStrings.agentNewQuestion)
             }
         }
     }
@@ -232,7 +232,7 @@ private fun FailureCard(message: String, onReset: () -> Unit) {
                     .fillMaxWidth()
                     .height(56.dp)
             ) {
-                Text("ЕЩЁ РАЗ")
+                Text(AppStrings.agentRetry)
             }
         }
     }

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Model download -->
+    <string name="app_name">AgroAI</string>
+    <string name="model_prep_title">Подготовка моделей</string>
+    <string name="model_download_hint">Нажмите для загрузки моделей</string>
+    <string name="model_download_button">ЗАГРУЗИТЬ МОДЕЛИ</string>
+    <string name="model_checking">Проверяю наличие моделей…</string>
+    <string name="model_verifying">Проверяю %1$s…</string>
+    <string name="model_error">Ошибка</string>
+    <string name="model_retry">ПОВТОРИТЬ</string>
+    <string name="model_ready">Модели готовы</string>
+    <string name="model_continue">ПРОДОЛЖИТЬ</string>
+
+    <!-- Scan -->
+    <string name="scan_capture_button">ОПРЕДЕЛИТЬ ПО КАМЕРЕ</string>
+    <string name="scan_recommend_button">ПОЛУЧИТЬ РЕКОМЕНДАЦИИ</string>
+    <string name="scan_retry_button">ПОВТОРИТЬ</string>
+    <string name="scan_camera_permission">Разрешить камеру</string>
+    <string name="camera_unavailable">Камера недоступна</string>
+
+    <!-- Agent -->
+    <string name="agent_question_label">Вопрос про болезнь, лечение или препараты</string>
+    <string name="agent_ask_button">Спросить</string>
+    <string name="agent_cancel_button">Отмена</string>
+    <string name="agent_new_question">НОВЫЙ ВОПРОС</string>
+    <string name="agent_retry">ЕЩЁ РАЗ</string>
+
+    <!-- Diagnosis -->
+    <string name="diagnosis_restart">НАЧАТЬ ЗАНОВО</string>
+    <string name="diagnosis_input_label">Болезнь или симптом</string>
+    <string name="diagnosis_confirm">ОПРЕДЕЛИТЬ</string>
+    <string name="diagnosis_dose_title">Расчёт количества препарата</string>
+    <string name="diagnosis_area_label">Площадь</string>
+    <string name="diagnosis_rate_label">Норма расхода на гектар</string>
+    <string name="diagnosis_calculate">ПОСЧИТАТЬ</string>
+    <string name="diagnosis_offers_title">Найденные предложения</string>
+</resources>

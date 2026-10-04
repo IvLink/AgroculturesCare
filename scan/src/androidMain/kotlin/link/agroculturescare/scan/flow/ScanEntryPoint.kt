@@ -1,5 +1,6 @@
 package link.agroculturescare.scan.flow
 
+import link.agroculturescare.AppStrings
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -76,7 +77,7 @@ fun ScanEntryPoint(container: ScanDependenciesContainer, owner: ViewModelStoreOw
                 ScanCaptureButton(state, { viewModel.onCaptureRequested { analyzer.requestCapture(center) } })
             } else {
                 Button(onClick = { permission.launch(Manifest.permission.CAMERA) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Разрешить камеру")
+                    Text(AppStrings.scanCameraPermission)
                 }
             }
         }

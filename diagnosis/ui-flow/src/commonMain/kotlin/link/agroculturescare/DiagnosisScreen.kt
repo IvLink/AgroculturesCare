@@ -190,7 +190,7 @@ fun DiagnosisScreen(
                     .fillMaxWidth()
                     .height(STEP_BUTTON_HEIGHT)
             ) {
-                Text("НАЧАТЬ ЗАНОВО")
+                Text(AppStrings.diagnosisRestart)
             }
         }
     }
@@ -215,7 +215,7 @@ fun DiseaseInput(onDiagnose: (String) -> Unit) {
                 value = disease,
                 onValueChange = { disease = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Болезнь или симптом") },
+                label = { Text(AppStrings.diagnosisInputLabel) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { submit() })
@@ -228,7 +228,7 @@ fun DiseaseInput(onDiagnose: (String) -> Unit) {
                     .fillMaxWidth()
                     .height(STEP_BUTTON_HEIGHT)
             ) {
-                Text("ОПРЕДЕЛИТЬ")
+                Text(AppStrings.diagnosisConfirm)
             }
         }
     }
@@ -247,14 +247,14 @@ private fun DoseForm(onCalculate: (String, String, String, String) -> Unit) {
             var rate by remember { mutableStateOf("") }
             var doseUnit by remember { mutableStateOf("l") }
 
-            Text("Расчёт количества препарата", style = MaterialTheme.typography.titleMedium)
+            Text(AppStrings.diagnosisDoseTitle, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(12.dp))
 
             OutlinedTextField(
                 value = area,
                 onValueChange = { area = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Площадь") },
+                label = { Text(AppStrings.diagnosisAreaLabel) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
             )
@@ -265,7 +265,7 @@ private fun DoseForm(onCalculate: (String, String, String, String) -> Unit) {
                 value = rate,
                 onValueChange = { rate = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Норма расхода на гектар") },
+                label = { Text(AppStrings.diagnosisRateLabel) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
             )
@@ -279,7 +279,7 @@ private fun DoseForm(onCalculate: (String, String, String, String) -> Unit) {
                     .fillMaxWidth()
                     .height(STEP_BUTTON_HEIGHT)
             ) {
-                Text("ПОСЧИТАТЬ")
+                Text(AppStrings.diagnosisCalculate)
             }
         }
     }
@@ -319,7 +319,7 @@ private fun UnitPicker(value: String, options: List<Pair<String, String>>, onPic
 private fun OffersCard(offers: List<ProductOffer>) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("Найденные предложения", style = MaterialTheme.typography.titleMedium)
+            Text(AppStrings.diagnosisOffersTitle, style = MaterialTheme.typography.titleMedium)
             offers.forEach { offer ->
                 Spacer(Modifier.height(10.dp))
                 Text(

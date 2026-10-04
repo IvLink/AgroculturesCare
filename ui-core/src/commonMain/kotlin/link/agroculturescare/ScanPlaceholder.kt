@@ -16,6 +16,6 @@ fun ScanPlaceholder(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        Text("Камера недоступна", style = MaterialTheme.typography.bodyMedium)
+        Text(AppStrings.cameraUnavailable, style = MaterialTheme.typography.bodyMedium)
     }
 }

@@ -1,5 +1,6 @@
 package link.agroculturescare.scan
 
+import link.agroculturescare.AppStrings
 import android.content.Context
 import android.util.Size
 import androidx.camera.core.CameraSelector
@@ -94,7 +95,7 @@ fun ScanCaptureButton(
             viewState.status != ScanStatus.Diagnosing && viewState.errorMessage == null,
         modifier = modifier.fillMaxWidth().height(52.dp)
     ) {
-        Text("ОПРЕДЕЛИТЬ ПО КАМЕРЕ")
+        Text(AppStrings.scanCaptureButton)
     }
 }
 
@@ -157,13 +158,13 @@ private fun ScanFeedback(
             onConfirm?.let {
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = it, modifier = Modifier.fillMaxWidth()) {
-                    Text("ПОЛУЧИТЬ РЕКОМЕНДАЦИИ")
+                    Text(AppStrings.scanRecommendButton)
                 }
             }
             onRetry?.let {
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = it, modifier = Modifier.fillMaxWidth()) {
-                    Text("ПОВТОРИТЬ")
+                    Text(AppStrings.modelRetry)
                 }
             }
         }
