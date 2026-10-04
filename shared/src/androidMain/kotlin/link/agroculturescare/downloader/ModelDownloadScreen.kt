@@ -24,6 +24,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
+private fun friendlyName(key: String): String = when {
+    key.contains("gemma", ignoreCase = true) -> "LLM модель (Gemma)"
+    key.contains("model_quantized", ignoreCase = true) -> "Модель векторизации (E5)"
+    key.contains("tokenizer", ignoreCase = true) -> "Токенизатор"
+    key.contains("gate", ignoreCase = true) -> "Классификатор листа (gate)"
+    key.contains("phone_pilot", ignoreCase = true) -> "Классификатор болезней (pilot)"
+    key.contains("yolo", ignoreCase = true) -> "Классификатор болезней"
+    else -> key.substringAfterLast('/')
+}
+
 /** Shows model download progress. When complete, calls [onComplete] to proceed to the main app. */
 @Composable
 fun ModelDownloadScreen(
@@ -70,7 +80,7 @@ fun ModelDownloadScreen(
                 val s = state as ModelDownloadState.Downloading
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(s.fileName.substringAfterLast('/'), style = MaterialTheme.typography.titleSmall)
+                        Text(friendlyName(s.fileName), style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(
                             progress = { s.progress },
@@ -90,7 +100,7 @@ fun ModelDownloadScreen(
                 val s = state as ModelDownloadState.Verifying
                 CircularProgressIndicator()
                 Spacer(Modifier.height(16.dp))
-                Text(AppStrings.modelVerifying(s.fileName.substringAfterLast('/')), style = MaterialTheme.typography.bodyLarge)
+                Text(AppStrings.modelVerifying(friendlyName(s.fileName)), style = MaterialTheme.typography.bodyLarge)
             }
 
             is ModelDownloadState.Error -> {

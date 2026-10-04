@@ -7,8 +7,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.Button
@@ -74,6 +76,7 @@ fun ScanEntryPoint(container: ScanDependenciesContainer, owner: ViewModelStoreOw
             .padding(16.dp).onSizeChanged { bottomHeight = it.height }) {
             if (granted) {
                 ScanFeedback(state, viewModel::onUIEvent)
+                Spacer(Modifier.height(12.dp))
                 ScanCaptureButton(state, { viewModel.onCaptureRequested { analyzer.requestCapture(center) } })
             } else {
                 Button(onClick = { permission.launch(Manifest.permission.CAMERA) }, modifier = Modifier.fillMaxWidth()) {
