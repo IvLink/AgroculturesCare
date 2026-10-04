@@ -122,3 +122,7 @@ class DiagnosisViewModel(
 6. **Очистка и end-to-end.** Удалить старые регистрации `uiModule`/дубли ресурсов в shared только после соответствующих миграций; оставить `:shared` как тонкий KMP-корень без реализации бизнес-фич. Прогнать `:shared:testAndroidHostTest`, тесты новых модулей, `:scan:testAndroidHostTest`, `:scan:assembleAndroidDeviceTest`, `:androidApp:assembleDebug :androidApp:lintDebug`; на macOS — iOS-компиляция/симулятор; на POCO F3 — ручной ввод, фото→Candidate→подтверждение→один RAG, Healthy/Uncertain без RAG, восстановление после Chrome, агент, препарат и расчёт. Device-тесты с Gemma запускать по классу/процессу из-за измеренного накопления памяти.
 
 **Готово**, когда Activity ничего не знает о конкретных трёх ViewModel/use cases, в app есть один Koin root, `shared` больше не содержит бизнес-реализации rag/web/dose/agent, Gradle граф ацикличен, тяжёлые ресурсы всё ещё создаются не на Main, iOS UI-заглушка собирается, а прежние телефонные и RAG-сценарии подтверждены тестами и устройством. До согласования плана production-код не менять.
+
+## 6. Raspberry Pi
+
+Следующий этап после рефакторинга — стационарный мониторинг. Подробный план: [raspberry-pi-monitoring.md](raspberry-pi-monitoring.md) (оборудование, программный стек, модель детекции, интеграция с Android).
