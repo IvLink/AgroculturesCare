@@ -1,0 +1,119 @@
+package link.agroculturescare.downloader
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+/** Shows model download progress. When complete, calls [onComplete] to proceed to the main app. */
+@Composable
+fun ModelDownloadScreen(
+    manager: ModelDownloadManager,
+    manifestUrl: String,
+    onComplete: () -> Unit
+) {
+    val state by manager.state.collectAsState()
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "AgroAI",
+            style = MaterialTheme.typography.headlineLarge
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Подготовка моделей",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(32.dp))
+
+        when (state) {
+            is ModelDownloadState.Idle -> {
+                Text("Нажмите для загрузки моделей", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { scope.launch { manager.downloadMissing(manifestUrl) } }) {
+                    Text("ЗАГРУЗИТЬ МОДЕЛИ")
+                }
+            }
+
+            is ModelDownloadState.CheckingManifest -> {
+                CircularProgressIndicator()
+                Spacer(Modifier.height(16.dp))
+                Text("Проверяю наличие моделей...", style = MaterialTheme.typography.bodyLarge)
+            }
+
+            is ModelDownloadState.Downloading -> {
+                val s = state as ModelDownloadState.Downloading
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(s.fileName.substringAfterLast('/'), style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { s.progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${s.downloaded / 1024 / 1024} / ${s.total / 1024 / 1024} МБ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            is ModelDownloadState.Verifying -> {
+                val s = state as ModelDownloadState.Verifying
+                CircularProgressIndicator()
+                Spacer(Modifier.height(16.dp))
+                Text("Проверяю ${s.fileName.substringAfterLast('/')}...", style = MaterialTheme.typography.bodyLarge)
+            }
+
+            is ModelDownloadState.Error -> {
+                val s = state as ModelDownloadState.Error
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Ошибка", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(8.dp))
+                        Text(s.message, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { scope.launch { manager.downloadMissing(manifestUrl) } }) {
+                    Text("ПОВТОРИТЬ")
+                }
+            }
+
+            is ModelDownloadState.Complete -> {
+                Text("Модели готовы", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onComplete) {
+                    Text("ПРОДОЛЖИТЬ")
+                }
+            }
+        }
+    }
+}
