@@ -39,4 +39,11 @@ object AppStrings {
     const val diagnosisRateLabel = "Норма расхода на гектар"
     const val diagnosisCalculate = "ПОСЧИТАТЬ"
     const val diagnosisOffersTitle = "Найденные предложения"
+
+    // Monitor
+    const val monitorTitle = "Мониторинг"
+    const val monitorLoading = "Загрузка обнаружений…"
+    const val monitorEmpty = "Обнаружений пока нет"
+    const val monitorRefresh = "Обновить"
+    const val monitorError = "Ошибка загрузки"
 }

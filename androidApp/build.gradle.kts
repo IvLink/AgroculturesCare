@@ -13,6 +13,8 @@ dependencies {
     implementation(project(":diagnosis:domain"))
     implementation(project(":diagnosis:ui-flow"))
     implementation(project(":dose:domain"))
+    implementation(project(":monitor:domain"))
+    implementation(project(":monitor:ui-flow"))
     implementation(project(":rag:domain"))
     implementation(project(":scan"))
     implementation(project(":shared"))
