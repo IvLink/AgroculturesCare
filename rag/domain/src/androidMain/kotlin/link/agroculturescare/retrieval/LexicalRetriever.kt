@@ -68,11 +68,6 @@ internal fun tokenize(text: String): List<String> =
         .map { stem(it) }
         .toList()
 
-/** Документ корпуса для лексического индекса: идентичность плюс текст, больше ничего не нужно. */
-data class LexicalDocument(val id: Long, val text: String)
-
-data class LexicalHit(val id: Long, val score: Double)
-
 class LexicalRetriever(documents: List<LexicalDocument>) {
 
     private val k1 = 1.5

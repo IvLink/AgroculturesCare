@@ -19,6 +19,9 @@ import link.agroculturescare.downloader.ModelDownloadScreen
 import link.agroculturescare.downloader.ModelDownloadState
 import link.agroculturescare.downloader.ModelDownloader
 import link.agroculturescare.downloader.ModelManifest
+import link.agroculturescare.monitor.ui.MonitorDependenciesContainer
+import link.agroculturescare.monitor.ui.MonitorEntryPoint
+import link.agroculturescare.monitor.ui.MonitorExternalNavigator
 import link.agroculturescare.scan.flow.ScanDependenciesContainer
 import link.agroculturescare.scan.flow.ScanEntryPoint
 import link.agroculturescare.scan.flow.ScanExternalNavigator
@@ -85,5 +88,12 @@ internal object AndroidFlowEntries : AppFlowEntries {
         val navigator = remember(onDisease) { AgentExternalNavigator(onDisease) }
         val container = koinInject<AgentDependenciesContainer>(parameters = { parametersOf(navigator) })
         AgentEntryPoint(container, owner)
+    }
+
+    @Composable
+    override fun Monitor(owner: NavBackStackEntry, onDetectionTap: (String) -> Unit) {
+        val navigator = remember(onDetectionTap) { MonitorExternalNavigator(onDetectionTap) }
+        val container = koinInject<MonitorDependenciesContainer>(parameters = { parametersOf(navigator) })
+        MonitorEntryPoint(container, owner)
     }
 }

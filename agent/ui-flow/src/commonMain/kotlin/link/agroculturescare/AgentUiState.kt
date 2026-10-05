@@ -2,19 +2,6 @@ package link.agroculturescare
 
 import androidx.compose.runtime.Immutable
 
-/**
- * Чем агент занят в конкретный момент. Экран не знает ни про Koog, ни про имена инструментов —
- * перевод «имя инструмента -> стадия» делает Android-сторона (см. toolStage), потому что
- * инструменты живут там же, где агент.
- */
-enum class AgentStage {
-    /** Считает сама модель: префилл вопроса или генерация ответа. */
-    Reasoning,
-    Knowledge,
-    Web,
-    Dose
-}
-
 @Immutable
 sealed interface AgentUiState {
 

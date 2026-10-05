@@ -8,10 +8,3 @@ data class ModelManifest(
     val base_url: String,
     val files: List<ModelFile>
 )
-
-@Serializable
-data class ModelFile(
-    val key: String,
-    val size: Long,
-    val sha256: String
-)

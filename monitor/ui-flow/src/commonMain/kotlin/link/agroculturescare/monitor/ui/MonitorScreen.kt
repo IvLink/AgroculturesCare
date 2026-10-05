@@ -30,11 +30,12 @@ import link.agroculturescare.monitor.model.Detection
 @Composable
 fun MonitorScreen(
     state: MonitorState,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onDetectionTap: (String) -> Unit = {}
 ) {
     when (state) {
         is MonitorState.Loading -> LoadingView()
-        is MonitorState.Loaded -> DetectionList(state.detections, onRefresh)
+        is MonitorState.Loaded -> DetectionList(state.detections, onRefresh, onDetectionTap)
         is MonitorState.Error -> ErrorView(state.message, onRefresh)
     }
 }
@@ -68,7 +69,7 @@ private fun ErrorView(message: String, onRefresh: () -> Unit) {
 }
 
 @Composable
-private fun DetectionList(detections: List<Detection>, onRefresh: () -> Unit) {
+private fun DetectionList(detections: List<Detection>, onRefresh: () -> Unit, onDetectionTap: (String) -> Unit) {
     if (detections.isEmpty()) {
         Column(
             modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -97,14 +98,18 @@ private fun DetectionList(detections: List<Detection>, onRefresh: () -> Unit) {
             }
         }
         items(detections) { detection ->
-            DetectionCard(detection)
+            DetectionCard(detection, onDetectionTap)
         }
     }
 }
 
 @Composable
-private fun DetectionCard(detection: Detection) {
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+private fun DetectionCard(detection: Detection, onDetectionTap: (String) -> Unit) {
+    val topDisease = detection.boxes.maxByOrNull { it.confidence }?.className ?: return
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        onClick = { onDetectionTap(diseaseLabel(topDisease)) }
+    ) {
         Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

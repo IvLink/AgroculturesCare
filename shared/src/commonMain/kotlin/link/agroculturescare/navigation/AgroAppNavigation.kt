@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -14,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -27,6 +32,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import kotlinx.serialization.Serializable
+import link.agroculturescare.AppStrings
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -35,12 +41,15 @@ import kotlin.uuid.Uuid
 @Serializable internal data class DiagnosisDestination(val requestId: String, val disease: String)
 @Serializable internal object AgentFlow
 @Serializable internal object AgentDestination
+@Serializable internal object MonitorFlow
+@Serializable internal object MonitorDestination
 
 /** Platform entries receive real back-stack owners; the common shell only connects routes. */
 interface AppFlowEntries {
     @Composable fun Scan(owner: NavBackStackEntry, onDisease: (String) -> Unit)
     @Composable fun Diagnosis(owner: NavBackStackEntry, requestId: String, disease: String, onReset: () -> Unit)
     @Composable fun Agent(owner: NavBackStackEntry, onDisease: (String) -> Unit)
+    @Composable fun Monitor(owner: NavBackStackEntry, onDetectionTap: (String) -> Unit)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,18 +57,40 @@ interface AppFlowEntries {
 fun AgroAppNavigation(entries: AppFlowEntries, controller: NavHostController = rememberNavController()) {
     val current by controller.currentBackStackEntryAsState()
     val agentOpen = current?.destination?.hierarchy?.any { it.hasRoute<AgentFlow>() } == true
+    val onMonitorTab = current?.destination?.hierarchy?.any { it.hasRoute<MonitorFlow>() } == true
+
     MaterialTheme {
-        Scaffold(topBar = {
-            TopAppBar(
-                title = { Text(if (agentOpen) "Вопрос или болезнь" else "AgroAI") },
-                actions = {
-                    FilledIconButton(onClick = {
-                        if (agentOpen) controller.openDiagnosisFlow() else controller.openAgentFlow()
-                    }) { Text(if (agentOpen) "✕" else "?") }
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(if (agentOpen) "Вопрос или болезнь" else "AgroAI") },
+                    actions = {
+                        FilledIconButton(onClick = {
+                            if (agentOpen) controller.openDiagnosisFlow() else controller.openAgentFlow()
+                        }) { Text(if (agentOpen) "✕" else "?") }
+                    }
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = !onMonitorTab,
+                        onClick = { controller.openDiagnosisFlow() },
+                        icon = { Text("📷") },
+                        label = { Text("Камера") }
+                    )
+                    NavigationBarItem(
+                        selected = onMonitorTab,
+                        onClick = { controller.openMonitorFlow() },
+                        icon = { Text("📊") },
+                        label = { Text("Мониторинг") }
+                    )
                 }
-            )
-        }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            }
+        ) { padding ->
+            Box(
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+            ) {
                 NavHost(controller, startDestination = DiagnosisFlow) {
                     navigationGraph(controller, entries)
                 }
@@ -71,6 +102,7 @@ fun AgroAppNavigation(entries: AppFlowEntries, controller: NavHostController = r
 private fun NavGraphBuilder.navigationGraph(controller: NavHostController, entries: AppFlowEntries) {
     diagnosis(controller, entries)
     agent(controller, entries)
+    monitor(controller, entries)
 }
 
 private fun NavGraphBuilder.diagnosis(controller: NavHostController, entries: AppFlowEntries) {
@@ -100,6 +132,18 @@ private fun NavGraphBuilder.agent(controller: NavHostController, entries: AppFlo
     }
 }
 
+private fun NavGraphBuilder.monitor(controller: NavHostController, entries: AppFlowEntries) {
+    navigation<MonitorFlow>(startDestination = MonitorDestination) {
+        composable<MonitorDestination> { entry ->
+            val owner = remember(entry) { controller.getBackStackEntry<MonitorFlow>() }
+            entries.Monitor(owner) { disease ->
+                controller.openDiagnosisFlow()
+                controller.openDiagnosis(disease)
+            }
+        }
+    }
+}
+
 internal fun NavHostController.openAgentFlow() = navigate(AgentFlow) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
@@ -107,6 +151,12 @@ internal fun NavHostController.openAgentFlow() = navigate(AgentFlow) {
 }
 
 internal fun NavHostController.openDiagnosisFlow() = navigate(DiagnosisFlow) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+internal fun NavHostController.openMonitorFlow() = navigate(MonitorFlow) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
     restoreState = true

@@ -19,9 +19,6 @@ package link.agroculturescare.rerank
  */
 const val RELEVANCE_THRESHOLD = 0.3026f
 
-/** Кандидат на переоценку: идентичность плюс текст, который увидит cross-encoder. */
-data class RerankCandidate(val id: Long, val text: String)
-
 /**
  * [rawScore] — «сырой» логит модели, по нему идёт сортировка (сигмоида монотонна, но на краях
  * теряет различимость). [normalizedScore] — sigmoid(raw), в этой шкале задан порог.

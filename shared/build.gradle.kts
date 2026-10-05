@@ -128,6 +128,7 @@ kotlin {
             implementation(libs.androidx.navigation.compose)
             api(project(":agent:ui-flow"))
             api(project(":diagnosis:ui-flow"))
+            api(project(":monitor:ui-flow"))
             implementation(project(":ui-core"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

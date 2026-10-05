@@ -13,26 +13,3 @@ data class Detection(
     val boxes: List<DetectionBox>,
     val plantId: Int? = null
 )
-
-/**
- * A single detected bounding box with class and confidence.
- */
-@Serializable
-data class DetectionBox(
-    val x: Float,
-    val y: Float,
-    val width: Float,
-    val height: Float,
-    val className: String,
-    val confidence: Float
-)
-
-/**
- * Disease classification result attached to a detection.
- */
-@Serializable
-data class DiseaseResult(
-    val name: String,
-    val confidence: Float,
-    val isHealthy: Boolean
-)

@@ -1,20 +1,6 @@
 package link.agroculturescare
 
 import androidx.compose.runtime.Immutable
-import kotlinx.serialization.Serializable
-
-/** Что приложение делает прямо сейчас; null — ждёт действия пользователя. */
-enum class Busy { PreparingKnowledge, Diagnosing, SearchingProducts, Calculating }
-
-/**
- * Товарное предложение. Данные каталога как есть — приложение их не пересказывает и не считает.
- *
- * `@Serializable` не ради сети: предложения переживают гибель процесса вместе с остальным
- * состоянием шага (см. DiagnosisSnapshot).
- */
-@Serializable
-@Immutable
-data class ProductOffer(val title: String, val url: String, val details: String)
 
 /**
  * Состояние пошагового экрана.
