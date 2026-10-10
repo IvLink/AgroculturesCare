@@ -12,6 +12,8 @@
     <application>
         <activity android:name="link.agroculturescare.navigation.NavigationTestActivity"
             android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity android:name="link.agroculturescare.greenhouse.GreenhouseScreenSmokeActivity"
+            android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <uses-native-library
             android:name="libOpenCL.so"
             android:required="false" />

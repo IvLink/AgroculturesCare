@@ -30,9 +30,24 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
   Android consumers use the JVM variant. Shared Android/KMP Gradle settings and the JVM 17 target
   live in the [build-logic](build-logic/) convention plugins, along with reusable Android
   host/device test setup. `:shared` keeps its own test setup to pass instrumentation arguments.
+* `:history:model` owns observation contracts; `:history:domain` owns validation/query use cases and
+  thin repositories; `:history:android-data` owns SQLiteOpenHelper and private thumbnail files;
+  `:history:ui-flow` owns the real list, filters, deletion and recommendation navigation.
 
 ### Documentation
 
+- **Current Android UI:** Camera / History / Plot (`Участок`). History now persists analyzed phone
+  frames, thumbnails and classifier metadata, supports date/result filters and deletion, and opens
+  recommendations for disease candidates. Agro-search is a pushed standalone flow without bottom tabs.
+  Plot has four demo readings, a SQLite-backed rolling 24-hour chart and scenario controls.
+  Configured debug builds fetch live weather for the phone's location, including approximate
+  permission support. Current weather and forecast intervals have separate cards; navigation
+  uses monochrome icons. See the [verification report](docs/plans/current/verification-2026-10-09.md).
+  Pi and push are not connected yet. See [OpenWeather setup](docs/plans/current/openweather.md).
+- **[Актуальный план разработки](docs/plans/current/README.md)** — состояние проекта и порядок
+  работ сейчас без оборудования, после покупки Pi/датчиков и в следующем сезоне.
+  [История телефона](docs/plans/current/history.md), [теплица](docs/plans/current/greenhouse-monitoring.md)
+  и [каталог датчиков](docs/plans/current/greenhouse-sensors.md) находятся в той же папке.
 - [docs/ml-concepts.md](docs/ml-concepts.md) — **start here.** Every concept this project touches,
   from tensors to OpenCL, tied to the code and the measured numbers: retrieval, reranking,
   quantization, KV-cache, runtimes, and the mistakes that cost the most.
@@ -52,8 +67,11 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 - Android app: `./gradlew :androidApp:assembleDebug`
 - iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
 
-The app needs the same model files as the instrumented tests, pushed to `link.agroculturescare`
-instead of the test app (see the model sections below). The knowledge base is not one of them:
+The app has an in-app model download screen backed by an R2 manifest, with progress, retry and
+resume. Manifest and model streaming now use Ktor; offline startup requires verified cached
+manifest metadata/files. The manual push instructions below are for development and instrumented tests; when
+loading the regular debug app manually, use `link.agroculturescare` instead of the test app.
+The knowledge base is not a downloaded model:
 `bolezni-tomat.md` ships inside the APK and is indexed into ObjectBox on the first launch —
 once per index version. `MarkdownChunker` reads entry (`##`) and section (`###`) headings;
 PDF extraction is no longer part of the Android pipeline. The screen shows indexing as a state
@@ -74,7 +92,7 @@ deficiency, and «Переносчик» names the insect, so MiniRAG's rule —
 insecticide against its vector — is executed by code. Asking the model to compose the query was
 measured and does not work on a phone: it produced «фунравурус крапчатость листьев томата купить».
 
-**The free question (secondary).** The «?» button in the toolbar opens a screen whose text goes to
+**The free question (secondary).** The search icon in the toolbar opens a screen whose text goes to
 the Koog agent, which picks tools itself. Everything the agent needs is still here and still tested.
 
 The UI (commonMain) knows nothing about Koog or LiteRT-LM: it takes state and callbacks, which is
@@ -97,7 +115,7 @@ Four things about that wiring are worth knowing:
   cancellation into `GemmaEngine.cancel()` (`cancelProcess`), which is what actually stops it.
 - **Camera detection is the main entry point.** «ОПРЕДЕЛИТЬ ПО КАМЕРЕ» at the bottom of the
   preview analyses one frame when both ONNX models are available; manual disease entry is on the
-  `?` screen alongside the separate free-question agent. Camera disease predictions are currently
+   agro-search screen alongside the separate free-question agent. Camera disease predictions are currently
   shown as **unconfirmed candidates**. The user can start the step-flow RAG from the candidate
   card with a separate "Get recommendations" action; healthy and uncertain results do not
   start RAG. Manual disease entry still works. The classifier needs independent field validation.
@@ -328,8 +346,8 @@ a host test reads it from that exact path (`RerankerTokenizerFidelityTest`) — 
 would put two components behind a third manual step and break the only tokenizer check that runs
 without a device.
 
-Once the in-app HTTP download exists (Gemma needs it regardless, see the TODO in `GemmaEngine`),
-all three models go through it and the question closes.
+The in-app HTTP downloader now delivers Gemma, E5, the leaf gate and classifiers from R2.
+Protocol edge cases and installation robustness remain follow-up work in the current plan.
 
 The tokenizer is SentencePiece Unigram (XLM-RoBERTa-style), not WordPiece — see
 `rag/domain/src/androidMain/kotlin/link/agroculturescare/embeddings/UnigramTokenizer.kt`. E5 models

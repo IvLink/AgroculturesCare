@@ -22,7 +22,8 @@ class ScanViewModel(private val automaticDiagnosisEnabled: Boolean = false) : Vi
         if (current.status == ScanStatus.Capturing || current.status == ScanStatus.Diagnosing ||
             current.errorMessage != null
         ) return@synchronized
-        _viewState.value = current.copy(status = ScanStatus.Capturing, candidate = null, errorMessage = null)
+        _viewState.value = current.copy(status = ScanStatus.Capturing, candidate = null, errorMessage = null,
+            savedObservationId = null, historySaveFailed = false)
         try {
             if (!requestCapture()) {
                 _viewState.value = current.copy(errorMessage = "Камера не готова. Попробуйте ещё раз.")
@@ -37,6 +38,16 @@ class ScanViewModel(private val automaticDiagnosisEnabled: Boolean = false) : Vi
             is ScanUIEvent.OnFrameAnalyzed -> onFrameAnalyzed(event.result)
             is ScanUIEvent.OnAnalysisFailed -> onFailure(event.error)
             is ScanUIEvent.OnCameraFailed -> onFailure(event.error)
+            is ScanUIEvent.OnObservationSaved -> {
+                if (_viewState.value.status in listOf(ScanStatus.Candidate, ScanStatus.Healthy, ScanStatus.Uncertain, ScanStatus.InputRejected)) {
+                    _viewState.value = _viewState.value.copy(savedObservationId = event.id, historySaveFailed = false)
+                }
+            }
+            ScanUIEvent.OnObservationSaveFailed -> {
+                if (_viewState.value.status in listOf(ScanStatus.Candidate, ScanStatus.Healthy, ScanStatus.Uncertain, ScanStatus.InputRejected)) {
+                    _viewState.value = _viewState.value.copy(historySaveFailed = true, savedObservationId = null)
+                }
+            }
             ScanUIEvent.OnConfirmCandidate -> onConfirmCandidate()
             ScanUIEvent.OnRetryCamera -> {
                 _viewState.value = ScanViewState(cameraRetryKey = _viewState.value.cameraRetryKey + 1)
@@ -56,8 +67,8 @@ class ScanViewModel(private val automaticDiagnosisEnabled: Boolean = false) : Vi
         if (_viewState.value.status != ScanStatus.Capturing) return
         when (result) {
             is LeafDetectionResult.InputRejected -> showResult(ScanStatus.InputRejected)
-            LeafDetectionResult.Healthy -> showResult(ScanStatus.Healthy)
-            LeafDetectionResult.Uncertain -> showResult(ScanStatus.Uncertain)
+            is LeafDetectionResult.Healthy -> showResult(ScanStatus.Healthy)
+            is LeafDetectionResult.Uncertain -> showResult(ScanStatus.Uncertain)
             LeafDetectionResult.ModelUnavailable -> showResult(ScanStatus.ModelUnavailable)
             is LeafDetectionResult.Disease -> {
                 if (automaticDiagnosisEnabled) {

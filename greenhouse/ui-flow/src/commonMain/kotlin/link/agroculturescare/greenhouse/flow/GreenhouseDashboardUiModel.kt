@@ -1,0 +1,25 @@
+package link.agroculturescare.greenhouse.flow
+
+import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.ImmutableList
+import link.agroculturescare.greenhouse.model.GreenhouseEvent
+import link.agroculturescare.greenhouse.model.WeatherDataSource
+import link.agroculturescare.greenhouse.model.WeatherFailure
+
+@Immutable
+data class GreenhouseDashboardUiModel(
+    val readings: ImmutableList<GreenhouseReadingUiModel>,
+    val history: ImmutableList<GreenhouseChartPointUiModel>,
+    val weatherTime: String?,
+    val weatherTemperature: String?,
+    val weatherHumidity: String?,
+    val forecast: ImmutableList<GreenhouseForecastUiModel>,
+    val events: ImmutableList<GreenhouseEvent>,
+    val weatherSource: WeatherDataSource? = WeatherDataSource.DEMO,
+    val weatherFailure: WeatherFailure? = null,
+    val weatherLocation: String? = null,
+    val weatherApiLocation: String? = null,
+    val weatherLatitude: String? = null,
+    val weatherLongitude: String? = null,
+    val weatherFetchedAt: String? = null,
+)

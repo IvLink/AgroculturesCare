@@ -1,0 +1,10 @@
+// Explicit QA-only launcher: apply with --init-script for a live probe invocation.
+// Sets only the test worker environment; does not read credentials or alter local.properties.
+gradle.projectsEvaluated {
+    def domain = gradle.rootProject.findProject(':greenhouse:domain')
+    if (domain != null) {
+        domain.tasks.named('jvmTest').configure {
+            environment 'RUN_OPENWEATHER_LIVE', '1'
+        }
+    }
+}

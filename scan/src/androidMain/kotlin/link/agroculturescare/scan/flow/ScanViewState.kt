@@ -8,5 +8,7 @@ data class ScanViewState(
     val status: ScanStatus = ScanStatus.Idle,
     val candidate: DetectedDisease? = null,
     val errorMessage: String? = null,
-    val cameraRetryKey: Int = 0
+    val cameraRetryKey: Int = 0,
+    val savedObservationId: String? = null,
+    val historySaveFailed: Boolean = false,
 )

@@ -10,7 +10,11 @@ import org.koin.dsl.module
 
 val agentUiFlowModule = module {
     factory { (navigator: AgentExternalNavigator) -> AgentDependenciesContainer(get(), get(), navigator) }
-    viewModel {
-        AgentViewModel(useCases = get<AgentUseCases>(), progress = get<AgentProgressReader>())
+    viewModel { parameters ->
+        val container = parameters.getOrNull<AgentDependenciesContainer>()
+        AgentViewModel(
+            useCases = container?.useCases ?: get<AgentUseCases>(),
+            progress = container?.progress ?: get<AgentProgressReader>(),
+        )
     }
 }

@@ -7,14 +7,14 @@ import link.agroculturescare.di.diagnosisAppModule
 import link.agroculturescare.di.configModule
 import link.agroculturescare.di.scanModule
 import link.agroculturescare.di.doseModule
+import link.agroculturescare.di.greenhouseAppModule
+import link.agroculturescare.di.historyAppModule
 import link.agroculturescare.di.ragModule
 import link.agroculturescare.di.webSearchModule
-import link.agroculturescare.monitor.domain.di.monitorDomainModule
-import link.agroculturescare.monitor.ui.di.monitorUiFlowModule
+import link.agroculturescare.downloader.di.modelDownloadModule
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
-import org.koin.dsl.module
 
 // Keep the alphabetical order
 val appComponent: List<Module> =
@@ -24,7 +24,9 @@ val appComponent: List<Module> =
         coreModule,
         diagnosisAppModule,
         doseModule,
-        module { includes(monitorDomainModule, monitorUiFlowModule) },
+        greenhouseAppModule,
+        historyAppModule,
+        modelDownloadModule,
         ragModule,
         scanModule,
         webSearchModule

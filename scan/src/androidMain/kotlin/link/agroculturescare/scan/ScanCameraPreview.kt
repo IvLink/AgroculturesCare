@@ -3,6 +3,7 @@ package link.agroculturescare.scan
 import link.agroculturescare.AppStrings
 import android.content.Context
 import android.util.Size
+import android.view.View
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -57,9 +58,14 @@ fun ScanCameraPreview(
     val currentOnUIEvent by rememberUpdatedState(onUIEvent)
 
     val previewView = remember(context) {
-        PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+        PreviewView(context).apply {
+            // TextureView participates in Compose drawing/visibility instead of a separate SurfaceView layer.
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
     }
     DisposableEffect(lifecycleOwner, previewView, analyzer, viewState.cameraRetryKey) {
+        previewView.visibility = View.VISIBLE
         val unbind = bindCamera(
             context = context,
             lifecycleOwner = lifecycleOwner,
@@ -71,6 +77,7 @@ fun ScanCameraPreview(
             }
         )
         onDispose {
+            previewView.visibility = View.INVISIBLE
             analyzer.cancelCapture()
             currentOnUIEvent(ScanUIEvent.OnStopScanning)
             unbind()
@@ -137,7 +144,12 @@ fun ScanFeedback(
                 onConfirm = if (viewState.status == ScanStatus.Candidate && viewState.candidate != null) {
                     { onUIEvent(ScanUIEvent.OnConfirmCandidate) }
                 } else null,
-                modifier = modifier
+                modifier = modifier,
+                historyMessage = when {
+                    viewState.historySaveFailed -> AppStrings.scanHistorySaveFailed
+                    viewState.savedObservationId != null -> AppStrings.scanHistorySaved
+                    else -> null
+                },
             )
         }
 }
@@ -148,13 +160,18 @@ private fun ScanFeedback(
     message: String,
     onRetry: (() -> Unit)?,
     onConfirm: (() -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    historyMessage: String? = null,
 ) {
     Card(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(message, style = MaterialTheme.typography.bodyMedium)
+            historyMessage?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall)
+            }
             onConfirm?.let {
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = it, modifier = Modifier.fillMaxWidth()) {
@@ -225,6 +242,7 @@ private fun bindCamera(
     return {
         disposed = true
         boundAnalysis?.clearAnalyzer()
+        boundPreview?.setSurfaceProvider(null)
         val useCases = listOfNotNull(boundPreview, boundAnalysis).toTypedArray()
         if (useCases.isNotEmpty()) boundProvider?.unbind(*useCases)
     }

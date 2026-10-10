@@ -1,0 +1,112 @@
+package link.agroculturescare.greenhouse.flow
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import link.agroculturescare.greenhouse.model.GreenhouseMetric
+import link.agroculturescare.greenhouse.model.GreenhouseScenario
+import link.agroculturescare.greenhouse.model.GreenhouseUseCases
+import kotlin.coroutines.coroutineContext
+
+class GreenhouseViewModel(
+    private val useCases: GreenhouseUseCases,
+    private val uiMapper: GreenhouseUiMapper,
+    private val saved: SavedStateHandle,
+) : ViewModel() {
+    val state = MutableStateFlow(GreenhouseViewState(
+        scenario = GreenhouseScenario.entries.firstOrNull { it.name == saved.get<String>(SCENARIO_KEY) }
+            ?: GreenhouseScenario.NORMAL,
+        selectedMetric = GreenhouseMetric.entries.firstOrNull { it.name == saved.get<String>(METRIC_KEY) }
+            ?: GreenhouseMetric.AIR_TEMPERATURE,
+    ))
+
+    private var locationJob: Job? = null
+    private var refreshJob: Job? = null
+    init { onRefresh() }
+
+    fun onUIEvent(event: GreenhouseUIEvent) {
+        when (event) {
+            GreenhouseUIEvent.OnRefresh -> onRefresh()
+            GreenhouseUIEvent.OnRequestLocation -> Unit // Runtime permission is owned by the EntryPoint.
+            is GreenhouseUIEvent.OnMetricSelected -> {
+                saved[METRIC_KEY] = event.metric.name
+                state.update { it.copy(selectedMetric = event.metric) }
+            }
+            is GreenhouseUIEvent.OnScenarioSelected -> {
+                if (state.value.isLoading || event.scenario == state.value.scenario) return
+                saved[SCENARIO_KEY] = event.scenario.name
+                // Do not display values from the previous scenario as the newly selected scenario.
+                state.update { it.copy(scenario = event.scenario, data = null) }
+                onRefresh()
+            }
+        }
+    }
+
+    fun onLocationPermission(granted: Boolean) {
+        locationJob?.cancel()
+        refreshJob?.cancel()
+        state.update { it.copy(isLoading = false,
+            locationStatus = if (granted) GreenhouseLocationStatus.LOCATING else GreenhouseLocationStatus.PERMISSION_DENIED,
+            data = it.data?.copy(weatherSource = null, weatherFailure = null, weatherLocation = null,
+                weatherApiLocation = null, weatherLatitude = null, weatherLongitude = null, weatherFetchedAt = null,
+                weatherTime = null, weatherTemperature = null, weatherHumidity = null, forecast = persistentListOf())) }
+        locationJob = viewModelScope.launch {
+            try {
+                val locator = withContext(Dispatchers.Default) { useCases.locate }
+                val result = locator.execute(granted)
+                coroutineContext.ensureActive()
+                result.onSuccess {
+                    state.update { it.copy(locationStatus = if (granted) GreenhouseLocationStatus.READY else GreenhouseLocationStatus.PERMISSION_DENIED) }
+                    refresh(restart = true)
+                }.onFailure {
+                    state.update { it.copy(locationStatus = GreenhouseLocationStatus.UNAVAILABLE) }
+                    refresh(restart = true)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                coroutineContext.ensureActive()
+                state.update { it.copy(locationStatus = GreenhouseLocationStatus.UNAVAILABLE) }
+                refresh(restart = true)
+            }
+        }
+    }
+
+    fun onRefresh() = refresh(restart = false)
+
+    private fun refresh(restart: Boolean) {
+        if (state.value.isLoading && !restart) return
+        if (restart) refreshJob?.cancel()
+        val scenario = state.value.scenario
+        state.update { it.copy(isLoading = true, uiError = null) }
+        refreshJob = viewModelScope.launch {
+            try {
+                val loader = withContext(Dispatchers.Default) { useCases.load }
+                val result = loader.execute(scenario)
+                coroutineContext.ensureActive()
+                result.onSuccess { snapshot ->
+                    state.update { it.copy(isLoading = false, data = uiMapper.map(snapshot)) }
+                }.onFailure { failure ->
+                    state.update { it.copy(isLoading = false, uiError = uiMapper.mapError(failure)) }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                coroutineContext.ensureActive()
+                state.update { it.copy(isLoading = false, uiError = uiMapper.mapError(failure)) }
+            }
+        }
+    }
+
+    private companion object {
+        const val SCENARIO_KEY = "greenhouse.scenario"
+        const val METRIC_KEY = "greenhouse.metric"
+    }
+}

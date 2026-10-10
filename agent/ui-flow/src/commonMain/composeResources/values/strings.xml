@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="disease_search_title">Поиск по болезни</string>
+    <string name="disease_search_description">Введите название болезни, чтобы открыть рекомендации из справочника.</string>
+    <string name="disease_search_label">Название болезни</string>
+    <string name="disease_search_placeholder">Например, фитофтороз</string>
+    <string name="disease_search_action">Найти рекомендации</string>
+    <string name="question_search_title">Вопрос по уходу</string>
+    <string name="question_search_description">Задайте вопрос об уходе, лечении растения или выборе препаратов.</string>
+    <string name="question_search_label">Ваш вопрос</string>
+    <string name="question_search_placeholder">Например, почему желтеют листья?</string>
+    <string name="question_search_action">Получить ответ</string>
+</resources>

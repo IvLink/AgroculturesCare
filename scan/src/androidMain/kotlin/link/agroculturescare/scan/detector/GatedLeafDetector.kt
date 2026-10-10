@@ -12,6 +12,7 @@ class GatedLeafDetector(
     private val gate: LeafSuitabilityGate,
     private val classifier: DiseaseClassifier
 ) : LeafDetector {
+    override val modelId: String = "${gate.modelId}|${classifier.modelId}"
 
     override fun detect(image: LeafImage): LeafDetectionResult {
         val suitability = gate.evaluate(image)
@@ -20,17 +21,10 @@ class GatedLeafDetector(
         }
         return when (val result = classifier.detect(image)) {
             is DiseaseClassification.Disease -> LeafDetectionResult.Disease(result.detection)
-            DiseaseClassification.Healthy -> LeafDetectionResult.Healthy
-            DiseaseClassification.Uncertain -> LeafDetectionResult.Uncertain
+            is DiseaseClassification.Healthy -> LeafDetectionResult.Healthy(result.confidence)
+            is DiseaseClassification.Uncertain -> LeafDetectionResult.Uncertain(result.confidence)
         }
     }
-}
-
-class LeafDetectorResources internal constructor(
-    val detector: LeafDetector,
-    private val closeResources: () -> Unit
-) : AutoCloseable {
-    override fun close() = closeResources()
 }
 
 fun createLeafDetectorResources(

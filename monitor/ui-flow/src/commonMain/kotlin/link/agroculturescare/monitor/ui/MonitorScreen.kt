@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import link.agroculturescare.AppStrings
 import link.agroculturescare.monitor.model.Detection
+import kotlin.time.Clock
 
 /** Monitoring screen: shows detection events from the Pi. */
 @Composable
@@ -97,6 +98,10 @@ private fun DetectionList(detections: List<Detection>, onRefresh: () -> Unit, on
                 TextButton(onClick = onRefresh) { Text(AppStrings.monitorRefresh) }
             }
         }
+        item {
+            Text(AppStrings.monitorDemo, modifier = Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         items(detections) { detection ->
             DetectionCard(detection, onDetectionTap)
         }
@@ -157,7 +162,7 @@ private fun diseaseLabel(className: String): String = when (className) {
 }
 
 private fun formatTime(timestamp: Long): String {
-    val diff = System.currentTimeMillis() - timestamp
+    val diff = Clock.System.now().toEpochMilliseconds() - timestamp
     return when {
         diff < 60_000 -> "только что"
         diff < 3_600_000 -> "${diff / 60_000} мин назад"

@@ -15,6 +15,7 @@ import link.agroculturescare.scan.detector.TOMATO_MODEL_DIRECTORY
 import link.agroculturescare.scan.detector.createLeafDetectorResources
 import link.agroculturescare.scan.domain.exception.ScanExceptionsResolver
 import link.agroculturescare.scan.domain.usecase.DetectLeafDiseaseUseCase
+import link.agroculturescare.history.model.HistoryUseCases
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -44,7 +45,9 @@ val scanModule = module {
                 },
                 onUIEvent = onUIEvent,
                 closeDetector = { if (resources.isInitialized()) resources.value.close() },
-                snapshotDirectory = if (BuildConfig.DEBUG) context.cacheDir else null
+                snapshotDirectory = if (BuildConfig.DEBUG) context.cacheDir else null,
+                recordObservation = { get<HistoryUseCases>().save },
+                modelId = { resources.value.detector.modelId },
             )
         }
     }

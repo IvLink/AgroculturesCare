@@ -10,4 +10,6 @@ sealed interface ScanUIEvent {
     data object OnRetryCamera : ScanUIEvent
     data object OnStopScanning : ScanUIEvent
     data object OnResetScan : ScanUIEvent
+    data class OnObservationSaved(val id: String) : ScanUIEvent
+    object OnObservationSaveFailed : ScanUIEvent
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_agro_search">Агропоиск</string>
+    <string name="navigation_close_search">Закрыть агропоиск</string>
+    <string name="navigation_search_title">Агропоиск</string>
+    <string name="navigation_recommendations_title">Рекомендации</string>
+    <string name="navigation_back">Назад</string>
+</resources>

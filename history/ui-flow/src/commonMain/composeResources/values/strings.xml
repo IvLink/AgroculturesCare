@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_title">История</string>
+    <string name="history_refresh">Обновить</string>
+    <string name="history_period_title">Дата</string>
+    <string name="history_result_title">Результат</string>
+    <string name="history_period_all">Все даты</string>
+    <string name="history_period_today">Сегодня</string>
+    <string name="history_period_week">За 7 дней</string>
+    <string name="history_all_results">Все результаты</string>
+    <string name="history_result_candidate">Возможная болезнь</string>
+    <string name="history_result_healthy">Здоровый лист</string>
+    <string name="history_result_uncertain">Неопределённый результат</string>
+    <string name="history_result_rejected">Неподходящий кадр</string>
+    <string name="history_empty">Наблюдений пока нет</string>
+    <string name="history_empty_hint">Проанализируйте лист на вкладке «Камера». Мини-фото и результат сохранятся автоматически.</string>
+    <string name="history_filtered_empty">Для выбранных даты и результата наблюдений нет.</string>
+    <string name="history_candidate_hint">Предположение модели, не подтверждённый диагноз.</string>
+    <string name="history_rejected_title">Кадр не подходит для анализа</string>
+    <string name="history_rejected_hint">Наведите камеру на лист томата и переснимите его крупнее, при хорошем освещении. Лист должен занимать большую часть рамки.</string>
+    <string name="history_confidence">Оценка модели: %1$s %</string>
+    <string name="history_recommendations">Рекомендации</string>
+    <string name="history_delete">Удалить</string>
+    <string name="history_delete_title">Удалить наблюдение?</string>
+    <string name="history_delete_hint">Запись и её мини-фото будут удалены с телефона.</string>
+    <string name="history_cancel">Отмена</string>
+    <string name="history_thumbnail_missing">Мини-фото недоступно</string>
+    <string name="history_load_error">Не удалось загрузить историю. Повторите обновление.</string>
+    <string name="history_delete_error">Не удалось полностью удалить наблюдение. Повторите обновление и удаление.</string>
+    <string name="history_list_limit">Показаны последние 200 наблюдений для выбранных фильтров.</string>
+</resources>

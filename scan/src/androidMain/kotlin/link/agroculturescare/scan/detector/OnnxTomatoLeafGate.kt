@@ -29,7 +29,8 @@ private const val TAG = "OnnxTomatoLeafGate"
 /** Проверяет только пригодность кадра томатного листа, но не поддержку конкретной болезни. */
 class OnnxTomatoLeafGate private constructor(
     private val session: OrtSession,
-    private val environment: OrtEnvironment
+    private val environment: OrtEnvironment,
+    override val modelId: String,
 ) : LeafSuitabilityGate, AutoCloseable {
 
     init {
@@ -77,7 +78,7 @@ class OnnxTomatoLeafGate private constructor(
             val environment = OrtEnvironment.getEnvironment()
             val session = environment.createSession(modelFile.absolutePath, OrtSession.SessionOptions())
             return try {
-                OnnxTomatoLeafGate(session, environment)
+                OnnxTomatoLeafGate(session, environment, "$modelFileName:sha256:$actualSha256")
             } catch (error: Throwable) {
                 session.close()
                 throw error

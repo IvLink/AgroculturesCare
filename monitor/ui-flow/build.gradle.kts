@@ -26,6 +26,7 @@ kotlin {
         androidMain.dependencies {
             implementation(project(":monitor:domain"))
             implementation(libs.koin.android)
+            implementation(libs.koin.compose.viewmodel)
         }
         getByName("androidHostTest") {
             dependencies {

@@ -1,112 +1,143 @@
 package link.agroculturescare.downloader
 
+import io.ktor.client.HttpClient
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.utils.io.readAvailable
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
-import java.net.HttpURLConnection
-import java.net.URL
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 
-/**
- * Downloads a single model file from R2 with resume, SHA-256 verification, and atomic install.
- *
- * Flow: download to `.part` → verify SHA-256 → rename to final name.
- * Resume: if `.part` exists, continues from its current size using HTTP Range.
- */
-object ModelDownloader {
-
-    private const val BUFFER_SIZE = 256 * 1024
-
-    fun isPresent(targetDir: File, manifestFile: ModelFile): Boolean {
-        val file = File(targetDir, manifestFile.key)
-        if (!file.exists() || file.length() != manifestFile.size) return false
-        return sha256(file) == manifestFile.sha256
-    }
-
+/** Streams to .part, verifies exact size/SHA-256, then replaces the installed file. */
+class ModelDownloader(private val client: HttpClient) {
     suspend fun download(
         baseUrl: String,
         manifestFile: ModelFile,
         targetDir: File,
-        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> }
-    ) {
-        val target = File(targetDir, manifestFile.key)
-        val part = File(targetDir, "${manifestFile.key}.part")
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
+    ) = withContext(Dispatchers.IO) {
+        val target = manifestFile.resolveTarget(targetDir)
+        val part = File(target.parentFile, "${target.name}.part")
         target.parentFile?.mkdirs()
-
-        // Resume from .part if it exists and is smaller than the expected size
+        if (part.exists() && part.length() == manifestFile.size &&
+            sha256(part).equals(manifestFile.sha256, ignoreCase = true)) {
+            coroutineContext.ensureActive()
+            install(part, target)
+            onProgress(manifestFile.size, manifestFile.size)
+            return@withContext
+        }
         val startByte = if (part.exists() && part.length() < manifestFile.size) part.length() else 0L
-
-        val connection = URL("$baseUrl/${manifestFile.key}").openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 30_000
-        connection.readTimeout = 30_000
-        if (startByte > 0) {
-            connection.setRequestProperty("Range", "bytes=$startByte-")
-        }
-        connection.connect()
-
-        val responseCode = connection.responseCode
-        if (responseCode != 200 && responseCode != 206) {
-            connection.disconnect()
-            throw RuntimeException("HTTP $responseCode downloading ${manifestFile.key}")
-        }
-
         val digest = MessageDigest.getInstance("SHA-256")
-        RandomAccessFile(part, "rw").use { raf ->
-            raf.seek(startByte)
-            // If resuming, hash the existing prefix
-            if (startByte > 0) {
-                raf.seek(0)
-                val buf = ByteArray(BUFFER_SIZE)
-                var remaining = startByte
-                while (remaining > 0) {
-                    val read = raf.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
-                    if (read < 0) break
-                    digest.update(buf, 0, read)
-                    remaining -= read
+        // Hash large prefixes before opening HTTP: do not leave a response stream idle while hashing GBs.
+        if (startByte > 0) digestPrefix(part, startByte, digest)
+        client.prepareGet("${baseUrl.trimEnd('/')}/${manifestFile.key}") {
+            if (startByte > 0) header(HttpHeaders.Range, "bytes=$startByte-")
+        }.execute { response ->
+            val offset = when (response.status) {
+                HttpStatusCode.OK -> {
+                    digest.reset() // Server ignored Range: restart, do not append or retain the prefix hash.
+                    0L
                 }
-                raf.seek(startByte)
+                HttpStatusCode.PartialContent -> {
+                    val range = response.headers[HttpHeaders.ContentRange]
+                    val match = range?.let { CONTENT_RANGE.matchEntire(it) }
+                    val start = match?.groupValues?.get(1)?.toLongOrNull()
+                    val end = match?.groupValues?.get(2)?.toLongOrNull()
+                    val total = match?.groupValues?.get(3)?.toLongOrNull()
+                    if (start != startByte || total != manifestFile.size || end != manifestFile.size - 1) {
+                        throw IOException("Invalid Content-Range for ${manifestFile.key}")
+                    }
+                    startByte
+                }
+                else -> throw IOException("HTTP ${response.status.value} downloading ${manifestFile.key}")
             }
-
-            val buffer = ByteArray(BUFFER_SIZE)
-            var downloaded = startByte
-            connection.inputStream.use { input ->
+            RandomAccessFile(part, "rw").use { output ->
+                if (offset == 0L) output.setLength(0L)
+                val buffer = ByteArray(BUFFER_SIZE)
+                output.seek(offset)
+                var downloaded = offset
+                val channel = response.bodyAsChannel()
+                onProgress(downloaded, manifestFile.size)
                 while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    raf.write(buffer, 0, read)
-                    digest.update(buffer, 0, read)
-                    downloaded += read
+                    coroutineContext.ensureActive()
+                    val count = channel.readAvailable(buffer)
+                    if (count < 0) break
+                    if (count == 0) continue
+                    if (downloaded + count > manifestFile.size) throw IOException("Model exceeds manifest size")
+                    output.write(buffer, 0, count)
+                    digest.update(buffer, 0, count)
+                    downloaded += count
                     onProgress(downloaded, manifestFile.size)
                 }
+                if (downloaded != manifestFile.size) throw IOException("Incomplete model download")
+                output.fd.sync()
             }
         }
-        connection.disconnect()
-
-        // Verify SHA-256
-        val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        if (actual != manifestFile.sha256) {
+        coroutineContext.ensureActive()
+        val actual = digest.digest().toHex()
+        if (!actual.equals(manifestFile.sha256, ignoreCase = true)) {
             part.delete()
-            throw RuntimeException("SHA-256 mismatch for ${manifestFile.key}: expected ${manifestFile.sha256.take(16)}..., got ${actual.take(16)}...")
+            throw IOException("SHA-256 mismatch for ${manifestFile.key}")
         }
+        install(part, target)
+    }
 
-        // Atomic install
-        if (target.exists()) target.delete()
-        if (!part.renameTo(target)) {
-            part.copyTo(target, overwrite = true)
-            part.delete()
+    private suspend fun digestPrefix(part: File, size: Long, digest: MessageDigest) {
+        part.inputStream().use { input ->
+            val buffer = ByteArray(BUFFER_SIZE)
+            var remaining = size
+            while (remaining > 0) {
+                coroutineContext.ensureActive()
+                val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (count <= 0) throw IOException("Incomplete resume prefix")
+                digest.update(buffer, 0, count)
+                remaining -= count
+            }
         }
     }
 
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buf = ByteArray(BUFFER_SIZE)
-            while (true) {
-                val read = input.read(buf)
-                if (read < 0) break
-                digest.update(buf, 0, read)
-            }
+    private fun install(part: File, target: File) {
+        try {
+            Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        private const val BUFFER_SIZE = 256 * 1024
+        private val CONTENT_RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
+
+        fun isPresent(targetDir: File, manifestFile: ModelFile): Boolean {
+            val file = manifestFile.resolveTarget(targetDir)
+            return file.isFile && file.length() == manifestFile.size &&
+                sha256(file).equals(manifestFile.sha256, ignoreCase = true)
+        }
+
+        private fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            return digest.digest().toHex()
+        }
+
+        private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
     }
 }

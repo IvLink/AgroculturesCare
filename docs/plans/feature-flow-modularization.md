@@ -1,8 +1,10 @@
 # План рефакторинга: фичи, flow и DI
 
-**Статус:** этап 1 и перенос `web`/`dose`/RAG/Agent/Diagnosis в Gradle-модули выполнены; навигация и flow-scoped владельцы ViewModel реализованы. Следующий срез — cleanup и end-to-end.
+**Статус:** справочный план и исторические чекпоинты рефакторинга. Перенос `web`/`dose`/RAG/Agent/Diagnosis и навигация с flow-scoped владельцами реализованы; cleanup/lifecycle-проверки остаются в [актуальном плане](current/README.md).
 **Ветка:** `refactor/feature-flow-modules` от `ba49254`.
-**Граница задачи:** архитектурное разбиение без смены алгоритмов RAG/CV, UI-сценария и контрактов моделей. Доставку моделей из R2 делаем после этого рефакторинга, перед Raspberry Pi; обучаемый `warning` — после накопления размеченных полевых фото.
+**Граница исходной задачи:** архитектурное разбиение без смены алгоритмов RAG/CV, UI-сценария и контрактов моделей. Доставка моделей из R2 уже реализована отдельным этапом; далее локальная история и программный MVP теплицы. Обучаемый `warning` — после проверенной полевой разметки следующего сезона.
+
+Чекпоинты и таблицы ниже описывают состояние на соответствующих этапах, а не текущее содержимое файлов. Итоговый навигационный device smoke проверяет стартовых владельцев и pending-запрос; переключение flow, пересоздание Activity и восстановление процесса им не подтверждены. Прежнее описание полного lifecycle-покрытия в чекпоинте навигации было избыточным.
 
 **Чекпоинт этапа 1 (29.09.2026):** контракт `diagnosis/model/DiagnosisUseCases.kt`, ленивый KoinComponent `diagnosis/domain/DiagnosisUseCasesImpl.kt` и `diagnosis/di/DiagnosisModule.kt` пока находятся в Android source set `:shared`. В `UiModule` четыре лямбды заменены одним `get<DiagnosisUseCases>()`; `AgroApplication.appComponent` регистрирует модуль в алфавитном порядке. ViewModel по-прежнему читает свойство на `Dispatchers.Default`, а не на Main; её `SavedStateHandle`, шаги RAG/товаров/дозы и обработка ошибок не менялись. Host-тест с настоящим UseCase дозы проверяет, что создание агрегата/расчёт не запрашивают тяжёлые E5/Gemma/web. `:shared:testAndroidHostTest`, `:shared:assembleAndroidDeviceTest`, `:androidApp:assembleDebug`, `:androidApp:lintDebug` прошли. Обновлённый `AppWiringTest` компилируется, но полный runtime-прогон с Gemma на эмуляторе не проводился: там не установлены тяжёлые модели. Дальше после выноса web/dose — перенос RAG.
 
@@ -22,7 +24,7 @@
 
 **Чекпоинт навигации (01.10.2026):** KMP Navigation Compose 2.9.2 (`org.jetbrains.androidx.navigation`) добавлена и прошла build spike на commonMain + iOS-варианты. `AgroAppNavigation` в `:shared` строит граф из трёх flow: `DiagnosisFlow` (Scan → Diagnosis), `AgentFlow` (Agent). Каждый flow получает `NavBackStackEntry` как `ViewModelStoreOwner`; ViewModel создаётся через `viewModelFactory { initializer { ... } }` внутри EntryPoint. Камера вынесена в `ScanEntryPoint` с собственным permission/analyzer lifecycle. `MainActivity` сведён к `setContent { AgroAppEntryPoint() }`. `DiagnosisViewModel.onIncomingDiagnosis(requestId, disease)` удерживает payload до `knowledgeReady` и доставляет ровно один раз (requestId в `SavedStateHandle`). `DiagnosisDependenciesContainer`/`AgentDependenciesContainer`/`ScanDependenciesContainer` регистрируются в Koin через parameterized factory. Навигационный device-тест проверяет: scope владельцев (activity ≠ scan ≠ diagnosis), ожидание подготовки базы, однократность доставки, выживание VM при переключении flow. Espresso Compose UI test rule не работает на API 37.1 (`InputManager.getInstance()`), поэтому тест использует `NavController` + `ViewModelProvider` напрямую. `:scan` больше не зависит от `:shared` (production imports проверены). На Pixel_10a прошли: navigation 1/1, Diagnosis 2/2, Agent 1/1, host-тесты всех модулей, debug APK и lint.
 
-## 1. Что реально происходит сейчас
+## 1. Исходное состояние перед рефакторингом (историческая таблица)
 
 | Факт | Текущее место | Следствие |
 | --- | --- | --- |
@@ -125,4 +127,4 @@ class DiagnosisViewModel(
 
 ## 6. Raspberry Pi
 
-Следующий этап после рефакторинга — стационарный мониторинг. Подробный план: [raspberry-pi-monitoring.md](raspberry-pi-monitoring.md) (оборудование, программный стек, модель детекции, интеграция с Android).
+Текущие следующие этапы: [локальная история](current/history.md) и [программный MVP теплицы](current/greenhouse-monitoring.md). Порядок и границы до/после покупки — в [актуальном плане](current/README.md). [Дальняя камера-диагностика Pi](raspberry-pi-monitoring.md) приостановлена и оставлена в архиве.

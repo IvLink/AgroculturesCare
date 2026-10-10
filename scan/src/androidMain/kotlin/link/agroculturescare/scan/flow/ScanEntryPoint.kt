@@ -26,28 +26,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
+import org.koin.compose.viewmodel.koinViewModel
 import link.agroculturescare.CameraFocusOverlay
 import link.agroculturescare.ScanPlaceholder
 import link.agroculturescare.cameraFocusBounds
-import link.agroculturescare.scan.ScanAnalyzerFactory
 import link.agroculturescare.scan.ScanCameraPreview
 import link.agroculturescare.scan.ScanCaptureButton
 import link.agroculturescare.scan.ScanFeedback
 
-fun interface ScanExternalNavigator { fun diagnose(disease: String) }
-class ScanDependenciesContainer(val analyzerFactory: ScanAnalyzerFactory, val externalNavigator: ScanExternalNavigator)
-
 /** Owns permission, CameraX, analyzer lifetime and the scan ViewModel. */
 @Composable
 fun ScanEntryPoint(container: ScanDependenciesContainer, owner: ViewModelStoreOwner) {
-    val viewModel: ScanViewModel = viewModel(viewModelStoreOwner = owner) { ScanViewModel() }
+    val viewModel: ScanViewModel = koinViewModel(viewModelStoreOwner = owner)
     val state by viewModel.viewState.collectAsState()
     val navigator by rememberUpdatedState(container.externalNavigator)
     val analyzer = remember(viewModel) { container.analyzerFactory.create(viewModel::onUIEvent) }
@@ -72,7 +69,7 @@ fun ScanEntryPoint(container: ScanDependenciesContainer, owner: ViewModelStoreOw
             ScanCameraPreview(state, analyzer, viewModel::onUIEvent)
             CameraFocusOverlay(frame, Modifier.matchParentSize())
         } else ScanPlaceholder()
-        Column(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth().imePadding()
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()
             .padding(16.dp).onSizeChanged { bottomHeight = it.height }) {
             if (granted) {
                 ScanFeedback(state, viewModel::onUIEvent)

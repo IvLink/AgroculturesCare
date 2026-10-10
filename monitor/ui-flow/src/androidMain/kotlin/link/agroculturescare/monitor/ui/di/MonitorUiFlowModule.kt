@@ -8,6 +8,9 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val monitorUiFlowModule = module {
-    viewModel { MonitorViewModel(api = get<MonitorApi>()) }
+    viewModel { parameters ->
+        val container = parameters.getOrNull<MonitorDependenciesContainer>()
+        MonitorViewModel(api = container?.api ?: get<MonitorApi>())
+    }
     factory { (navigator: MonitorExternalNavigator) -> MonitorDependenciesContainer(get(), navigator) }
 }

@@ -5,8 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
@@ -34,19 +38,20 @@ fun CameraFocusOverlay(frame: CameraFocusBounds, modifier: Modifier = Modifier) 
     Canvas(modifier = modifier) {
         if (frame.side < 1f) return@Canvas
 
-        val shade = Color.Black.copy(alpha = 0.35f)
-        val frameBottom = frame.top + frame.side
-        drawRect(shade, size = Size(size.width, frame.top))
-        drawRect(shade, topLeft = Offset(0f, frameBottom),
-            size = Size(size.width, size.height - frameBottom))
-        drawRect(shade, topLeft = Offset(0f, frame.top), size = Size(frame.left, frame.side))
-        drawRect(shade, topLeft = Offset(frame.left + frame.side, frame.top),
-            size = Size(size.width - frame.left - frame.side, frame.side))
+        val radius = CornerRadius(12.dp.toPx())
+        val shade = Path().apply {
+            fillType = PathFillType.EvenOdd
+            addRect(Rect(Offset.Zero, size))
+            addRoundRect(RoundRect(
+                Rect(frame.left, frame.top, frame.left + frame.side, frame.top + frame.side), radius,
+            ))
+        }
+        drawPath(shade, Color.Black.copy(alpha = 0.48f))
         drawRoundRect(
             color = Color.White,
             topLeft = Offset(frame.left, frame.top),
             size = Size(frame.side, frame.side),
-            cornerRadius = CornerRadius(12.dp.toPx()),
+            cornerRadius = radius,
             style = Stroke(width = 3.dp.toPx())
         )
     }

@@ -5,8 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
@@ -32,6 +34,13 @@ import link.agroculturescare.agent.flow.AgentDependenciesContainer
 import link.agroculturescare.agent.flow.AgentEntryPoint
 import link.agroculturescare.agent.flow.AgentExternalNavigator
 import link.agroculturescare.agent.flow.AgentViewModel
+import link.agroculturescare.agent.flow.di.agentUiFlowModule
+import link.agroculturescare.diagnosis.flow.di.diagnosisUiFlowModule
+import link.agroculturescare.greenhouse.flow.di.greenhouseUiFlowModule
+import link.agroculturescare.history.flow.di.historyUiFlowModule
+import link.agroculturescare.scan.flow.di.scanUiFlowModule
+import org.koin.compose.KoinApplication
+import org.koin.compose.viewmodel.koinViewModel
 import link.agroculturescare.agent.model.AgentRunProgress
 import link.agroculturescare.agent.model.AgentUseCases
 import link.agroculturescare.agent.model.AskAgentParams
@@ -71,12 +80,14 @@ class NavigationTestActivity : ComponentActivity() {
             val controller = androidx.navigation.compose.rememberNavController()
             controllerRef.set(controller)
             NavigationTestSession.ready.countDown()
-            AgroAppNavigation(entries, controller)
+            KoinApplication(application = { modules(agentUiFlowModule, diagnosisUiFlowModule, greenhouseUiFlowModule, historyUiFlowModule, scanUiFlowModule) }) {
+                AgroAppNavigation(entries, controller)
+            }
         }
     }
 }
 
-private object NavigationTestSession {
+internal object NavigationTestSession {
     lateinit var entries: RecordingEntries
     lateinit var controller: AtomicReference<NavHostController>
     lateinit var ready: CountDownLatch
@@ -147,7 +158,13 @@ class AppNavigationDeviceTest {
     }
 }
 
-private class RecordingEntries : AppFlowEntries {
+internal class RecordingEntries : AppFlowEntries {
+    val greenhouseOwner = AtomicReference<NavBackStackEntry>()
+    val greenhouseProbe = AtomicReference<GreenhouseOwnerProbe>()
+    val historyOwner = AtomicReference<NavBackStackEntry>()
+    val historyProbe = AtomicReference<HistoryOwnerProbe>()
+    val agentOwner = AtomicReference<NavBackStackEntry>()
+    val diagnosisVisit = AtomicReference<DiagnosisVisit>()
     val prepared = CompletableDeferred<Boolean>()
     val questions = mutableListOf<AskKnowledgeParams>()
     var resetCalled = false
@@ -179,7 +196,7 @@ private class RecordingEntries : AppFlowEntries {
 
     @Composable
     override fun Scan(owner: NavBackStackEntry, onDisease: (String) -> Unit) {
-        val vm: ScanViewModel = viewModel(viewModelStoreOwner = owner) { ScanViewModel() }
+        val vm: ScanViewModel = koinViewModel(viewModelStoreOwner = owner)
         val state by vm.viewState.collectAsState()
         LaunchedEffect(vm) {
             vm.effects.collect { if (it is ScanEffect.DiagnoseDisease) onDisease(it.disease) }
@@ -189,6 +206,7 @@ private class RecordingEntries : AppFlowEntries {
 
     @Composable
     override fun Diagnosis(owner: NavBackStackEntry, requestId: String, disease: String, onReset: () -> Unit) {
+        SideEffect { diagnosisVisit.set(DiagnosisVisit(owner, requestId, disease)) }
         DiagnosisEntryPoint(
             DiagnosisDependenciesContainer(useCases, DiagnosisExternalNavigator { resetCalled = true; onReset() }),
             owner, requestId, disease
@@ -197,9 +215,40 @@ private class RecordingEntries : AppFlowEntries {
 
     @Composable
     override fun Agent(owner: NavBackStackEntry, onDisease: (String) -> Unit) {
+        SideEffect { agentOwner.set(owner) }
         AgentEntryPoint(AgentDependenciesContainer(agentCases, progress, AgentExternalNavigator(onDisease)), owner)
     }
+
+    @Composable
+    override fun Greenhouse(owner: NavBackStackEntry) {
+        val probe = viewModel<GreenhouseOwnerProbe>(viewModelStoreOwner = owner) { GreenhouseOwnerProbe() }
+        SideEffect {
+            greenhouseOwner.set(owner)
+            greenhouseProbe.set(probe)
+        }
+        // Interface compatibility and shell navigation only, not screen rendering.
+        Text("Greenhouse test entry")
+    }
+
+    @Composable
+    override fun History(owner: NavBackStackEntry, onDisease: (String) -> Unit) {
+        val probe = viewModel<HistoryOwnerProbe>(viewModelStoreOwner = owner) { HistoryOwnerProbe() }
+        SideEffect {
+            historyOwner.set(owner)
+            historyProbe.set(probe)
+        }
+        Column {
+            Text("History test entry")
+            TextButton(onClick = { onDisease("Мозаика из истории") }) { Text("History recommendations test") }
+        }
+    }
 }
+
+internal data class DiagnosisVisit(
+    val owner: NavBackStackEntry,
+    val requestId: String,
+    val disease: String,
+)
 
 private fun awaitUntil(timeoutMs: Long, condition: () -> Boolean) {
     val deadline = System.currentTimeMillis() + timeoutMs

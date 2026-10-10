@@ -1,10 +1,8 @@
 package link.agroculturescare
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -21,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
+import link.agroculturescare.agent.flow.AgentDiseaseInput
 
 /**
  * Точка входа UI, общая для Android и iOS. Держит два входа сразу:
@@ -90,23 +89,18 @@ fun MainScreen(
                     .consumeWindowInsets(padding)
             ) {
                 if (agentOpen) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        if (agent is AgentUiState.Idle && diagnosis.busy == null &&
-                            diagnosis.diagnosis == null && diagnosis.error == null
-                        ) {
-                            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                                DiseaseInput { disease ->
+                    AgentScreen(
+                        uiState = agent,
+                        onUIEvent = onAgentUIEvent,
+                        diseaseInput = {
+                            if (diagnosis.busy == null && diagnosis.diagnosis == null && diagnosis.error == null) {
+                                AgentDiseaseInput { disease ->
                                     agentOpen = false
                                     onDiagnosisUIEvent(DiagnosisUIEvent.OnDiagnose(disease))
                                 }
                             }
-                        }
-                        AgentScreen(
-                            uiState = agent,
-                            onUIEvent = onAgentUIEvent,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                        },
+                    )
                 } else {
                     DiagnosisScreen(
                         state = diagnosis,

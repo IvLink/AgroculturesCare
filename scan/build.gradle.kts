@@ -16,6 +16,7 @@ kotlin {
         androidMain.dependencies {
             implementation(project(":ui-core"))
             implementation(project(":core"))
+            api(project(":history:model"))
             implementation(libs.kotlinx.coroutines.core)
 
             implementation(libs.compose.runtime)
@@ -27,6 +28,7 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.koin.compose)
             implementation(libs.koin.android)
+            implementation(libs.koin.compose.viewmodel)
 
             api(libs.androidx.camera.core)
             implementation(libs.androidx.camera.camera2)
@@ -36,6 +38,7 @@ kotlin {
         }
         getByName("androidDeviceTest") {
             dependencies {
+                implementation(project(":history:android-data"))
                 implementation(libs.kotlin.test)
                 implementation(libs.junit)
                 implementation(libs.androidx.testExt.junit)

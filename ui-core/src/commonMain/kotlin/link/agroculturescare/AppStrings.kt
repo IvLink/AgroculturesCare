@@ -22,6 +22,8 @@ object AppStrings {
     const val scanRetryButton = "ПОВТОРИТЬ"
     const val scanCameraPermission = "Разрешить камеру"
     const val cameraUnavailable = "Камера недоступна"
+    const val scanHistorySaved = "Сохранено в историю"
+    const val scanHistorySaveFailed = "Результат получен, но сохранить наблюдение не удалось. Проверьте свободное место на телефоне."
 
     // Agent
     const val agentQuestionLabel = "Вопрос про болезнь, лечение или препараты"
@@ -41,7 +43,8 @@ object AppStrings {
     const val diagnosisOffersTitle = "Найденные предложения"
 
     // Monitor
-    const val monitorTitle = "Мониторинг"
+    const val monitorTitle = "История"
+    const val monitorDemo = "Тестовая лента. Снимки с телефона пока не сохраняются."
     const val monitorLoading = "Загрузка обнаружений…"
     const val monitorEmpty = "Обнаружений пока нет"
     const val monitorRefresh = "Обновить"

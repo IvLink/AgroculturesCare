@@ -37,6 +37,8 @@ private val KNOWLEDGE_ENTRIES = listOf(
     "Мозаика томата (синоним: табачная мозаика)",
     "Здоровый лист"
 )
+private val CLASS_IDS = listOf("bacterial_spot", "early_blight", "late_blight", "leaf_mold",
+    "septoria_leaf_spot", "target_spot", "yellow_leaf_curl_virus", "mosaic_virus", "healthy")
 
 /**
  * Tomato9 inference: upright RGB image -> 224x224 NCHW [0, 1] -> INT8 QDQ ONNX.
@@ -44,7 +46,8 @@ private val KNOWLEDGE_ENTRIES = listOf(
  */
 class OnnxLeafDetector private constructor(
     private val session: OrtSession,
-    private val environment: OrtEnvironment
+    private val environment: OrtEnvironment,
+    override val modelId: String,
 ) : DiseaseClassifier, AutoCloseable {
 
     init {
@@ -84,7 +87,7 @@ class OnnxLeafDetector private constructor(
             val environment = OrtEnvironment.getEnvironment()
             val session = environment.createSession(modelFile.absolutePath, OrtSession.SessionOptions())
             return try {
-                OnnxLeafDetector(session, environment)
+                OnnxLeafDetector(session, environment, modelFile.modelIdentity())
             } catch (error: Throwable) {
                 session.close()
                 throw error
@@ -111,10 +114,11 @@ internal fun detectionFromProbabilities(probabilities: FloatArray): DiseaseClass
     }
     val classIndex = probabilities.indices.maxBy { probabilities[it] }
     val confidence = probabilities[classIndex]
-    if (confidence < CONFIDENCE_THRESHOLD) return DiseaseClassification.Uncertain
-    if (classIndex == HEALTHY_CLASS_INDEX) return DiseaseClassification.Healthy
+    check(confidence.isFinite() && confidence in 0f..1f) { "Invalid classifier confidence" }
+    if (confidence < CONFIDENCE_THRESHOLD) return DiseaseClassification.Uncertain(confidence)
+    if (classIndex == HEALTHY_CLASS_INDEX) return DiseaseClassification.Healthy(confidence)
     return DiseaseClassification.Disease(
-        DetectedDisease(name = KNOWLEDGE_ENTRIES[classIndex], confidence = confidence)
+        DetectedDisease(name = KNOWLEDGE_ENTRIES[classIndex], confidence = confidence, classId = CLASS_IDS[classIndex])
     )
 }
 

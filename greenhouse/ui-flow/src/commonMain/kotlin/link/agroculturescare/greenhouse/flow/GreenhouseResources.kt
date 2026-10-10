@@ -1,0 +1,107 @@
+package link.agroculturescare.greenhouse.flow
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import link.agroculturescare.greenhouse.model.GreenhouseEvent
+import link.agroculturescare.greenhouse.model.GreenhouseMetric
+import link.agroculturescare.greenhouse.model.GreenhouseScenario
+import link.agroculturescare.greenhouse.model.SensorStatus
+import link.agroculturescare.greenhouse.model.WeatherFailure
+import link.agroculturescare.greenhouse.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+class GreenhouseResources {
+    val title = Res.string.greenhouse_tab
+    val demo = Res.string.greenhouse_demo
+    val demoHint = Res.string.greenhouse_demo_hint
+    val refresh = Res.string.greenhouse_refresh
+    val scenarios = Res.string.greenhouse_scenarios
+    val noValue = Res.string.greenhouse_no_value
+    val celsius = Res.string.greenhouse_celsius
+    val percent = Res.string.greenhouse_percent
+    val measured = Res.string.greenhouse_measured
+    val soilIndex = Res.string.greenhouse_soil_index
+    val history = Res.string.greenhouse_history
+    val historyHint = Res.string.greenhouse_history_hint
+    val noHistory = Res.string.greenhouse_no_history
+    val chartDescription = Res.string.greenhouse_chart_description
+    val range = Res.string.greenhouse_range
+    val weather = Res.string.greenhouse_weather
+    val weatherLive = Res.string.greenhouse_weather_live
+    val weatherLocation = Res.string.greenhouse_weather_location
+    val weatherLatitude = Res.string.greenhouse_weather_latitude
+    val weatherLongitude = Res.string.greenhouse_weather_longitude
+    val weatherUnavailable = Res.string.greenhouse_weather_unavailable
+    val weatherLiveHint = Res.string.greenhouse_weather_live_hint
+    val forecastLive = Res.string.greenhouse_forecast_live
+    val rainUnknown = Res.string.greenhouse_rain_unknown
+    val locationTitle = Res.string.greenhouse_location_title
+    val locationAction = Res.string.greenhouse_location_action
+    val weatherNow = Res.string.greenhouse_weather_now
+    val forecast = Res.string.greenhouse_forecast
+    val rain = Res.string.greenhouse_rain
+    val weatherHint = Res.string.greenhouse_weather_hint
+    val events = Res.string.greenhouse_events
+    val noEvents = Res.string.greenhouse_no_events
+    val eventsHint = Res.string.greenhouse_events_hint
+    val loadError = Res.string.greenhouse_load_error
+    val cached = Res.string.greenhouse_cached
+    val loading = Res.string.greenhouse_loading
+
+    fun metric(metric: GreenhouseMetric): StringResource = when (metric) {
+        GreenhouseMetric.AIR_TEMPERATURE -> Res.string.greenhouse_air_temperature
+        GreenhouseMetric.AIR_HUMIDITY -> Res.string.greenhouse_air_humidity
+        GreenhouseMetric.SOIL_TEMPERATURE -> Res.string.greenhouse_soil_temperature
+        GreenhouseMetric.SOIL_MOISTURE -> Res.string.greenhouse_soil_moisture
+    }
+
+    fun scenario(scenario: GreenhouseScenario): StringResource = when (scenario) {
+        GreenhouseScenario.NORMAL -> Res.string.greenhouse_normal
+        GreenhouseScenario.HOT_AND_DRY -> Res.string.greenhouse_hot
+        GreenhouseScenario.STALE -> Res.string.greenhouse_stale
+        GreenhouseScenario.NOT_INSTALLED -> Res.string.greenhouse_missing
+        GreenhouseScenario.CONNECTION_ERROR -> Res.string.greenhouse_connection
+    }
+
+    fun status(status: SensorStatus): StringResource = when (status) {
+        SensorStatus.CURRENT -> Res.string.greenhouse_current
+        SensorStatus.STALE -> Res.string.greenhouse_stale_status
+        SensorStatus.ERROR -> Res.string.greenhouse_sensor_error
+        SensorStatus.NOT_INSTALLED -> Res.string.greenhouse_not_installed
+    }
+
+    fun event(event: GreenhouseEvent): StringResource = when (event) {
+        GreenhouseEvent.OVERHEAT -> Res.string.greenhouse_overheat
+        GreenhouseEvent.COLD_SOIL -> Res.string.greenhouse_cold_soil
+        GreenhouseEvent.DRY_SOIL -> Res.string.greenhouse_dry_soil
+    }
+
+    fun weatherFailure(failure: WeatherFailure): StringResource = when (failure) {
+        WeatherFailure.NOT_CONFIGURED -> Res.string.greenhouse_weather_not_configured
+        WeatherFailure.AUTHORIZATION -> Res.string.greenhouse_weather_authorization
+        WeatherFailure.RATE_LIMIT -> Res.string.greenhouse_weather_rate_limit
+        WeatherFailure.NETWORK -> Res.string.greenhouse_weather_network
+        WeatherFailure.SERVICE -> Res.string.greenhouse_weather_service
+        WeatherFailure.INVALID_RESPONSE -> Res.string.greenhouse_weather_invalid
+    }
+
+    fun location(status: GreenhouseLocationStatus): StringResource = when (status) {
+        GreenhouseLocationStatus.NEEDS_PERMISSION -> Res.string.greenhouse_location_permission
+        GreenhouseLocationStatus.LOCATING -> Res.string.greenhouse_location_locating
+        GreenhouseLocationStatus.PERMISSION_DENIED -> Res.string.greenhouse_location_denied
+        GreenhouseLocationStatus.UNAVAILABLE -> Res.string.greenhouse_location_unavailable
+        GreenhouseLocationStatus.READY -> Res.string.greenhouse_location_title
+    }
+}
+
+internal val LocalGreenhouseResources = staticCompositionLocalOf { GreenhouseResources() }
+
+@Composable
+internal fun ProvideGreenhouseResources(resources: GreenhouseResources, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalGreenhouseResources provides resources, content = content)
+}
+
+@Composable
+internal fun StringResource.getString(vararg args: Any): String = stringResource(this, *args)

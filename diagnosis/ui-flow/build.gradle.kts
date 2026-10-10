@@ -26,6 +26,7 @@ kotlin {
         androidMain.dependencies {
             implementation(project(":dose:formatting"))
             implementation(libs.koin.android)
+            implementation(libs.koin.compose.viewmodel)
             implementation(libs.androidx.lifecycle.viewmodelSavedstate)
             implementation(libs.kotlinx.coroutines.core)
         }

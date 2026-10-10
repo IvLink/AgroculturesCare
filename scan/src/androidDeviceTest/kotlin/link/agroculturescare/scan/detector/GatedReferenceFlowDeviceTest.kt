@@ -50,7 +50,7 @@ class GatedReferenceFlowDeviceTest {
                 val detector = GatedLeafDetector(gate, classifier)
 
                 val healthyResult = detectReference(detector, File(references, HEALTHY_REFERENCE))
-                assertEquals(LeafDetectionResult.Healthy, healthyResult)
+                assertTrue(assertNotNull(assertIs<LeafDetectionResult.Healthy>(healthyResult).confidence) >= 0.90f)
                 val healthyViewModel = ScanViewModel()
                 healthyViewModel.onCaptureRequested { true }
                 healthyViewModel.onUIEvent(ScanUIEvent.OnFrameAnalyzed(healthyResult))

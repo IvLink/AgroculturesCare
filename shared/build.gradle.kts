@@ -85,6 +85,11 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
 }
 
+compose.resources {
+    packageOfResClass = "link.agroculturescare.navigation.resources"
+    generateResClass = always
+}
+
 kotlin {
     listOf(
         iosArm64(),
@@ -121,6 +126,9 @@ kotlin {
         androidMain.dependencies {
             implementation(project(":scan"))
             implementation(libs.koin.compose)
+            implementation(libs.koin.android)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.cio)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
@@ -128,7 +136,8 @@ kotlin {
             implementation(libs.androidx.navigation.compose)
             api(project(":agent:ui-flow"))
             api(project(":diagnosis:ui-flow"))
-            api(project(":monitor:ui-flow"))
+            api(project(":greenhouse:ui-flow"))
+            api(project(":history:ui-flow"))
             implementation(project(":ui-core"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
@@ -143,6 +152,11 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.junit)
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
+        }
         getByName("androidDeviceTest") {
             kotlin.srcDir(generateTestSecrets)
             dependencies {
@@ -155,6 +169,7 @@ kotlin {
                 implementation(project(":web:domain"))
                 implementation(libs.koog.agents)
                 implementation(libs.koin.core)
+                implementation(libs.koin.compose.viewmodel)
                 implementation(libs.kotlin.test)
                 implementation(libs.junit)
                 implementation(libs.androidx.testExt.junit)

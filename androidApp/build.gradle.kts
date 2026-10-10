@@ -13,8 +13,12 @@ dependencies {
     implementation(project(":diagnosis:domain"))
     implementation(project(":diagnosis:ui-flow"))
     implementation(project(":dose:domain"))
-    implementation(project(":monitor:domain"))
-    implementation(project(":monitor:ui-flow"))
+    implementation(project(":greenhouse:domain"))
+    implementation(project(":greenhouse:android-data"))
+    implementation(project(":greenhouse:ui-flow"))
+    implementation(project(":history:domain"))
+    implementation(project(":history:android-data"))
+    implementation(project(":history:ui-flow"))
     implementation(project(":rag:domain"))
     implementation(project(":scan"))
     implementation(project(":shared"))
@@ -27,6 +31,7 @@ dependencies {
     // AgroViewModel живёт в :shared, но её базовый тип нужен и здесь — на by viewModel<AgroViewModel>().
     implementation(libs.androidx.lifecycle.viewmodelCompose)
     implementation(libs.koin.android)
+    implementation(libs.ktor.client.cio)
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
@@ -40,7 +45,7 @@ dependencies {
  */
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
+    if (file.exists()) file.reader(Charsets.UTF_8).use { load(it) }
 }
 val serperApiKey: String = localProperties.getProperty("SERPER_API_KEY") ?: ""
 
@@ -63,6 +68,9 @@ val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "OFF"
  * бэкенд — вход сборки, а не константа в коде.
  */
 val llmBackend: String = localProperties.getProperty("LLM_BACKEND") ?: "AUTO"
+val openWeatherKey: String = localProperties.getProperty("OPENWEATHER_API_KEY")?.trim().orEmpty()
+
+fun String.buildConfigLiteral() = "\"${replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")}\""
 
 android {
     namespace = "link.agroculturescare"
@@ -75,6 +83,7 @@ android {
         buildConfigField("String", "SERPER_API_KEY", "\"$serperApiKey\"")
         buildConfigField("String", "RERANK_MODE", "\"$rerankMode\"")
         buildConfigField("String", "LLM_BACKEND", "\"$llmBackend\"")
+        buildConfigField("String", "OPENWEATHER_API_KEY", "\"\"")
     }
     packaging {
         resources {
@@ -82,6 +91,9 @@ android {
         }
     }
     buildTypes {
+        debug {
+            buildConfigField("String", "OPENWEATHER_API_KEY", openWeatherKey.buildConfigLiteral())
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
