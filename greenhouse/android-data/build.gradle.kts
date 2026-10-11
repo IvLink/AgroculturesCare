@@ -6,6 +6,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             api(project(":greenhouse:domain"))
+            implementation(project(":core:android"))
             implementation(libs.androidx.core.ktx)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.koin.android)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import link.agroculturescare.history.model.Observation
 import link.agroculturescare.history.model.SaveObservationParams
 import link.agroculturescare.core.usecase.UseCase
+import link.agroculturescare.core.error.rethrowIfUnrecoverable
 import link.agroculturescare.scan.domain.LeafDetectionResult
 import link.agroculturescare.scan.domain.LeafImage
 import link.agroculturescare.scan.flow.ScanUIEvent
@@ -61,6 +62,7 @@ class AgroImageAnalyzer(
                         saveCrop(File(directory, "scan-last-gate.png"), gatePixels, 160)
                         saveCrop(File(directory, "scan-last-classifier.png"), classifierPixels, 224)
                     } catch (error: Exception) {
+                        error.rethrowIfUnrecoverable()
                         Log.w("AgroImageAnalyzer", "Не удалось сохранить debug-кадр", error)
                     }
                 }
@@ -77,16 +79,20 @@ class AgroImageAnalyzer(
                                         val params = SaveObservationParams(observation, encodeObservationThumbnail(image.centerCropArgb(size), size))
                                         runBlocking { recorder().execute(params) }.fold(
                                             onSuccess = { onUIEvent(ScanUIEvent.OnObservationSaved(it.id)) },
-                                            onFailure = { onUIEvent(ScanUIEvent.OnObservationSaveFailed) },
+                                            onFailure = { it.rethrowIfUnrecoverable(); onUIEvent(ScanUIEvent.OnObservationSaveFailed) },
                                         )
                                     }
-                                } catch (_: Exception) { onUIEvent(ScanUIEvent.OnObservationSaveFailed) }
+                                } catch (failure: Exception) {
+                                    failure.rethrowIfUnrecoverable()
+                                    onUIEvent(ScanUIEvent.OnObservationSaveFailed)
+                                }
                             }
                         },
-                        onFailure = { onUIEvent(ScanUIEvent.OnAnalysisFailed(it)) }
+                        onFailure = { it.rethrowIfUnrecoverable(); onUIEvent(ScanUIEvent.OnAnalysisFailed(it)) }
                     )
             }
         } catch (error: Exception) {
+            error.rethrowIfUnrecoverable()
             onUIEvent(ScanUIEvent.OnAnalysisFailed(error))
         } finally {
             captureRequest.finish()

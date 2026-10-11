@@ -20,6 +20,7 @@ import link.agroculturescare.greenhouse.flow.GreenhouseEntryPoint
 import link.agroculturescare.history.flow.HistoryDependenciesContainer
 import link.agroculturescare.history.flow.HistoryEntryPoint
 import link.agroculturescare.history.flow.HistoryExternalNavigator
+import link.agroculturescare.permissions.flow.PermissionHost
 import link.agroculturescare.scan.flow.ScanDependenciesContainer
 import link.agroculturescare.scan.flow.ScanEntryPoint
 import link.agroculturescare.scan.flow.ScanExternalNavigator
@@ -38,10 +39,12 @@ fun AgroAppEntryPoint() {
         modelsReady = downloadManager.check(MANIFEST_URL)
     }
 
-    if (modelsReady == true) {
-        AgroAppNavigation(AndroidFlowEntries)
-    } else {
-        ModelDownloadScreen(downloadManager, MANIFEST_URL) { modelsReady = true }
+    PermissionHost {
+        if (modelsReady == true) {
+            AgroAppNavigation(AndroidFlowEntries)
+        } else {
+            ModelDownloadScreen(downloadManager, MANIFEST_URL) { modelsReady = true }
+        }
     }
 }
 

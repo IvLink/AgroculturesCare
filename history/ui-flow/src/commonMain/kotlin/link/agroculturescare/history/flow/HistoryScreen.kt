@@ -41,11 +41,18 @@ internal fun HistoryScreen(
                 Text(resources.error(error).getString(), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.error)
             }
+            viewState.blockingError?.let { error ->
+                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(resources.error(error).getString(), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { onAction(HistoryUIEvent.OnRefresh) }) { Text(resources.refresh.getString()) }
+                }
+            }
             AnimatedContent(
                 targetState = viewState.isLoading && viewState.observations.isEmpty(),
                 transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "history-loading",
             ) { loading ->
-                if (loading) HistorySkeleton() else HistoryContent(viewState, onAction, thumbnail)
+                if (viewState.blockingError != null) Unit
+                else if (loading) HistorySkeleton() else HistoryContent(viewState, onAction, thumbnail)
             }
         }
     }

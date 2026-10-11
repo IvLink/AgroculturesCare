@@ -18,7 +18,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":agent:model"))
-            implementation(project(":ui-core"))
+            api(project(":ui-core"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -34,6 +34,8 @@ kotlin {
             dependencies {
                 implementation(libs.kotlin.test)
                 implementation(libs.junit)
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.robolectric)
             }
         }
         getByName("androidDeviceTest") {

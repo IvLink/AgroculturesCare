@@ -86,7 +86,7 @@ class GreenhouseViewModel(
         if (state.value.isLoading && !restart) return
         if (restart) refreshJob?.cancel()
         val scenario = state.value.scenario
-        state.update { it.copy(isLoading = true, uiError = null) }
+        state.update { it.copy(isLoading = true, uiError = null, blockingError = null) }
         refreshJob = viewModelScope.launch {
             try {
                 val loader = withContext(Dispatchers.Default) { useCases.load }
@@ -95,12 +95,12 @@ class GreenhouseViewModel(
                 result.onSuccess { snapshot ->
                     state.update { it.copy(isLoading = false, data = uiMapper.map(snapshot)) }
                 }.onFailure { failure ->
-                    state.update { it.copy(isLoading = false, uiError = uiMapper.mapError(failure)) }
+                    state.update { it.withLoadFailure(failure, uiMapper) }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 coroutineContext.ensureActive()
-                state.update { it.copy(isLoading = false, uiError = uiMapper.mapError(failure)) }
+                state.update { it.withLoadFailure(failure, uiMapper) }
             }
         }
     }

@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 internal data class SerperShoppingResponse(
-    val shopping: List<SerperShoppingResult> = emptyList()
+    val shopping: List<SerperShoppingResult>
 )
 
 @Serializable

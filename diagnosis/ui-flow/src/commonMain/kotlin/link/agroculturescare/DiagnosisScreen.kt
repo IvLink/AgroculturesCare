@@ -1,5 +1,8 @@
 package link.agroculturescare
 
+import link.agroculturescare.error.UIError
+import link.agroculturescare.error.UIErrorFeedback
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,8 +71,17 @@ fun DiagnosisScreen(
     cameraFeedback: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val scrollState = rememberScrollState()
     if (state.busy == Busy.PreparingKnowledge) {
         StepProgress("Готовлю базу знаний...\nПервый запуск: справочник индексируется целиком.")
+        return
+    }
+
+    val blocking = state.uiError as? UIError.Blocking
+    if (blocking != null) {
+        Box(modifier.fillMaxSize().padding(16.dp)) {
+            UIErrorFeedback(blocking, onRetry = { onUIEvent(DiagnosisUIEvent.OnRetry) })
+        }
         return
     }
 
@@ -122,26 +134,18 @@ fun DiagnosisScreen(
              * норму расхода нельзя — поймано живым вводом, второе число уехало в первое поле.
              */
             .imePadding()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(16.dp)
     ) {
         state.diagnosis?.let { diagnosis -> DiagnosisCard(disease = state.disease, body = diagnosis) }
 
-        state.error?.let { message ->
-            Spacer(Modifier.height(12.dp))
-            SectionCard(title = "Не получилось", body = message, error = true)
-        }
-
-        if (state.busy != null) {
-            Spacer(Modifier.height(12.dp))
-            StepProgress("${busyLabel(state.busy)} ${state.elapsedSeconds} с")
-        }
-
-        if (state.canFindProducts && state.busy == null) {
+        // Keep actions mounted: removing them during a request shrinks scroll range and jumps the viewport.
+        if (state.canFindProducts) {
             Spacer(Modifier.height(12.dp))
             StepButton(
                 text = "НАЙТИ ПРЕПАРАТЫ",
-                onClick = { onUIEvent(DiagnosisUIEvent.OnFindProducts) }
+                onClick = { onUIEvent(DiagnosisUIEvent.OnFindProducts) },
+                enabled = state.busy == null,
             )
         }
 
@@ -155,11 +159,12 @@ fun DiagnosisScreen(
             OffersCard(state.offers)
         }
 
-        if (state.canCalculate && state.busy == null) {
+        if (state.canCalculate) {
             Spacer(Modifier.height(12.dp))
             StepButton(
                 text = "РАССЧИТАТЬ",
-                onClick = { onUIEvent(DiagnosisUIEvent.OnShowDoseForm) }
+                onClick = { onUIEvent(DiagnosisUIEvent.OnShowDoseForm) },
+                enabled = state.busy == null,
             )
         }
 
@@ -182,16 +187,28 @@ fun DiagnosisScreen(
             SectionCard(title = "Расчёт", body = result)
         }
 
-        if ((state.diagnosis != null || state.error != null) && state.busy == null) {
+        if (state.diagnosis != null || state.error != null) {
             Spacer(Modifier.height(16.dp))
             OutlinedButton(
                 onClick = { onUIEvent(DiagnosisUIEvent.OnReset) },
+                enabled = state.busy == null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(STEP_BUTTON_HEIGHT)
             ) {
                 Text(AppStrings.diagnosisRestart)
             }
+        }
+        // Append transient feedback after stable content; never scroll to the error automatically.
+        if (state.busy != null) {
+            Spacer(Modifier.height(12.dp))
+            StepProgress("${busyLabel(state.busy)} ${state.elapsedSeconds} с")
+        }
+        state.uiError?.let { error ->
+            Spacer(Modifier.height(12.dp))
+            UIErrorFeedback(error,
+                onRetry = if (state.canRetryError) ({ onUIEvent(DiagnosisUIEvent.OnRetry) }) else null,
+                onDismiss = { onUIEvent(DiagnosisUIEvent.OnDismissError) })
         }
     }
 }
@@ -375,9 +392,10 @@ private fun SectionCard(title: String, body: String, error: Boolean = false) {
 }
 
 @Composable
-private fun StepButton(text: String, onClick: () -> Unit) {
+private fun StepButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .height(STEP_BUTTON_HEIGHT)

@@ -1,6 +1,7 @@
 package link.agroculturescare
 
 import androidx.compose.runtime.Immutable
+import link.agroculturescare.error.UIError
 
 @Immutable
 sealed interface AgentUiState {
@@ -34,5 +35,10 @@ sealed interface AgentUiState {
         val sources: List<AgentStage>
     ) : AgentUiState
 
-    data class Failure(val message: String) : AgentUiState
+    /** Failed optional request: keep the form and the exact question available for retry. */
+    data class Question(val question: String, val uiError: UIError.Warning? = null) : AgentUiState
+
+    data class Failure(val uiError: UIError.Blocking, val question: String? = null) : AgentUiState {
+        val message: String get() = uiError.message
+    }
 }

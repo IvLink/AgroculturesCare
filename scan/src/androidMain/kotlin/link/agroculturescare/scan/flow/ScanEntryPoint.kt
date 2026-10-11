@@ -1,10 +1,6 @@
 package link.agroculturescare.scan.flow
 
 import link.agroculturescare.AppStrings
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -28,10 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelStoreOwner
 import org.koin.compose.viewmodel.koinViewModel
 import link.agroculturescare.CameraFocusOverlay
@@ -40,6 +34,8 @@ import link.agroculturescare.cameraFocusBounds
 import link.agroculturescare.scan.ScanCameraPreview
 import link.agroculturescare.scan.ScanCaptureButton
 import link.agroculturescare.scan.ScanFeedback
+import link.agroculturescare.permissions.flow.rememberPermissionDelegate
+import link.agroculturescare.permissions.model.PermissionKind
 
 /** Owns permission, CameraX, analyzer lifetime and the scan ViewModel. */
 @Composable
@@ -55,11 +51,8 @@ fun ScanEntryPoint(container: ScanDependenciesContainer, owner: ViewModelStoreOw
             when (effect) { is ScanEffect.DiagnoseDisease -> navigator.diagnose(effect.disease) }
         }
     }
-    val context = LocalContext.current
-    var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context,
-        Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
+    val permission = rememberPermissionDelegate(PermissionKind.CAMERA)
+    val granted = permission.result.isGranted
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var bottomHeight by remember { mutableIntStateOf(0) }
     val frame = cameraFocusBounds(viewport.width.toFloat(), viewport.height.toFloat(), 0f, bottomHeight.toFloat())
@@ -76,7 +69,7 @@ fun ScanEntryPoint(container: ScanDependenciesContainer, owner: ViewModelStoreOw
                 Spacer(Modifier.height(12.dp))
                 ScanCaptureButton(state, { viewModel.onCaptureRequested { analyzer.requestCapture(center) } })
             } else {
-                Button(onClick = { permission.launch(Manifest.permission.CAMERA) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = permission::onRequest, modifier = Modifier.fillMaxWidth()) {
                     Text(AppStrings.scanCameraPermission)
                 }
             }

@@ -13,6 +13,8 @@ data class HistoryViewState(
     val period: ObservationPeriod = ObservationPeriod.ALL,
     val result: ObservationResult? = null,
     val uiError: HistoryUIError? = null,
+    val blockingError: HistoryUIError? = null,
+    val hasLoaded: Boolean = false,
     val deletingId: String? = null,
     val deleteConfirmation: HistoryObservationUiModel? = null,
 )

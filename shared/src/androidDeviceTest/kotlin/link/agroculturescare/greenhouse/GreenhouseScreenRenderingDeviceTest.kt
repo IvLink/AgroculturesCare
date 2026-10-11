@@ -52,7 +52,8 @@ class GreenhouseScreenRenderingDeviceTest {
             scenario.onActivity { activity ->
                 val state = activity.featureViewModel().state.value
                 assertEquals(GreenhouseScenario.CONNECTION_ERROR, state.scenario)
-                assertEquals(GreenhouseUIError.LOAD_FAILED, state.uiError)
+                assertEquals(GreenhouseUIError.LOAD_FAILED, state.blockingError)
+                assertNull(state.uiError)
                 assertNull(state.data, "Do not relabel previous scenario data as connection-error data")
                 clickSemanticText(activity, "Обычный день")
             }
@@ -60,6 +61,7 @@ class GreenhouseScreenRenderingDeviceTest {
             scenario.onActivity { activity ->
                 assertEquals(GreenhouseScenario.NORMAL, activity.featureViewModel().state.value.scenario)
                 assertNull(activity.featureViewModel().state.value.uiError)
+                assertNull(activity.featureViewModel().state.value.blockingError)
             }
         }
     }

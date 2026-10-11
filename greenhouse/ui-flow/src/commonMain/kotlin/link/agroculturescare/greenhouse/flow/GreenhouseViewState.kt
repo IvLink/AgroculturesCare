@@ -11,5 +11,6 @@ data class GreenhouseViewState(
     val selectedMetric: GreenhouseMetric = GreenhouseMetric.AIR_TEMPERATURE,
     val data: GreenhouseDashboardUiModel? = null,
     val uiError: GreenhouseUIError? = null,
+    val blockingError: GreenhouseUIError? = null,
     val locationStatus: GreenhouseLocationStatus = GreenhouseLocationStatus.NEEDS_PERMISSION,
 )

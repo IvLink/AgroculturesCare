@@ -11,4 +11,6 @@ sealed interface DiagnosisUIEvent {
         val doseUnit: String
     ) : DiagnosisUIEvent
     data object OnReset : DiagnosisUIEvent
+    object OnRetry : DiagnosisUIEvent
+    object OnDismissError : DiagnosisUIEvent
 }

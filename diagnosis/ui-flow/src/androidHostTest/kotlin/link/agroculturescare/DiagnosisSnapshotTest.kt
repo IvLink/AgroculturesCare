@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.serialization.json.Json
 import link.agroculturescare.rag.model.RetrievedDocument
+import link.agroculturescare.error.UIError
 
 /*
  * Живой сбой, ради которого это существует: пользователь нажимает ссылку магазина, открывается
@@ -76,9 +77,11 @@ class DiagnosisSnapshotTest {
     /** Ошибка относилась к попытке, которой больше нет. */
     @Test
     fun doesNotBringBackAnErrorFromThePreviousLife() {
-        val failed = finished.copy(error = "Не получилось")
+        val failed = finished.copy(uiError = UIError.Warning("Не получилось", "attempt-id", "attempt-key"), canRetryError = true)
 
-        assertNull(DiagnosisSnapshot.of(failed, documents)!!.toState().error)
+        val restored = DiagnosisSnapshot.of(failed, documents)!!.toState()
+        assertNull(restored.uiError)
+        assertEquals(false, restored.canRetryError)
     }
 
     /** До диагноза сохранять нечего: пустой экран — это камера, её восстанавливать не надо. */

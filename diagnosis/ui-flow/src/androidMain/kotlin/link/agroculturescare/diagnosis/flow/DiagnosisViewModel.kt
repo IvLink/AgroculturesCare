@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +31,10 @@ import link.agroculturescare.dose.model.CalculateDoseParams
 import link.agroculturescare.rag.model.AskKnowledgeParams
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.web.model.SearchWebParams
+import link.agroculturescare.core.error.rethrowIfUnrecoverable
+import link.agroculturescare.error.UIError
+import link.agroculturescare.error.asBlockingUIError
+import link.agroculturescare.error.toUIError
 
 private const val TICK_MILLIS = 1000L
 
@@ -70,6 +75,7 @@ class DiagnosisViewModel(
     private var documents: List<RetrievedDocument> = emptyList()
     private var running: Job? = null
     private var knowledgeReady = false
+    private var retryAction: DiagnosisUIEvent? = null
 
     init {
         val restored = restore()
@@ -99,7 +105,7 @@ class DiagnosisViewModel(
         val disease = saved.get<String>(PENDING_DISEASE) ?: return
         val work = diagnose(disease) ?: return
         work.invokeOnCompletion { failure ->
-            if (failure == null && saved.get<String>(PENDING_ID) == id) {
+            if (failure == null && _state.value.uiError == null && _state.value.diagnosis != null && saved.get<String>(PENDING_ID) == id) {
                 saved[COMPLETED_ID] = id
                 saved.remove<String>(PENDING_ID)
                 saved.remove<String>(PENDING_DISEASE)
@@ -119,6 +125,19 @@ class DiagnosisViewModel(
                 doseUnit = event.doseUnit
             )
             DiagnosisUIEvent.OnReset -> reset()
+            DiagnosisUIEvent.OnRetry -> {
+                if (running?.isActive != true) {
+                    val action = retryAction
+                    when {
+                        action == null -> prepare()
+                        action is DiagnosisUIEvent.OnDiagnose && saved.get<String>(PENDING_ID) != null -> deliverPendingDiagnosis()
+                        else -> onUIEvent(action)
+                    }
+                }
+            }
+            DiagnosisUIEvent.OnDismissError -> {
+                if (_state.value.uiError is UIError.Warning) _state.update { it.copy(uiError = null, canRetryError = false) }
+            }
         }
     }
 
@@ -150,16 +169,23 @@ class DiagnosisViewModel(
     }
 
     private fun prepare() {
+        if (running?.isActive == true) return
         running = viewModelScope.launch {
+            retryAction = null
             _state.value = DiagnosisUiState(busy = Busy.PreparingKnowledge)
-            resolve { useCases.prepare }.execute(Unit)
-                .onSuccess {
-                    knowledgeReady = true
-                    _state.update { it.copy(busy = null) }
-                    running = null
-                    deliverPendingDiagnosis()
-                }
-                .onFailure { failure -> fail(failure) }
+            try {
+                resolve { useCases.prepare }.execute(Unit).getOrThrow()
+                ensureActive()
+                knowledgeReady = true
+                running = null
+                _state.update { it.copy(busy = null) }
+                deliverPendingDiagnosis()
+            } catch (failure: Exception) {
+                failure.rethrowIfUnrecoverable()
+                ensureActive()
+                running = null
+                _state.update { it.copy(busy = null, uiError = failure.asBlockingUIError(), canRetryError = true) }
+            }
         }
     }
 
@@ -168,32 +194,32 @@ class DiagnosisViewModel(
         val name = disease.trim()
         if (name.isEmpty() || !knowledgeReady || running?.isActive == true) return null
 
-        running = step(Busy.Diagnosing) {
+        running = step(Busy.Diagnosing, DiagnosisUIEvent.OnDiagnose(name)) {
             _state.value = DiagnosisUiState(busy = Busy.Diagnosing, disease = name)
             val query = resolve { useCases.buildDiagnosisQuery }.execute(name).getOrThrow()
             val answer = resolve { useCases.ask }
                 .execute(AskKnowledgeParams(query = query))
                 .getOrThrow()
             documents = answer.documents
-            _state.update { it.copy(busy = null, diagnosis = answer.text) }
+            _state.update { it.copy(diagnosis = answer.text) }
         }
         return running
     }
 
     /** Шаг 2. Запрос строится из метаданных найденной записи, а не из текста ответа модели. */
     private fun findProducts() {
-        running = step(Busy.SearchingProducts) {
+        if (running?.isActive == true) return
+        running = step(Busy.SearchingProducts, DiagnosisUIEvent.OnFindProducts) {
             val query = resolve { useCases.buildProductQuery }
                 .execute(BuildProductSearchParams(_state.value.disease, documents)).getOrThrow()
             if (query == null) {
-                _state.update { it.copy(busy = null, noProducts = NO_PRODUCTS_FOR_VIRUS) }
+                _state.update { it.copy(noProducts = NO_PRODUCTS_FOR_VIRUS) }
                 return@step
             }
             val results = resolve { useCases.search }
                 .execute(SearchWebParams(query = query)).getOrThrow()
             _state.update { current ->
                 current.copy(
-                    busy = null,
                     offers = results.map { ProductOffer(it.title, it.url, it.snippet) },
                     noProducts = if (results.isEmpty()) "Поиск не вернул предложений." else null
                 )
@@ -201,18 +227,19 @@ class DiagnosisViewModel(
         }
     }
 
-    private fun showDoseForm() = _state.update { it.copy(doseFormVisible = true) }
+    private fun showDoseForm() = _state.update { it.copy(doseFormVisible = true, uiError = null, canRetryError = false) }
 
     /** Шаг 3. Чистая арифметика — ни модели, ни сети. */
     private fun calculate(areaValue: String, areaUnit: String, doseRate: String, doseUnit: String) {
         val area = areaValue.replace(',', '.').toDoubleOrNull()
         val rate = doseRate.replace(',', '.').toDoubleOrNull()
         if (area == null || rate == null) {
-            _state.update { it.copy(error = "Площадь и норма расхода должны быть числами.") }
+            _state.update { it.copy(uiError = UIError.Warning("Площадь и норма расхода должны быть числами."), canRetryError = false) }
             return
         }
 
-        running = step(Busy.Calculating) {
+        if (running?.isActive == true) return
+        running = step(Busy.Calculating, DiagnosisUIEvent.OnCalculate(areaValue, areaUnit, doseRate, doseUnit)) {
             val result = resolve { useCases.calculate }.execute(
                 CalculateDoseParams(
                     areaValue = area,
@@ -221,7 +248,7 @@ class DiagnosisViewModel(
                     doseUnit = doseUnit
                 )
             ).getOrThrow()
-            _state.update { it.copy(busy = null, doseFormVisible = false, calculation = formatDose(result)) }
+            _state.update { it.copy(doseFormVisible = false, calculation = formatDose(result)) }
         }
     }
 
@@ -231,6 +258,7 @@ class DiagnosisViewModel(
         saved.remove<String>(PENDING_DISEASE)
         running?.cancel()
         running = null
+        retryAction = null
         if (knowledgeReady) _state.value = DiagnosisUiState(busy = null) else prepare()
     }
 
@@ -240,9 +268,10 @@ class DiagnosisViewModel(
      * Тикер опрашивает раз в секунду, а не подписывается на второй источник: на телефоне шаг идёт
      * десятки секунд, и секундной точности хватает с запасом.
      */
-    private fun step(busy: Busy, block: suspend () -> Unit): Job = viewModelScope.launch {
+    private fun step(busy: Busy, retryEvent: DiagnosisUIEvent, block: suspend () -> Unit): Job = viewModelScope.launch {
+        retryAction = retryEvent
         val startedAt = TimeSource.Monotonic.markNow()
-        _state.update { it.copy(busy = busy, error = null, elapsedSeconds = 0) }
+        _state.update { it.copy(busy = busy, uiError = null, canRetryError = false, elapsedSeconds = 0) }
         val ticker = launch {
             while (true) {
                 delay(TICK_MILLIS)
@@ -251,17 +280,26 @@ class DiagnosisViewModel(
         }
         try {
             block()
-        } catch (failure: Throwable) {
+            ensureActive()
+            retryAction = null
+        } catch (failure: Exception) {
+            failure.rethrowIfUnrecoverable()
             ensureActive()
             fail(failure)
         } finally {
             ticker.cancel()
+            if (coroutineContext.isActive) {
+                // Release the action guard before publishing readiness. A collector may react
+                // immediately to busy=null, while this coroutine's child cleanup is still pending.
+                running = null
+                _state.update { it.copy(busy = null) }
+            }
         }
     }
 
     private fun fail(failure: Throwable) {
         _state.update {
-            it.copy(busy = null, error = failure.message?.takeIf(String::isNotBlank) ?: "Не получилось")
+            it.copy(uiError = failure.toUIError(), canRetryError = true)
         }
     }
 

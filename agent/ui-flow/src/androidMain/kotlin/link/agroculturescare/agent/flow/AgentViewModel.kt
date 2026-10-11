@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import link.agroculturescare.agent.model.AskAgentParams
 import link.agroculturescare.agent.model.AgentUseCases
+import link.agroculturescare.core.error.rethrowIfUnrecoverable
 
 /** Как часто пересчитывается «сколько уже думает» и текущая стадия. */
 private const val TICK_MILLIS = 1000L
@@ -53,26 +54,34 @@ class AgentViewModel(
             is AgentUIEvent.OnAsk -> ask(event.question)
             AgentUIEvent.OnCancel -> cancel()
             AgentUIEvent.OnReset -> reset()
+            AgentUIEvent.OnRetry -> retry()
+            AgentUIEvent.OnDismissError -> {
+                val current = _state.value as? AgentUiState.Question
+                if (current != null) _state.value = current.copy(uiError = null)
+            }
         }
     }
 
     private fun prepare() {
+        if (running?.isActive == true) return
         running = viewModelScope.launch {
             _state.value = AgentUiState.PreparingKnowledge
-            _state.value = resolve { useCases.prepare }.execute(Unit)
-                .fold(
-                    onSuccess = {
-                        knowledgeReady = true
-                        AgentUiState.Idle
-                    },
-                    onFailure = { failure -> AgentUiState.Failure(describe(failure)) }
-                )
+            try {
+                resolve { useCases.prepare }.execute(Unit).getOrThrow()
+                ensureActive()
+                knowledgeReady = true
+                _state.value = AgentUiState.Idle
+            } catch (failure: Exception) {
+                failure.rethrowIfUnrecoverable()
+                ensureActive()
+                _state.value = failure.asAgentPreparationFailure()
+            }
         }
     }
 
     private fun ask(question: String) {
         val query = question.trim()
-        if (query.isEmpty()) return
+        if (query.isEmpty() || !knowledgeReady || running?.isActive == true) return
 
         running = viewModelScope.launch {
             val startedAt = TimeSource.Monotonic.markNow()
@@ -94,15 +103,14 @@ class AgentViewModel(
 
             val result = try {
                 resolve { useCases.ask }.execute(AskAgentParams(query = query))
+            } catch (failure: Exception) {
+                failure.rethrowIfUnrecoverable()
+                Result.failure(failure)
             } finally {
                 ticker.cancel()
             }
 
-            /*
-             * BaseUseCase заворачивает вызов в runCatching, а тот ловит и CancellationException —
-             * то есть отменённый запуск возвращается сюда обычным Result.failure. Без этой
-             * проверки нажатие «Отмена» дорисовывало бы поверх экрана ошибку, которой не было.
-             */
+            // Also protects against custom UseCase implementations returning after cancellation.
             ensureActive()
 
             _state.value = result.fold(
@@ -113,7 +121,7 @@ class AgentViewModel(
                         sources = progress.state.value.usedTools.mapNotNull(::toolStage)
                     )
                 },
-                onFailure = { failure -> AgentUiState.Failure(describe(failure)) }
+                onFailure = { failure -> failure.asAgentFailure(query) }
             )
         }
     }
@@ -142,14 +150,18 @@ class AgentViewModel(
      * такой сброс повторяет индексацию, а не делает вид, что всё готово.
      */
     private fun reset() {
+        running?.cancel()
+        running = null
         if (knowledgeReady) _state.value = AgentUiState.Idle else prepare()
     }
-}
 
-/*
- * ExceptionsResolver сводит всё к BusinessException, у которого текст — это message исходного
- * исключения. Показываем его как есть: на этом этапе приложением пользуемся мы сами, и «Модель не
- * найдена: /data/... — см. README» полезнее, чем вежливое «что-то пошло не так».
- */
-private fun describe(failure: Throwable): String =
-    failure.message?.takeIf { it.isNotBlank() } ?: failure::class.simpleName.orEmpty()
+    private fun retry() {
+        if (!knowledgeReady) { prepare(); return }
+        val question = when (val current = _state.value) {
+            is AgentUiState.Question -> current.question
+            is AgentUiState.Failure -> current.question
+            else -> null
+        }
+        question?.let(::ask)
+    }
+}

@@ -21,14 +21,20 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import link.agroculturescare.history.model.HistoryUseCases
+import link.agroculturescare.core.error.rethrowIfUnrecoverable
 
 /** Platform image bridge; the common screen only renders a slot and owns no storage I/O. */
 @Composable
 internal fun ObservationThumbnail(id: String, useCases: HistoryUseCases, modifier: Modifier) {
     val image by produceState<Pair<Boolean, ImageBitmap?>>(true to null, id, useCases) {
         val decoded = withContext(Dispatchers.IO) {
-            useCases.thumbnail.execute(id).getOrNull()?.let { bytes ->
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            try {
+                useCases.thumbnail.execute(id).onFailure { it.rethrowIfUnrecoverable() }.getOrNull()?.let { bytes ->
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }
+            } catch (failure: Exception) {
+                failure.rethrowIfUnrecoverable()
+                null // An unavailable optional thumbnail must not crash the history composition.
             }
         }
         value = false to decoded

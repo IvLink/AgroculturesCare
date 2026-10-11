@@ -1,6 +1,7 @@
 package link.agroculturescare.di
 
 import kotlinx.coroutines.Dispatchers
+import link.agroculturescare.core.error.BlockingExceptionsResolver
 import link.agroculturescare.document.BundledKnowledge
 import link.agroculturescare.embeddings.MultilingualE5Embedder
 import link.agroculturescare.llm.GemmaEngine
@@ -78,7 +79,7 @@ val ragDomainModule: Module.() -> Unit = {
             bundled = get<BundledKnowledge>(),
             coordinator = get(),
             context = Dispatchers.Default,
-            resolver = get()
+            resolver = BlockingExceptionsResolver()
         )
     }
     factory {

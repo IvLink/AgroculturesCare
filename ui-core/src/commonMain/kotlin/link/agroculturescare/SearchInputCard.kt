@@ -33,8 +33,9 @@ fun SearchInputCard(
     actionTitle: String,
     onSubmit: (String) -> Unit,
     modifier: Modifier = Modifier,
+    initialValue: String = "",
 ) {
-    var value by rememberSaveable { mutableStateOf("") }
+    var value by rememberSaveable(initialValue) { mutableStateOf(initialValue) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val submit = {

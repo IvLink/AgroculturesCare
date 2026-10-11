@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import link.agroculturescare.agent.flow.LocalAgentSearchResources
 import link.agroculturescare.agent.flow.getString
+import link.agroculturescare.error.UIErrorFeedback
 
 /**
  * Чистый UI-слой AgroAI: не знает ни о Koog, ни о LiteRT-LM, ни о CameraX. Всё приходит снаружи —
@@ -85,16 +86,26 @@ fun AgentScreen(
                 onReset = { onUIEvent(AgentUIEvent.OnReset) }
             )
 
-            is AgentUiState.Failure -> FailureCard(
-                message = uiState.message,
-                onReset = { onUIEvent(AgentUIEvent.OnReset) }
+            is AgentUiState.Question -> Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                diseaseInput()
+                uiState.uiError?.let {
+                    UIErrorFeedback(it, onRetry = { onUIEvent(AgentUIEvent.OnRetry) },
+                        onDismiss = { onUIEvent(AgentUIEvent.OnDismissError) })
+                }
+                QuestionCard(initialValue = uiState.question, onAsk = { onUIEvent(AgentUIEvent.OnAsk(it)) })
+            }
+            is AgentUiState.Failure -> UIErrorFeedback(
+                uiState.uiError, onRetry = { onUIEvent(AgentUIEvent.OnRetry) },
             )
         }
     }
 }
 
 @Composable
-private fun QuestionCard(onAsk: (String) -> Unit) {
+private fun QuestionCard(initialValue: String = "", onAsk: (String) -> Unit) {
     val resources = LocalAgentSearchResources.current
     SearchInputCard(
         title = resources.questionTitle.getString(),
@@ -103,6 +114,7 @@ private fun QuestionCard(onAsk: (String) -> Unit) {
         placeholder = resources.questionPlaceholder.getString(),
         actionTitle = resources.questionAction.getString(),
         onSubmit = onAsk,
+        initialValue = initialValue,
     )
 }
 
@@ -178,39 +190,6 @@ private fun AnswerCard(state: AgentUiState.Answer, onReset: () -> Unit) {
                     .height(56.dp)
             ) {
                 Text(AppStrings.agentNewQuestion)
-            }
-        }
-    }
-}
-
-@Composable
-private fun FailureCard(message: String, onReset: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(20.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Text(
-                text = "Не получилось",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.error
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(text = message, style = MaterialTheme.typography.bodyMedium)
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Button(
-                onClick = onReset,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Text(AppStrings.agentRetry)
             }
         }
     }

@@ -76,6 +76,15 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
             }
         }
         item { ScenarioControls(state.scenario, state.isLoading, onAction) }
+        // Scenario controls remain reachable so a failed demo source can be replaced/retried.
+        state.blockingError?.let {
+            item {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(resources.loadError.getString(), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { onAction(GreenhouseUIEvent.OnRefresh) }) { Text(resources.refresh.getString()) }
+                }
+            }
+        }
         state.uiError?.let {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {

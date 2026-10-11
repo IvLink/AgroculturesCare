@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="error_title">Не получилось</string>
+    <string name="error_unknown">Не удалось выполнить действие. Попробуйте ещё раз.</string>
+    <string name="error_retry">Повторить</string>
+    <string name="error_dismiss">Скрыть</string>
+    <string name="error_connection_title">Ошибка подключения</string>
+    <string name="error_connection_description">Не удалось связаться с сервисом поиска. Проверьте подключение к интернету и повторите поиск.</string>
+    <string name="error_timeout_title">Поиск не ответил вовремя</string>
+    <string name="error_timeout_description">Ответ сервиса не получен за отведённое время. Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="error_service_title">Ошибка сервиса поиска</string>
+    <string name="error_service_description">Сервис поиска временно недоступен. Рекомендации остаются доступны. Повторите поиск позже.</string>
+    <string name="error_rate_limit_title">Лимит поиска исчерпан</string>
+    <string name="error_rate_limit_description">Сервис ограничил число запросов. Рекомендации остаются доступны. Попробуйте повторить поиск позже.</string>
+    <string name="error_search_unavailable_title">Поиск препаратов недоступен</string>
+    <string name="error_search_unavailable_description">Сервис поиска не настроен или не разрешил доступ. Рекомендации остаются доступны; поиск сейчас выполнить нельзя.</string>
+    <string name="error_request_rejected_title">Сервис отклонил поиск</string>
+    <string name="error_request_rejected_description">Сервис не смог обработать запрос. Рекомендации остаются доступны. Попробуйте повторить поиск позже.</string>
+    <string name="error_invalid_response_title">Не удалось прочитать результаты поиска</string>
+    <string name="error_invalid_response_description">Сервис вернул некорректный ответ. Рекомендации остаются доступны. Повторите поиск позже.</string>
     <!-- Model download -->
     <string name="app_name">AgroAI</string>
     <string name="model_prep_title">Подготовка моделей</string>

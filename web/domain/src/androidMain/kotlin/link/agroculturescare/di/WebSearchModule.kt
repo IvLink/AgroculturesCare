@@ -9,6 +9,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
 import link.agroculturescare.data.repository.WebSearchRepositoryImpl
 import link.agroculturescare.domain.usecase.SearchWebUseCase
+import link.agroculturescare.data.remote.WebSearchNetworkSource
+import link.agroculturescare.data.remote.WebSearchNetworkSourceImpl
+import link.agroculturescare.domain.exception.WebSearchExceptionsResolver
 import org.koin.dsl.module
 
 /**
@@ -18,12 +21,13 @@ import org.koin.dsl.module
  */
 val webSearchModule = module {
     single { createSerperHttpClient() }
-    factory { WebSearchRepositoryImpl(get(), get()) }
+    factory<WebSearchNetworkSource> { WebSearchNetworkSourceImpl(get(), get()) }
+    factory { WebSearchRepositoryImpl(get<WebSearchNetworkSource>()) }
     factory {
         SearchWebUseCase(
             repository = get(),
             context = Dispatchers.Default,
-            resolver = get()
+            resolver = WebSearchExceptionsResolver()
         )
     }
 }

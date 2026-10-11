@@ -10,6 +10,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
 import link.agroculturescare.core.usecase.UseCase
 import link.agroculturescare.history.model.Observation
 import link.agroculturescare.history.model.ObservationResult
@@ -144,6 +145,135 @@ class AgroImageAnalyzerHistoryDeviceTest {
         } finally { fixture.analyzer.close() }
     }
 
+    @Test
+    fun cancelledDetectionResultEscapesWithoutFailureEventAndReleasesFrame() = withStorage { storage ->
+        verifyDetectionPropagation(storage, CancellationException("detector result cancelled"), FailurePoint.RESULT)
+    }
+
+    @Test
+    fun thrownDetectionCancellationEscapesWithoutFailureEventAndReleasesFrame() = withStorage { storage ->
+        verifyDetectionPropagation(storage, CancellationException("detector execution cancelled"), FailurePoint.EXECUTE)
+    }
+
+    @Test
+    fun cancelledDetectorResolutionEscapesWithoutFailureEventAndReleasesFrame() = withStorage { storage ->
+        verifyDetectionPropagation(storage, CancellationException("detector getter cancelled"), FailurePoint.GETTER)
+    }
+
+    @Test
+    fun fatalDetectionResultEscapesWithoutFailureEventAndReleasesFrame() = withStorage { storage ->
+        verifyDetectionPropagation(storage, AssertionError("detector result fatal"), FailurePoint.RESULT)
+    }
+
+    @Test
+    fun thrownFatalDetectionEscapesWithoutFailureEventAndReleasesFrame() = withStorage { storage ->
+        verifyDetectionPropagation(storage, Error("detector execution fatal"), FailurePoint.EXECUTE)
+    }
+
+    @Test
+    fun fatalDetectorResolutionEscapesWithoutFailureEventAndReleasesFrame() = withStorage { storage ->
+        verifyDetectionPropagation(storage, AssertionError("detector getter fatal"), FailurePoint.GETTER)
+    }
+
+    @Test
+    fun cancelledSaveResultEscapesWithoutHistoryFailureAndKeepsAnalyzedCandidate() = withStorage { storage ->
+        verifySavePropagation(storage, CancellationException("save result cancelled"), FailurePoint.RESULT)
+    }
+
+    @Test
+    fun thrownSaveCancellationEscapesWithoutHistoryFailureAndKeepsAnalyzedCandidate() = withStorage { storage ->
+        verifySavePropagation(storage, CancellationException("save execution cancelled"), FailurePoint.EXECUTE)
+    }
+
+    @Test
+    fun cancelledSaverResolutionEscapesWithoutHistoryFailureAndKeepsAnalyzedCandidate() = withStorage { storage ->
+        verifySavePropagation(storage, CancellationException("save getter cancelled"), FailurePoint.GETTER)
+    }
+
+    @Test
+    fun fatalSaveResultEscapesWithoutHistoryFailureAndKeepsAnalyzedCandidate() = withStorage { storage ->
+        verifySavePropagation(storage, AssertionError("save result fatal"), FailurePoint.RESULT)
+    }
+
+    @Test
+    fun thrownFatalSaveEscapesWithoutHistoryFailureAndKeepsAnalyzedCandidate() = withStorage { storage ->
+        verifySavePropagation(storage, Error("save execution fatal"), FailurePoint.EXECUTE)
+    }
+
+    @Test
+    fun fatalSaverResolutionEscapesWithoutHistoryFailureAndKeepsAnalyzedCandidate() = withStorage { storage ->
+        verifySavePropagation(storage, AssertionError("save getter fatal"), FailurePoint.GETTER)
+    }
+
+    private suspend fun verifyDetectionPropagation(storage: AnalyzerHistoryTestStorage, failure: Throwable, point: FailurePoint) {
+        val detection = if (point == FailurePoint.RESULT) Result.failure(failure)
+            else Result.success(LeafDetectionResult.Healthy(0.9375f))
+        val fixture = Fixture(storage, detection, cropSize = 224)
+        when (point) {
+            FailurePoint.GETTER -> fixture.detectorResolutionFailure = failure
+            FailurePoint.EXECUTE -> fixture.detectorExecuteFailure = failure
+            FailurePoint.RESULT -> Unit
+        }
+        try {
+            assertPropagation(failure) { fixture.capture() }
+            assertEquals(emptyList(), fixture.events, "Cancellation/fatal errors are not analysis failure UI events")
+            assertEquals(ScanStatus.Capturing, fixture.vm.viewState.value.status)
+            assertNull(fixture.vm.viewState.value.errorMessage)
+            assertEquals(if (point == FailurePoint.GETTER) 0 else 1, fixture.detectorCalls)
+            assertEquals(0, fixture.saverResolutions)
+            assertEquals(emptyList(), fixture.saveRequests)
+            assertEquals(emptyList(), storage.source.load(all))
+            assertEquals(emptySet(), imageNames(storage))
+            assertEquals(1, fixture.frame.closeCalls)
+            assertTrue(fixture.analyzer.requestCapture(0.75f), "finally must release the capture claim")
+            fixture.analyzer.close()
+            assertEquals(1, fixture.detectorCloseCalls, "finally must end active analysis so close can release detector")
+            assertFalse(fixture.analyzer.requestCapture(0.75f))
+        } finally { fixture.analyzer.close() }
+    }
+
+    private suspend fun verifySavePropagation(storage: AnalyzerHistoryTestStorage, failure: Throwable, point: FailurePoint) {
+        val disease = DetectedDisease("Retained scan candidate", 0.9375f, "candidate-id")
+        val result = LeafDetectionResult.Disease(disease)
+        val fixture = Fixture(storage, Result.success(result), cropSize = 224)
+        when (point) {
+            FailurePoint.GETTER -> fixture.saverResolutionFailure = failure
+            FailurePoint.EXECUTE -> fixture.saverExecuteFailure = failure
+            FailurePoint.RESULT -> fixture.saverResultFailure = failure
+        }
+        try {
+            assertPropagation(failure) { fixture.capture() }
+            assertEquals(listOf<ScanUIEvent>(ScanUIEvent.OnFrameAnalyzed(result)), fixture.events,
+                "Do not emit either OnAnalysisFailed or OnObservationSaveFailed for cancellation/fatal errors")
+            assertEquals(ScanStatus.Candidate, fixture.vm.viewState.value.status)
+            assertEquals(disease, fixture.vm.viewState.value.candidate)
+            assertFalse(fixture.vm.viewState.value.historySaveFailed)
+            assertNull(fixture.vm.viewState.value.savedObservationId)
+            assertNull(fixture.vm.viewState.value.errorMessage)
+            assertEquals(1, fixture.saverResolutions)
+            assertEquals(if (point == FailurePoint.GETTER) 0 else 1, fixture.saveRequests.size)
+            assertEquals(emptyList(), storage.source.load(all))
+            assertEquals(emptySet(), imageNames(storage))
+            assertEquals(1, fixture.frame.closeCalls)
+            assertTrue(fixture.analyzer.requestCapture(0.75f), "finally must release the claimed frame")
+            fixture.analyzer.close()
+            assertEquals(1, fixture.detectorCloseCalls)
+        } finally { fixture.analyzer.close() }
+    }
+
+    private fun assertPropagation(expected: Throwable, block: () -> Unit) {
+        val actual = when (expected) {
+            is CancellationException -> assertFailsWith<CancellationException>(block = block)
+            is Error -> assertFailsWith<Error>(block = block)
+            else -> error("Fixture requires cancellation or fatal error")
+        }
+        assertEquals(expected::class, actual::class)
+        assertEquals(expected.message, actual.message)
+        assertSame(expected, actual.cause ?: actual) // runBlocking stack-trace recovery may copy the throwable.
+    }
+
+    private enum class FailurePoint { GETTER, EXECUTE, RESULT }
+
     private suspend fun verifyPersistedCapture(storage: AnalyzerHistoryTestStorage, result: LeafDetectionResult,
         kind: ObservationResult, confidence: Float, cropSize: Int, status: ScanStatus, disease: DetectedDisease? = null) {
         val fixture = Fixture(storage, Result.success(result), cropSize)
@@ -215,6 +345,12 @@ class AgroImageAnalyzerHistoryDeviceTest {
         var readsAtDetectorExit = 0
         var detectorCalls = 0
         var saverResolutions = 0
+        var detectorCloseCalls = 0
+        var detectorResolutionFailure: Throwable? = null
+        var detectorExecuteFailure: Throwable? = null
+        var saverResolutionFailure: Throwable? = null
+        var saverExecuteFailure: Throwable? = null
+        var saverResultFailure: Throwable? = null
         var unarmedDuringSave: RgbaImageProxyFixture? = null
         private val detector = object : UseCase<LeafImage, LeafDetectionResult> {
             override suspend fun execute(param: LeafImage): Result<LeafDetectionResult> {
@@ -224,6 +360,7 @@ class AgroImageAnalyzerHistoryDeviceTest {
                 if (cropSize == 224) consume(param, 224)
                 readsAtDetectorExit = frame.bufferReads
                 frame.replacePixelsAfterInference()
+                detectorExecuteFailure?.let { throw it }
                 return detection
             }
         }
@@ -233,6 +370,8 @@ class AgroImageAnalyzerHistoryDeviceTest {
                 assertEquals(listOf<ScanUIEvent>(ScanUIEvent.OnFrameAnalyzed(detection.getOrThrow())), events)
                 assertFalse(analyzer.requestCapture(0.75f), "Claim cannot finish before metadata and image are stored")
                 saveRequests += param
+                saverExecuteFailure?.let { throw it }
+                saverResultFailure?.let { return Result.failure(it) }
                 val ignored = RgbaImageProxyFixture().also { unarmedDuringSave = it }
                 analyzer.analyze(ignored) // Another callback while the original frame is still processing.
                 assertEquals(1, ignored.closeCalls)
@@ -242,7 +381,8 @@ class AgroImageAnalyzerHistoryDeviceTest {
             }
         }
         val analyzer: AgroImageAnalyzer by lazy { AgroImageAnalyzer(
-            detectLeafDisease = { detector },
+            detectLeafDisease = { detectorResolutionFailure?.let { throw it }; detector },
+            closeDetector = { detectorCloseCalls++ },
             onUIEvent = { event ->
                 events += event
                 vm.onUIEvent(event)
@@ -255,7 +395,7 @@ class AgroImageAnalyzerHistoryDeviceTest {
                     }
                 }
             },
-            recordObservation = { saverResolutions++; saver },
+            recordObservation = { saverResolutions++; saverResolutionFailure?.let { throw it }; saver },
             modelId = { modelId },
         ) }
 

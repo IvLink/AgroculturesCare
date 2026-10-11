@@ -124,6 +124,8 @@ kotlin {
     
     sourceSets {
         androidMain.dependencies {
+            implementation(project(":core:android"))
+            implementation(project(":permissions:ui-flow"))
             implementation(project(":scan"))
             implementation(libs.koin.compose)
             implementation(libs.koin.android)
@@ -154,6 +156,7 @@ kotlin {
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.junit)
+            implementation(libs.robolectric)
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
         }
@@ -164,6 +167,7 @@ kotlin {
                 implementation(project(":diagnosis:domain"))
                 implementation(project(":dose:domain"))
                 implementation(project(":dose:formatting"))
+                implementation(project(":permissions:domain"))
                 implementation(project(":rag:domain"))
                 implementation(project(":vectorstore"))
                 implementation(project(":web:domain"))

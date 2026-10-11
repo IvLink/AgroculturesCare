@@ -74,9 +74,9 @@ internal class MockedGreenhouseSourceTest {
     }
 
     @Test
-    fun `when connection error demo loads then it throws the named recoverable business failure`() = runTest {
+    fun `when connection error demo loads then it throws the named blocking business failure`() = runTest {
         val failure = runCatching { source.load(GreenhouseScenario.CONNECTION_ERROR) }.exceptionOrNull()
-        assertIs<BusinessException.WarningException>(failure)
+        assertIs<BusinessException.BlockingException>(failure)
         assertEquals("greenhouse_demo_connection", failure.key)
         assertNull(failure.cause)
     }

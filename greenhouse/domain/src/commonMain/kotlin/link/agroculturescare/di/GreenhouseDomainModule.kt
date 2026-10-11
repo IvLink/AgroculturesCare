@@ -2,6 +2,7 @@ package link.agroculturescare.di
 
 import kotlinx.coroutines.Dispatchers
 import link.agroculturescare.core.error.DefaultExceptionsResolver
+import link.agroculturescare.core.error.BlockingExceptionsResolver
 import link.agroculturescare.data.remote.GreenhouseSource
 import link.agroculturescare.data.remote.MockedGreenhouseSource
 import link.agroculturescare.data.repository.GreenhouseRepository
@@ -25,7 +26,7 @@ val greenhouseDomainModule = module {
     factory<GreenhouseSource> { MockedGreenhouseSource(get()) }
     factoryOf(::GreenhouseRepository)
     factoryOf(::GreenhouseHistoryRepository)
-    factory { LoadGreenhouseUseCase(get(), get(), Dispatchers.Default, DefaultExceptionsResolver(),
+    factory { LoadGreenhouseUseCase(get(), get(), Dispatchers.Default, BlockingExceptionsResolver(),
         getOrNull<LoadWeatherUseCase>(), getOrNull<GreenhouseHistoryRepository>()) }
     factoryOf(::GreenhouseUseCasesImpl) bind GreenhouseUseCases::class
 }

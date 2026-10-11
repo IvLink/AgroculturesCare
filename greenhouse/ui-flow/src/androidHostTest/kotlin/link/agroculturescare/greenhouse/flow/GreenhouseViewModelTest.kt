@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import link.agroculturescare.core.usecase.UseCase
+import link.agroculturescare.core.error.BusinessException
 import link.agroculturescare.greenhouse.model.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -98,7 +99,7 @@ internal class GreenhouseViewModelTest {
         val request = awaitRequest()
         val failure = IllegalStateException("connection scenario")
         request.reply.complete(Result.failure(failure))
-        assertEquals(GreenhouseViewState(scenario = GreenhouseScenario.CONNECTION_ERROR, uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(GreenhouseViewState(scenario = GreenhouseScenario.CONNECTION_ERROR, blockingError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
         assertMappedFailure(failure)
         assertEquals(listOf(snapshot), mapper.snapshots)
     }
@@ -161,7 +162,7 @@ internal class GreenhouseViewModelTest {
         val failure = IllegalStateException("lazy DI failed")
         resolutionFailure = failure
         viewModel
-        assertEquals(GreenhouseViewState(uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(GreenhouseViewState(blockingError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
         assertEquals(emptyList(), requests)
         assertMappedFailure(failure)
         assertEquals(emptyList(), mapper.snapshots)
@@ -172,7 +173,7 @@ internal class GreenhouseViewModelTest {
         val failure = IllegalArgumentException("unexpected loader failure")
         executeFailure = failure
         viewModel
-        assertEquals(GreenhouseViewState(uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(GreenhouseViewState(blockingError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
         assertMappedFailure(failure)
         assertEquals(listOf(GreenhouseScenario.NORMAL), requests)
         executeFailure = null
@@ -194,6 +195,35 @@ internal class GreenhouseViewModelTest {
         assertEquals(GreenhouseViewState(isLoading = true), vm.state.value)
         assertEquals(emptyList(), mapper.snapshots)
         assertEquals(emptyList(), mapper.failures)
+    }
+
+    @Test
+    fun `when initial returned failure is unknown then blocking retry replaces it with data`() = withViewModel {
+        viewModel
+        awaitRequest().reply.complete(Result.failure(IllegalStateException("initial returned failure")))
+        assertEquals(GreenhouseViewState(blockingError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
+        viewModel.onRefresh()
+        assertEquals(GreenhouseViewState(isLoading = true), viewModel.state.value)
+        awaitRequest().reply.complete(Result.success(snapshot))
+        assertEquals(GreenhouseViewState(data = dashboard), awaitIdle())
+        assertEquals(List(2) { GreenhouseScenario.NORMAL }, requests)
+    }
+
+    @Test
+    fun `when initial returned business warning is known then it is not promoted to blocking`() = withViewModel {
+        viewModel
+        awaitRequest().reply.complete(Result.failure(BusinessException.WarningException(null, message = "known warning")))
+        assertEquals(GreenhouseViewState(uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(emptyList(), mapper.snapshots)
+    }
+
+    @Test
+    fun `when blocking refresh fails with cached data then only inline warning is shown`() = withViewModel {
+        finishInitialLoad()
+        viewModel.onRefresh()
+        awaitRequest().reply.complete(Result.failure(BusinessException.BlockingException(null, message = "database unavailable")))
+        assertEquals(GreenhouseViewState(data = dashboard, uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(listOf(snapshot), mapper.snapshots)
     }
 
     private fun withViewModel(savedValues: Map<String, Any?> = emptyMap(), block: suspend Fixture.() -> Unit) = runTest {

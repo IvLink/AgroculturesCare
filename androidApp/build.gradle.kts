@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":agent:domain"))
     implementation(project(":agent:ui-flow"))
     implementation(project(":core"))
+    implementation(project(":core:android"))
     implementation(project(":diagnosis:domain"))
     implementation(project(":diagnosis:ui-flow"))
     implementation(project(":dose:domain"))
@@ -19,6 +20,8 @@ dependencies {
     implementation(project(":history:domain"))
     implementation(project(":history:android-data"))
     implementation(project(":history:ui-flow"))
+    implementation(project(":permissions:domain"))
+    implementation(project(":permissions:ui-flow"))
     implementation(project(":rag:domain"))
     implementation(project(":scan"))
     implementation(project(":shared"))
@@ -35,6 +38,9 @@ dependencies {
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }
 
 /*

@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+compose.resources { packageOfResClass = "link.agroculturescare.uicore.resources" }
+
 kotlin {
     android {
         androidResources {
@@ -13,6 +15,7 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
+            implementation(project(":core"))
             api(libs.compose.ui)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)

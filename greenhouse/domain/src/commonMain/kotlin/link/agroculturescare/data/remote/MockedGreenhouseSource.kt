@@ -13,7 +13,7 @@ class MockedGreenhouseSource(private val clockProvider: GreenhouseClockProvider)
     override suspend fun load(scenario: GreenhouseScenario): GreenhouseSnapshot {
         delay(250)
         if (scenario == GreenhouseScenario.CONNECTION_ERROR) {
-            throw BusinessException.WarningException(cause = null, key = "greenhouse_demo_connection")
+            throw BusinessException.BlockingException(cause = null, key = "greenhouse_demo_connection")
         }
         val now = clockProvider.now()
         val measuredAt = if (scenario == GreenhouseScenario.STALE) now - 5.hours else now

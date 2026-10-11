@@ -8,6 +8,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import link.agroculturescare.core.usecase.UseCase
+import link.agroculturescare.core.error.BusinessException
 import link.agroculturescare.history.model.*
 import kotlin.test.*
 import kotlin.time.Instant
@@ -20,7 +21,7 @@ internal class HistoryViewModelTest {
         val load = awaitLoad()
         assertEquals(ObservationQuery(), load.param)
         load.reply.complete(Result.success(records))
-        assertEquals(HistoryViewState(observations = ui(records)), awaitIdle())
+        assertEquals(HistoryViewState(observations = ui(records), hasLoaded = true), awaitIdle())
         assertEquals(listOf(ObservationQuery()), loads)
         assertEquals(listOf(records), mapper.inputs)
         assertEquals(emptyList(), navigated)
@@ -35,7 +36,7 @@ internal class HistoryViewModelTest {
         val load = awaitLoad()
         assertEquals(ObservationQuery(ObservationPeriod.TODAY, ObservationResult.DISEASE_CANDIDATE, 200), load.param)
         load.reply.complete(Result.success(records))
-        assertEquals(HistoryViewState(period = ObservationPeriod.TODAY, result = ObservationResult.DISEASE_CANDIDATE, observations = ui(records)), awaitIdle())
+        assertEquals(HistoryViewState(period = ObservationPeriod.TODAY, result = ObservationResult.DISEASE_CANDIDATE, observations = ui(records), hasLoaded = true), awaitIdle())
     }
 
     @Test
@@ -44,7 +45,7 @@ internal class HistoryViewModelTest {
     ) {
         finishInitial()
         assertEquals(listOf(ObservationQuery()), loads)
-        assertEquals(HistoryViewState(observations = ui(records)), vm.state.value)
+        assertEquals(HistoryViewState(observations = ui(records), hasLoaded = true), vm.state.value)
     }
 
     @Test
@@ -65,14 +66,14 @@ internal class HistoryViewModelTest {
         val resultLoad = awaitLoad()
         assertEquals(ObservationQuery(ObservationPeriod.LAST_SEVEN_DAYS, ObservationResult.UNCERTAIN), resultLoad.param)
         resultLoad.reply.complete(Result.success(emptyList()))
-        assertEquals(HistoryViewState(period = ObservationPeriod.LAST_SEVEN_DAYS, result = ObservationResult.UNCERTAIN), awaitIdle())
+        assertEquals(HistoryViewState(period = ObservationPeriod.LAST_SEVEN_DAYS, result = ObservationResult.UNCERTAIN, hasLoaded = true), awaitIdle())
 
         vm.onUIEvent(HistoryUIEvent.OnResultSelected(null))
         assertNull(saved.get<String>("history.result"))
         val allResults = awaitLoad()
         assertEquals(ObservationQuery(ObservationPeriod.LAST_SEVEN_DAYS, null), allResults.param)
         allResults.reply.complete(Result.success(records))
-        assertEquals(HistoryViewState(period = ObservationPeriod.LAST_SEVEN_DAYS, observations = ui(records)), awaitIdle())
+        assertEquals(HistoryViewState(period = ObservationPeriod.LAST_SEVEN_DAYS, observations = ui(records), hasLoaded = true), awaitIdle())
         assertEquals(listOf(ObservationQuery(), periodLoad.param, resultLoad.param, allResults.param), loads)
     }
 
@@ -99,14 +100,14 @@ internal class HistoryViewModelTest {
     fun `when refresh fails then cached rows remain and retry clears error before replacing rows`() = withViewModel {
         finishInitial()
         vm.onUIEvent(HistoryUIEvent.OnRefresh)
-        assertEquals(HistoryViewState(isLoading = true, observations = ui(records)), vm.state.value)
+        assertEquals(HistoryViewState(isLoading = true, observations = ui(records), hasLoaded = true), vm.state.value)
         awaitLoad().reply.complete(Result.failure(IllegalStateException("load-result-failure")))
-        assertEquals(HistoryViewState(observations = ui(records), uiError = HistoryUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(HistoryViewState(observations = ui(records), uiError = HistoryUIError.LOAD_FAILED, hasLoaded = true), awaitIdle())
         vm.onUIEvent(HistoryUIEvent.OnRefresh)
-        assertEquals(HistoryViewState(isLoading = true, observations = ui(records)), vm.state.value)
+        assertEquals(HistoryViewState(isLoading = true, observations = ui(records), hasLoaded = true), vm.state.value)
         val replacement = listOf(record(9, ObservationResult.HEALTHY))
         awaitLoad().reply.complete(Result.success(replacement))
-        assertEquals(HistoryViewState(observations = ui(replacement)), awaitIdle())
+        assertEquals(HistoryViewState(observations = ui(replacement), hasLoaded = true), awaitIdle())
         assertEquals(List(3) { ObservationQuery() }, loads)
         assertEquals(listOf(records, replacement), mapper.inputs)
     }
@@ -115,7 +116,7 @@ internal class HistoryViewModelTest {
     fun `when lazy loader resolution throws then loading ends with LOAD_FAILED without executing`() = withViewModel {
         loadResolutionFailure = IllegalStateException("lazy-loader-failure")
         vm
-        assertEquals(HistoryViewState(uiError = HistoryUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(HistoryViewState(blockingError = HistoryUIError.LOAD_FAILED), awaitIdle())
         assertEquals(emptyList(), loads)
         assertEquals(emptyList(), mapper.inputs)
     }
@@ -124,12 +125,12 @@ internal class HistoryViewModelTest {
     fun `when loader execute throws then LOAD_FAILED is shown and retry can recover`() = withViewModel {
         loadExecuteFailure = IllegalArgumentException("loader-execute-failure")
         vm
-        assertEquals(HistoryViewState(uiError = HistoryUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(HistoryViewState(blockingError = HistoryUIError.LOAD_FAILED), awaitIdle())
         assertEquals(listOf(ObservationQuery()), loads)
         loadExecuteFailure = null
         vm.onRefresh()
         awaitLoad().reply.complete(Result.success(records))
-        assertEquals(HistoryViewState(observations = ui(records)), awaitIdle())
+        assertEquals(HistoryViewState(observations = ui(records), hasLoaded = true), awaitIdle())
     }
 
     @Test
@@ -137,7 +138,7 @@ internal class HistoryViewModelTest {
         val old = startCancelledLoad()
         val latest = listOf(record(8, diseaseName = "Мозаика из нового запроса"))
         awaitLoad().reply.complete(Result.success(latest))
-        val expected = HistoryViewState(period = ObservationPeriod.TODAY, observations = ui(latest))
+        val expected = HistoryViewState(period = ObservationPeriod.TODAY, observations = ui(latest), hasLoaded = true)
         assertEquals(expected, awaitIdle())
         old.reply.complete(Result.success(records))
         awaitFinished(old)
@@ -185,7 +186,7 @@ internal class HistoryViewModelTest {
         assertEquals(ObservationQuery(ObservationPeriod.LAST_SEVEN_DAYS, ObservationResult.HEALTHY), current.param)
         val healthy = listOf(record(19, ObservationResult.HEALTHY, null))
         current.reply.complete(Result.success(healthy))
-        val expected = HistoryViewState(period = ObservationPeriod.LAST_SEVEN_DAYS, result = ObservationResult.HEALTHY, observations = ui(healthy))
+        val expected = HistoryViewState(period = ObservationPeriod.LAST_SEVEN_DAYS, result = ObservationResult.HEALTHY, observations = ui(healthy), hasLoaded = true)
         assertEquals(expected, awaitIdle())
         old.reply.complete(Result.success(records))
         awaitFinished(old)
@@ -200,7 +201,7 @@ internal class HistoryViewModelTest {
         val request = awaitLoad()
         assertEquals(ObservationQuery(ObservationPeriod.ALL, ObservationResult.INPUT_REJECTED), request.param)
         request.reply.complete(Result.failure(IllegalStateException("new-filter-failed")))
-        assertEquals(HistoryViewState(result = ObservationResult.INPUT_REJECTED, uiError = HistoryUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(HistoryViewState(result = ObservationResult.INPUT_REJECTED, blockingError = HistoryUIError.LOAD_FAILED), awaitIdle())
         vm.onUIEvent(HistoryUIEvent.OnRecommendations(records.first().id))
         assertEquals(emptyList(), navigated)
     }
@@ -260,7 +261,7 @@ internal class HistoryViewModelTest {
         val id = records.first().id
         vm.onUIEvent(HistoryUIEvent.OnRequestDelete(id))
         vm.onUIEvent(HistoryUIEvent.OnConfirmDelete)
-        assertEquals(HistoryViewState(observations = ui(records), deletingId = id), vm.state.value)
+        assertEquals(HistoryViewState(observations = ui(records), deletingId = id, hasLoaded = true), vm.state.value)
         val deletion = awaitDelete()
         assertEquals(id, deletion.param)
         vm.onUIEvent(HistoryUIEvent.OnConfirmDelete)
@@ -274,9 +275,9 @@ internal class HistoryViewModelTest {
         deletion.reply.complete(Result.success(Unit))
         val reload = awaitLoad()
         assertEquals(ObservationQuery(), reload.param)
-        assertEquals(HistoryViewState(isLoading = true, observations = ui(records)), vm.state.value)
+        assertEquals(HistoryViewState(isLoading = true, observations = ui(records), hasLoaded = true), vm.state.value)
         reload.reply.complete(Result.success(records.drop(1)))
-        assertEquals(HistoryViewState(observations = ui(records.drop(1))), awaitIdle())
+        assertEquals(HistoryViewState(observations = ui(records.drop(1)), hasLoaded = true), awaitIdle())
         vm.onUIEvent(HistoryUIEvent.OnRecommendations(id))
         assertEquals(emptyList(), navigated)
     }
@@ -312,7 +313,7 @@ internal class HistoryViewModelTest {
         assertEquals(ObservationQuery(ObservationPeriod.LAST_SEVEN_DAYS, ObservationResult.DISEASE_CANDIDATE), reload.param)
         reload.reply.complete(Result.success(records.drop(1)))
         assertEquals(HistoryViewState(period = ObservationPeriod.LAST_SEVEN_DAYS, result = ObservationResult.DISEASE_CANDIDATE,
-            observations = ui(records.drop(1))), awaitIdle())
+            observations = ui(records.drop(1)), hasLoaded = true), awaitIdle())
         assertEquals(listOf(ObservationQuery(ObservationPeriod.TODAY, ObservationResult.DISEASE_CANDIDATE), filterLoad.param, reload.param), loads)
     }
 
@@ -323,14 +324,14 @@ internal class HistoryViewModelTest {
         vm.onUIEvent(HistoryUIEvent.OnRequestDelete(id))
         vm.onUIEvent(HistoryUIEvent.OnConfirmDelete)
         awaitDelete().reply.complete(Result.failure(IllegalStateException("delete-result-error")))
-        assertEquals(HistoryViewState(observations = ui(records), uiError = HistoryUIError.DELETE_FAILED), awaitDeleteIdle())
+        assertEquals(HistoryViewState(observations = ui(records), uiError = HistoryUIError.DELETE_FAILED, hasLoaded = true), awaitDeleteIdle())
         assertEquals(listOf(ObservationQuery()), loads)
         vm.onUIEvent(HistoryUIEvent.OnRequestDelete(id))
         vm.onUIEvent(HistoryUIEvent.OnConfirmDelete)
-        assertEquals(HistoryViewState(observations = ui(records), deletingId = id), vm.state.value)
+        assertEquals(HistoryViewState(observations = ui(records), deletingId = id, hasLoaded = true), vm.state.value)
         awaitDelete().reply.complete(Result.success(Unit))
         awaitLoad().reply.complete(Result.success(records.drop(1)))
-        assertEquals(HistoryViewState(observations = ui(records.drop(1))), awaitIdle())
+        assertEquals(HistoryViewState(observations = ui(records.drop(1)), hasLoaded = true), awaitIdle())
         assertEquals(listOf(id, id), deletes)
     }
 
@@ -340,7 +341,7 @@ internal class HistoryViewModelTest {
         deleteResolutionFailure = IllegalStateException("lazy-delete-failure")
         vm.onUIEvent(HistoryUIEvent.OnRequestDelete(records.first().id))
         vm.onUIEvent(HistoryUIEvent.OnConfirmDelete)
-        assertEquals(HistoryViewState(observations = ui(records), uiError = HistoryUIError.DELETE_FAILED), awaitDeleteIdle())
+        assertEquals(HistoryViewState(observations = ui(records), uiError = HistoryUIError.DELETE_FAILED, hasLoaded = true), awaitDeleteIdle())
         assertEquals(emptyList(), deletes)
         assertEquals(listOf(ObservationQuery()), loads)
     }
@@ -351,9 +352,45 @@ internal class HistoryViewModelTest {
         deleteExecuteFailure = IllegalStateException("delete-execute-failure")
         vm.onUIEvent(HistoryUIEvent.OnRequestDelete(records.first().id))
         vm.onUIEvent(HistoryUIEvent.OnConfirmDelete)
-        assertEquals(HistoryViewState(observations = ui(records), uiError = HistoryUIError.DELETE_FAILED), awaitDeleteIdle())
+        assertEquals(HistoryViewState(observations = ui(records), uiError = HistoryUIError.DELETE_FAILED, hasLoaded = true), awaitDeleteIdle())
         assertEquals(listOf(records.first().id), deletes)
         assertEquals(listOf(ObservationQuery()), loads)
+    }
+
+    @Test
+    fun `when initial load returns unknown failure then it is blocking and not a successful empty list`() = withViewModel {
+        vm
+        awaitLoad().reply.complete(Result.failure(IllegalStateException("initial database failure")))
+        assertEquals(HistoryViewState(blockingError = HistoryUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(emptyList(), mapper.inputs)
+        vm.onRefresh()
+        assertEquals(HistoryViewState(isLoading = true), vm.state.value)
+        awaitLoad().reply.complete(Result.success(records))
+        assertEquals(HistoryViewState(observations = ui(records), hasLoaded = true), awaitIdle())
+        assertEquals(List(2) { ObservationQuery() }, loads)
+    }
+
+    @Test
+    fun `when successful empty history refresh fails then empty payload stays valid with inline warning`() = withViewModel {
+        finishInitial(emptyList())
+        assertEquals(HistoryViewState(hasLoaded = true), vm.state.value)
+        vm.onRefresh()
+        assertEquals(HistoryViewState(isLoading = true, hasLoaded = true), vm.state.value)
+        awaitLoad().reply.complete(Result.failure(BusinessException.BlockingException(null, message = "refresh database failure")))
+        assertEquals(HistoryViewState(uiError = HistoryUIError.LOAD_FAILED, hasLoaded = true), awaitIdle())
+        assertEquals(listOf<List<Observation>>(emptyList()), mapper.inputs)
+        vm.onRefresh()
+        awaitLoad().reply.complete(Result.success(emptyList()))
+        assertEquals(HistoryViewState(hasLoaded = true), awaitIdle())
+        assertEquals(List(3) { ObservationQuery() }, loads)
+    }
+
+    @Test
+    fun `when initial load returns known warning then severity stays warning without marking loaded`() = withViewModel {
+        vm
+        awaitLoad().reply.complete(Result.failure(BusinessException.WarningException(null, message = "known warning")))
+        assertEquals(HistoryViewState(uiError = HistoryUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(emptyList(), mapper.inputs)
     }
 
     private fun withViewModel(savedValues: Map<String, Any?> = emptyMap(), block: suspend Fixture.() -> Unit) = runTest {

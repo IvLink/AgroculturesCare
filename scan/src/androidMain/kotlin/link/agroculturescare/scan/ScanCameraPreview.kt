@@ -39,6 +39,8 @@ import kotlin.math.roundToInt
 import link.agroculturescare.scan.flow.ScanUIEvent
 import link.agroculturescare.scan.flow.ScanStatus
 import link.agroculturescare.scan.flow.ScanViewState
+import link.agroculturescare.error.UIError
+import link.agroculturescare.error.UIErrorFeedback
 
 /**
  * Живое превью камеры + фоновый анализ кадров детектором.
@@ -112,8 +114,13 @@ fun ScanFeedback(
     onUIEvent: (ScanUIEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+        viewState.uiError?.let { error ->
+            val retry = if (error is UIError.Blocking) ScanUIEvent.OnRetryCamera else ScanUIEvent.OnResetScan
+            UIErrorFeedback(error, onRetry = { onUIEvent(retry) }, modifier = modifier,
+                onDismiss = if (error is UIError.Warning) ({ onUIEvent(ScanUIEvent.OnResetScan) }) else null)
+            return
+        }
         val feedback = when {
-            viewState.errorMessage != null -> "Не получилось" to viewState.errorMessage
             viewState.status == ScanStatus.Capturing ->
                 "Анализирую кадр" to "Подождите, выполняется проверка изображения."
             viewState.status == ScanStatus.InputRejected ->
@@ -138,9 +145,7 @@ fun ScanFeedback(
             ScanFeedback(
                 title = title,
                 message = message,
-                onRetry = if (viewState.errorMessage != null) {
-                    { onUIEvent(ScanUIEvent.OnRetryCamera) }
-                } else null,
+                onRetry = null,
                 onConfirm = if (viewState.status == ScanStatus.Candidate && viewState.candidate != null) {
                     { onUIEvent(ScanUIEvent.OnConfirmCandidate) }
                 } else null,

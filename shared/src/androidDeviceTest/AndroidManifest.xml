@@ -10,6 +10,10 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <activity android:name="link.agroculturescare.permissions.PermissionIntegrationActivity"
+            android:exported="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity android:name="link.agroculturescare.diagnosis.DiagnosisScrollTestActivity"
+            android:exported="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity android:name="link.agroculturescare.navigation.NavigationTestActivity"
             android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity android:name="link.agroculturescare.greenhouse.GreenhouseScreenSmokeActivity"

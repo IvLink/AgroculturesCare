@@ -3,15 +3,141 @@ package link.agroculturescare.scan.flow
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import link.agroculturescare.scan.domain.DetectedDisease
 import link.agroculturescare.scan.domain.LeafDetectionResult
+import link.agroculturescare.core.error.BusinessException
+import link.agroculturescare.error.UIError
 import org.junit.Test
 
 internal class ScanViewModelTest {
     private val viewModel by lazy { ScanViewModel() }
+
+    @Test
+    fun `when analysis returns business warning then metadata survives and reset allows retry without camera rebind`() {
+        viewModel.onUIEvent(ScanUIEvent.OnRetryCamera)
+        viewModel.onUIEvent(ScanUIEvent.OnRetryCamera)
+        viewModel.onCaptureRequested { true }
+        val cause = IllegalStateException("detector cause")
+        val warning = BusinessException.WarningException(cause, "analysis-id", "analysis-key", "Leaf analysis unavailable")
+
+        viewModel.onUIEvent(ScanUIEvent.OnAnalysisFailed(warning))
+
+        assertEquals(ScanViewState(uiError = UIError.Warning("Leaf analysis unavailable", "analysis-id", "analysis-key"), cameraRetryKey = 2),
+            viewModel.viewState.value)
+        assertEquals("Leaf analysis unavailable", viewModel.viewState.value.errorMessage)
+        assertSame(cause, warning.cause)
+        var requests = 0
+        viewModel.onCaptureRequested { requests++; true }
+        assertEquals(0, requests, "Capture stays guarded until the warning is reset")
+        viewModel.onUIEvent(ScanUIEvent.OnResetScan)
+        assertEquals(ScanViewState(cameraRetryKey = 2), viewModel.viewState.value)
+        viewModel.onCaptureRequested { requests++; true }
+        assertEquals(1, requests)
+        assertEquals(ScanViewState(status = ScanStatus.Capturing, cameraRetryKey = 2), viewModel.viewState.value)
+    }
+
+    @Test
+    fun `when camera returns known warning then mandatory blocker preserves metadata and retry increments rebind key`() {
+        viewModel.onUIEvent(ScanUIEvent.OnRetryCamera)
+        viewModel.onCaptureRequested { true }
+        val cause = IllegalArgumentException("camera cause")
+        val warning = BusinessException.WarningException(cause, "camera-id", "camera-key", "Camera unavailable")
+
+        viewModel.onUIEvent(ScanUIEvent.OnCameraFailed(warning))
+
+        assertEquals(ScanViewState(uiError = UIError.Blocking("Camera unavailable", "camera-id", "camera-key"), cameraRetryKey = 1),
+            viewModel.viewState.value)
+        assertEquals("Camera unavailable", viewModel.viewState.value.errorMessage)
+        assertSame(cause, warning.cause)
+        var requests = 0
+        viewModel.onCaptureRequested { requests++; true }
+        assertEquals(0, requests)
+        viewModel.onUIEvent(ScanUIEvent.OnRetryCamera)
+        assertEquals(ScanViewState(cameraRetryKey = 2), viewModel.viewState.value)
+        viewModel.onCaptureRequested { requests++; true }
+        assertEquals(1, requests)
+        assertEquals(ScanViewState(status = ScanStatus.Capturing, cameraRetryKey = 2), viewModel.viewState.value)
+    }
+
+    @Test
+    fun `when capture cannot arm then warning reset keeps existing camera binding and next capture can start`() {
+        viewModel.onUIEvent(ScanUIEvent.OnRetryCamera)
+        var requests = 0
+        viewModel.onCaptureRequested { requests++; false }
+
+        assertEquals(ScanViewState(uiError = UIError.Warning("Камера не готова. Попробуйте ещё раз."), cameraRetryKey = 1),
+            viewModel.viewState.value)
+        assertEquals(1, requests)
+        viewModel.onUIEvent(ScanUIEvent.OnResetScan)
+        assertEquals(ScanViewState(cameraRetryKey = 1), viewModel.viewState.value)
+        viewModel.onCaptureRequested { requests++; true }
+        assertEquals(2, requests)
+        assertEquals(ScanViewState(status = ScanStatus.Capturing, cameraRetryKey = 1), viewModel.viewState.value)
+    }
+
+    @Test
+    fun `when analysis failure is cancellation then it escapes without replacing capture state`() {
+        viewModel.onCaptureRequested { true }
+        val before = viewModel.viewState.value
+        val cancellation = CancellationException("analysis cancelled")
+        assertSame(cancellation, assertFailsWith<CancellationException> {
+            viewModel.onUIEvent(ScanUIEvent.OnAnalysisFailed(cancellation))
+        })
+        assertEquals(before, viewModel.viewState.value)
+    }
+
+    @Test
+    fun `when camera failure is cancellation then it escapes without presenting error`() {
+        viewModel.onCaptureRequested { true }
+        val before = viewModel.viewState.value
+        val cancellation = CancellationException("camera cancelled")
+        assertSame(cancellation, assertFailsWith<CancellationException> {
+            viewModel.onUIEvent(ScanUIEvent.OnCameraFailed(cancellation))
+        })
+        assertEquals(before, viewModel.viewState.value)
+    }
+
+    @Test
+    fun `when capture callback is cancelled then cancellation escapes instead of error text`() {
+        val cancellation = CancellationException("capture cancelled")
+        assertSame(cancellation, assertFailsWith<CancellationException> {
+            viewModel.onCaptureRequested { throw cancellation }
+        })
+        assertEquals(ScanViewState(status = ScanStatus.Capturing), viewModel.viewState.value)
+    }
+
+    @Test
+    fun `when analysis has fatal errors then originals escape and existing state survives`() {
+        viewModel.onCaptureRequested { true }
+        val before = viewModel.viewState.value
+        listOf(Error("analysis fatal"), AssertionError("analysis invariant")).forEach { fatal ->
+            assertSame(fatal, assertFailsWith<Error> { viewModel.onUIEvent(ScanUIEvent.OnAnalysisFailed(fatal)) })
+            assertEquals(before, viewModel.viewState.value)
+        }
+    }
+
+    @Test
+    fun `when camera has fatal errors then originals escape and existing state survives`() {
+        viewModel.onCaptureRequested { true }
+        val before = viewModel.viewState.value
+        listOf(Error("camera fatal"), AssertionError("camera invariant")).forEach { fatal ->
+            assertSame(fatal, assertFailsWith<Error> { viewModel.onUIEvent(ScanUIEvent.OnCameraFailed(fatal)) })
+            assertEquals(before, viewModel.viewState.value)
+        }
+    }
+
+    @Test
+    fun `when capture callback has fatal error then original escapes instead of error text`() {
+        val fatal = AssertionError("capture invariant")
+        assertSame(fatal, assertFailsWith<AssertionError> { viewModel.onCaptureRequested { throw fatal } })
+        assertEquals(ScanViewState(status = ScanStatus.Capturing), viewModel.viewState.value)
+    }
 
     @Test
     fun whenCapturePressedTwiceThenOnlyOneFrameIsRequested() {

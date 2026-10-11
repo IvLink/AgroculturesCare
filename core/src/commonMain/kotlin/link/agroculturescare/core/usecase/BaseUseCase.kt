@@ -4,6 +4,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.withContext
 import link.agroculturescare.core.error.ExceptionsResolver
 import link.agroculturescare.core.error.mapException
+import link.agroculturescare.core.error.rethrowIfUnrecoverable
 
 abstract class BaseUseCase<Param, Return>(
     private val context: CoroutineContext,
@@ -17,6 +18,7 @@ abstract class BaseUseCase<Param, Return>(
             executeActual(param)
         }
     }.mapException { exception ->
+        exception.rethrowIfUnrecoverable()
         resolver.resolveException(exception)
     }
 }

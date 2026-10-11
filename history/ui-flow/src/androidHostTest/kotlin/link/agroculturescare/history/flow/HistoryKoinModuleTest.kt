@@ -69,7 +69,7 @@ internal class HistoryKoinModuleTest {
             val factory = viewModelFactory { initializer { app.koin.get<HistoryViewModel> { parametersOf(container) } } }
             val vm = ViewModelProvider(store, factory)[HistoryViewModel::class.java]
             val state = withContext(Dispatchers.Default) { withTimeout(5_000) { vm.state.first { !it.isLoading } } }
-            assertEquals(HistoryViewState(period = ObservationPeriod.TODAY, result = ObservationResult.DISEASE_CANDIDATE, observations = mapped), state)
+            assertEquals(HistoryViewState(period = ObservationPeriod.TODAY, result = ObservationResult.DISEASE_CANDIDATE, observations = mapped, hasLoaded = true), state)
             assertEquals(listOf(ObservationQuery(ObservationPeriod.TODAY, ObservationResult.DISEASE_CANDIDATE)), queries)
             assertEquals(listOf(listOf(observation)), mapperInputs)
             assertSame(vm, ViewModelProvider(store, factory)[HistoryViewModel::class.java])

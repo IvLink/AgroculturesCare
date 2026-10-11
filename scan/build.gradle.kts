@@ -14,9 +14,10 @@ kotlin {
 
     sourceSets {
         androidMain.dependencies {
-            implementation(project(":ui-core"))
+            api(project(":ui-core"))
             implementation(project(":core"))
             api(project(":history:model"))
+            implementation(project(":permissions:ui-flow"))
             implementation(libs.kotlinx.coroutines.core)
 
             implementation(libs.compose.runtime)

@@ -1,6 +1,7 @@
 package link.agroculturescare
 
 import androidx.compose.runtime.Immutable
+import link.agroculturescare.error.UIError
 
 /**
  * Состояние пошагового экрана.
@@ -27,8 +28,10 @@ data class DiagnosisUiState(
     val noProducts: String? = null,
     val doseFormVisible: Boolean = false,
     val calculation: String? = null,
-    val error: String? = null
+    val uiError: UIError? = null,
+    val canRetryError: Boolean = false,
 ) {
+    val error: String? get() = uiError?.message
     val canFindProducts: Boolean get() = diagnosis != null && offers.isEmpty() && noProducts == null
     val canCalculate: Boolean get() = offers.isNotEmpty() && !doseFormVisible && calculation == null
 }

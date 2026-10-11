@@ -15,10 +15,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import link.agroculturescare.data.repository.WebSearchRepositoryImpl
 import link.agroculturescare.web.model.SerperConfig
+import link.agroculturescare.core.error.ErrorKeys
+import link.agroculturescare.domain.exception.WebSearchException
 
 private const val SHOPPING_RESPONSE_TEMPLATE = """
 {
@@ -122,9 +125,15 @@ class WebSearchRepositoryTest {
     @Test
     fun failsOnBlankApiKey() {
         runBlocking {
-            assertFailsWith<IllegalArgumentException> {
-                repositoryWith(apiKey = "").search(query = "фунгицид купить", recency = null, maxResults = 5)
+            val captured = mutableListOf<HttpRequestData>()
+            val failure = assertFailsWith<WebSearchException> {
+                repositoryWith(apiKey = "", captured = captured).search(query = "фунгицид купить", recency = null, maxResults = 5)
             }
+            assertEquals(ErrorKeys.NOT_CONFIGURED, failure.key)
+            assertNull(failure.message)
+            assertNull(failure.id)
+            assertNull(failure.cause)
+            assertEquals(emptyList(), captured)
         }
     }
 }

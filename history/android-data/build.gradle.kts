@@ -4,6 +4,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             api(project(":history:domain"))
+            implementation(project(":core:android"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.koin.android)
         }
