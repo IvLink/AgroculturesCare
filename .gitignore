@@ -62,6 +62,9 @@ rag/domain/src/androidMain/assets/tokenizer.json
 # Python venv for the quantization experiments (quantization/*.py)
 quantization/.venv/
 __pycache__/
+.venv/
+.pytest_cache/
+server/site_simulator/data/
 
 # Побочные файлы ONNX: сохраняя модель с внешними данными, он кладёт их в текущую рабочую
 # директорию под сгенерированным именем. Один такой на 2.27 ГБ уже уезжал в коммит.

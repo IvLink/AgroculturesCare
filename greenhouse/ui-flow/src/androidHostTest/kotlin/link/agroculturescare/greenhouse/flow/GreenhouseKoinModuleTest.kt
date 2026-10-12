@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -16,6 +17,8 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import link.agroculturescare.core.usecase.UseCase
+import link.agroculturescare.core.error.BusinessException
+import link.agroculturescare.core.error.ErrorKeys
 import link.agroculturescare.greenhouse.flow.di.greenhouseUiFlowModule
 import link.agroculturescare.greenhouse.model.*
 import org.koin.core.error.InstanceCreationException
@@ -26,6 +29,47 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class GreenhouseKoinModuleTest {
+    @Test
+    fun `when API configuration selects simulator then actual container and pending or failed initial state never fall back to demo`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            listOf(SiteApiConfig() to MeasurementOrigin.DEMO,
+                SiteApiConfig("http://site.test:8080", "zone-1") to MeasurementOrigin.SIMULATOR).forEach { (config, origin) ->
+                val started = CompletableDeferred<Unit>()
+                val reply = CompletableDeferred<Result<GreenhouseSnapshot>>()
+                val requests = mutableListOf<GreenhouseScenario>()
+                val useCases = object : GreenhouseUseCases {
+                    override val locate: UseCase<Boolean, WeatherLocation?> get() = error("No location request in this test")
+                    override val load = object : UseCase<GreenhouseScenario, GreenhouseSnapshot> {
+                        override suspend fun execute(param: GreenhouseScenario): Result<GreenhouseSnapshot> {
+                            requests += param
+                            started.complete(Unit)
+                            return reply.await()
+                        }
+                    }
+                }
+                val app = koinApplication { modules(greenhouseUiFlowModule, module {
+                    single { config }
+                    single<GreenhouseUseCases> { useCases }
+                    single { SavedStateHandle() }
+                }) }
+                val store = ViewModelStore()
+                try {
+                    val container = app.koin.get<GreenhouseDependenciesContainer>()
+                    assertEquals(origin, container.measurementOrigin)
+                    assertSame(useCases, container.useCases)
+                    val vm = app.koin.get<GreenhouseViewModel> { parametersOf(container) }.also { store.put("origin-test", it) }
+                    assertEquals(GreenhouseViewState(isLoading = true, measurementOrigin = origin), vm.state.value)
+                    withContext(Dispatchers.Default) { withTimeout(5_000) { started.await() } }
+                    reply.complete(Result.failure(BusinessException.BlockingException(null, key = ErrorKeys.CONNECTION)))
+                    val failed = withContext(Dispatchers.Default) { withTimeout(5_000) { vm.state.first { !it.isLoading } } }
+                    assertEquals(GreenhouseViewState(blockingError = GreenhouseUIError.CONNECTION_FAILED, measurementOrigin = origin), failed)
+                    assertEquals(listOf(GreenhouseScenario.NORMAL), requests)
+                } finally { store.clear(); reply.cancel(); runCurrent(); app.close() }
+            }
+        } finally { Dispatchers.resetMain() }
+    }
+
     @Test
     fun `when container is passed to real Koin binding then saved selections load and provider store retains instance`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))

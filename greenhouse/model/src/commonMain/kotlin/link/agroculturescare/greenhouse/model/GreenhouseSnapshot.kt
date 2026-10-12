@@ -7,4 +7,10 @@ data class GreenhouseSnapshot(
     val events: List<GreenhouseEvent> = emptyList(),
     val weatherFailure: WeatherFailure? = null,
     val measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
+    val zoneId: String? = null,
+    val zoneName: String? = null,
+    val deviceId: String? = null,
+    val deviceName: String? = null,
+    val isPreviousMeasurement: Boolean = false,
+    val telemetryFailure: TelemetryFailure? = null,
 )

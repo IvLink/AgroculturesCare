@@ -8,4 +8,5 @@ data class StoreSensorHistoryParams(
     val samples: List<GreenhouseSample>,
     val since: Instant,
     val until: Instant,
+    val sourceKey: String? = null,
 )

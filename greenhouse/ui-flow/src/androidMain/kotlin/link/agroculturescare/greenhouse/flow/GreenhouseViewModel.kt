@@ -15,14 +15,17 @@ import kotlinx.coroutines.withContext
 import link.agroculturescare.greenhouse.model.GreenhouseMetric
 import link.agroculturescare.greenhouse.model.GreenhouseScenario
 import link.agroculturescare.greenhouse.model.GreenhouseUseCases
+import link.agroculturescare.greenhouse.model.MeasurementOrigin
 import kotlin.coroutines.coroutineContext
 
 class GreenhouseViewModel(
     private val useCases: GreenhouseUseCases,
     private val uiMapper: GreenhouseUiMapper,
     private val saved: SavedStateHandle,
+    measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
 ) : ViewModel() {
     val state = MutableStateFlow(GreenhouseViewState(
+        measurementOrigin = measurementOrigin,
         scenario = GreenhouseScenario.entries.firstOrNull { it.name == saved.get<String>(SCENARIO_KEY) }
             ?: GreenhouseScenario.NORMAL,
         selectedMetric = GreenhouseMetric.entries.firstOrNull { it.name == saved.get<String>(METRIC_KEY) }
@@ -93,7 +96,11 @@ class GreenhouseViewModel(
                 val result = loader.execute(scenario)
                 coroutineContext.ensureActive()
                 result.onSuccess { snapshot ->
-                    state.update { it.copy(isLoading = false, data = uiMapper.map(snapshot)) }
+                    state.update { it.copy(isLoading = false,
+                        // A failed disk write must not let an older disk frame replace newer visible readings.
+                        data = if (snapshot.isPreviousMeasurement && it.data != null) it.data.asPreviousMeasurements()
+                            else uiMapper.map(snapshot),
+                        uiError = snapshot.telemetryFailure?.let(uiMapper::mapTelemetryError), blockingError = null) }
                 }.onFailure { failure ->
                     state.update { it.withLoadFailure(failure, uiMapper) }
                 }

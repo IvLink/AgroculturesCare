@@ -63,4 +63,21 @@
     <string name="greenhouse_load_error">Не удалось загрузить данные. Можно повторить или выбрать другой демо-сценарий.</string>
     <string name="greenhouse_cached">Показано последнее успешно загруженное состояние.</string>
     <string name="greenhouse_loading">Загрузка показаний и погоды…</string>
+    <string name="greenhouse_simulator">Датчики · сервер-симулятор на ПК</string>
+    <string name="greenhouse_simulator_hint">Замеры приходят по API с компьютера и пока симулируются. Физические датчики ещё не подключены. Сценарий меняется на сервере.</string>
+    <string name="greenhouse_zone">Зона: %1$s</string>
+    <string name="greenhouse_device">Источник: %1$s</string>
+    <string name="greenhouse_previous">Предыдущие замеры</string>
+    <string name="greenhouse_previous_reading">Предыдущий замер</string>
+    <string name="greenhouse_previous_hint">Свежие показания не получены. Сохранены значения и время последнего успешного измерения; это не актуальные данные.</string>
+    <string name="greenhouse_previous_history">Показана ранее полученная история датчиков. Новые замеры с сервера не получены.</string>
+    <string name="greenhouse_previous_events">Без свежих замеров события не пересчитываются.</string>
+    <string name="greenhouse_history_server">История за 24 часа · сервер-симулятор</string>
+    <string name="greenhouse_history_server_hint">Измерения сохраняются в SQLite на ПК и приходят по API. В Android также сохраняется полученная история; это данные симулятора, а не погода.</string>
+    <string name="greenhouse_events_server">События · тестовые пороги</string>
+    <string name="greenhouse_site_connection_error">Нет связи с сервером участка. Проверьте, что сервер запущен и подключение к ПК доступно.</string>
+    <string name="greenhouse_site_timeout">Сервер участка не ответил вовремя. Можно повторить запрос.</string>
+    <string name="greenhouse_site_service_error">Сервер участка временно недоступен. Повторите запрос после восстановления сервера.</string>
+    <string name="greenhouse_site_invalid_response">Не удалось прочитать показания сервера участка. Проверьте версию API и повторите запрос.</string>
+    <string name="greenhouse_site_load_error">Не удалось загрузить показания участка. Можно повторить запрос.</string>
 </resources>

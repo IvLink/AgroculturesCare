@@ -75,6 +75,9 @@ val rerankMode: String = localProperties.getProperty("RERANK_MODE") ?: "OFF"
  */
 val llmBackend: String = localProperties.getProperty("LLM_BACKEND") ?: "AUTO"
 val openWeatherKey: String = localProperties.getProperty("OPENWEATHER_API_KEY")?.trim().orEmpty()
+val siteApiBaseUrl: String = providers.gradleProperty("siteApiBaseUrl").orNull
+    ?: localProperties.getProperty("GREENHOUSE_API_BASE_URL")?.trim() ?: "http://127.0.0.1:8000"
+val siteZoneId: String = localProperties.getProperty("GREENHOUSE_ZONE_ID")?.trim() ?: "zone-1"
 
 fun String.buildConfigLiteral() = "\"${replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")}\""
 
@@ -90,6 +93,8 @@ android {
         buildConfigField("String", "RERANK_MODE", "\"$rerankMode\"")
         buildConfigField("String", "LLM_BACKEND", "\"$llmBackend\"")
         buildConfigField("String", "OPENWEATHER_API_KEY", "\"\"")
+        buildConfigField("String", "GREENHOUSE_API_BASE_URL", "\"\"")
+        buildConfigField("String", "GREENHOUSE_ZONE_ID", siteZoneId.buildConfigLiteral())
     }
     packaging {
         resources {
@@ -99,6 +104,7 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "OPENWEATHER_API_KEY", openWeatherKey.buildConfigLiteral())
+            buildConfigField("String", "GREENHOUSE_API_BASE_URL", siteApiBaseUrl.buildConfigLiteral())
         }
         release {
             isMinifyEnabled = false

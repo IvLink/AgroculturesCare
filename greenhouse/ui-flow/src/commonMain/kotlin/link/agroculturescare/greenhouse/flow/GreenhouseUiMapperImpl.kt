@@ -5,6 +5,9 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import link.agroculturescare.greenhouse.model.GreenhouseSnapshot
 import link.agroculturescare.greenhouse.model.WeatherDataSource
+import link.agroculturescare.greenhouse.model.TelemetryFailure
+import link.agroculturescare.core.error.BusinessException
+import link.agroculturescare.core.error.ErrorKeys
 import kotlin.math.round
 import kotlin.math.abs
 import kotlin.time.Instant
@@ -31,11 +34,28 @@ class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSy
         weatherLatitude = snapshot.weather?.location?.latitude?.coordinate(),
         weatherLongitude = snapshot.weather?.location?.longitude?.coordinate(),
         weatherFetchedAt = snapshot.weather?.takeIf { it.source == WeatherDataSource.OPENWEATHER }?.fetchedAt?.time(),
+        measurementOrigin = snapshot.measurementOrigin,
+        zoneName = snapshot.zoneName,
+        deviceName = snapshot.deviceName,
+        isPreviousMeasurement = snapshot.isPreviousMeasurement,
     )
 
-    override fun mapError(failure: Throwable) = GreenhouseUIError.LOAD_FAILED
+    override fun mapError(failure: Throwable) = when ((failure as? BusinessException)?.key) {
+        ErrorKeys.CONNECTION -> GreenhouseUIError.CONNECTION_FAILED
+        ErrorKeys.TIMEOUT -> GreenhouseUIError.TIMEOUT
+        ErrorKeys.SERVICE, ErrorKeys.REQUEST_REJECTED -> GreenhouseUIError.SERVER_FAILED
+        ErrorKeys.INVALID_RESPONSE -> GreenhouseUIError.INVALID_RESPONSE
+        else -> GreenhouseUIError.LOAD_FAILED
+    }
 
     private fun Double.number() = (round(this * 10) / 10).toString()
+    override fun mapTelemetryError(failure: TelemetryFailure) = when (failure) {
+        TelemetryFailure.CONNECTION -> GreenhouseUIError.CONNECTION_FAILED
+        TelemetryFailure.TIMEOUT -> GreenhouseUIError.TIMEOUT
+        TelemetryFailure.SERVICE -> GreenhouseUIError.SERVER_FAILED
+        TelemetryFailure.INVALID_RESPONSE -> GreenhouseUIError.INVALID_RESPONSE
+        TelemetryFailure.UNKNOWN -> GreenhouseUIError.LOAD_FAILED
+    }
     private fun Double.coordinate(): String {
         val scaled = round(this * 100_000).toLong()
         val magnitude = abs(scaled)

@@ -1,0 +1,16 @@
+package link.agroculturescare.data.remote
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal data class SiteSnapshotResponse(
+    @SerialName("schema_version") val schemaVersion: Int,
+    val origin: String,
+    val zone: SiteIdentityResponse,
+    val device: SiteIdentityResponse,
+    val scenario: String,
+    @SerialName("generated_at") val generatedAt: String,
+    val readings: List<SiteReadingResponse>,
+    val history: List<SiteReadingResponse>,
+)

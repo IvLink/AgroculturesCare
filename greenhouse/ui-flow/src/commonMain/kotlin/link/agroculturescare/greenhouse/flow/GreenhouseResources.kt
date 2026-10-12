@@ -7,6 +7,7 @@ import link.agroculturescare.greenhouse.model.GreenhouseEvent
 import link.agroculturescare.greenhouse.model.GreenhouseMetric
 import link.agroculturescare.greenhouse.model.GreenhouseScenario
 import link.agroculturescare.greenhouse.model.SensorStatus
+import link.agroculturescare.greenhouse.model.MeasurementOrigin
 import link.agroculturescare.greenhouse.model.WeatherFailure
 import link.agroculturescare.greenhouse.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -49,6 +50,26 @@ class GreenhouseResources {
     val loadError = Res.string.greenhouse_load_error
     val cached = Res.string.greenhouse_cached
     val loading = Res.string.greenhouse_loading
+    val simulator = Res.string.greenhouse_simulator
+    val simulatorHint = Res.string.greenhouse_simulator_hint
+    val zone = Res.string.greenhouse_zone
+    val device = Res.string.greenhouse_device
+    val previous = Res.string.greenhouse_previous
+    val previousReading = Res.string.greenhouse_previous_reading
+    val previousHint = Res.string.greenhouse_previous_hint
+    val previousHistory = Res.string.greenhouse_previous_history
+    val previousEvents = Res.string.greenhouse_previous_events
+
+    fun history(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) history else Res.string.greenhouse_history_server
+    fun historyHint(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) historyHint else Res.string.greenhouse_history_server_hint
+    fun events(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) events else Res.string.greenhouse_events_server
+    fun error(error: GreenhouseUIError, origin: MeasurementOrigin) = when (error) {
+        GreenhouseUIError.CONNECTION_FAILED -> Res.string.greenhouse_site_connection_error
+        GreenhouseUIError.TIMEOUT -> Res.string.greenhouse_site_timeout
+        GreenhouseUIError.SERVER_FAILED -> Res.string.greenhouse_site_service_error
+        GreenhouseUIError.INVALID_RESPONSE -> Res.string.greenhouse_site_invalid_response
+        GreenhouseUIError.LOAD_FAILED -> if (origin == MeasurementOrigin.DEMO) loadError else Res.string.greenhouse_site_load_error
+    }
 
     fun metric(metric: GreenhouseMetric): StringResource = when (metric) {
         GreenhouseMetric.AIR_TEMPERATURE -> Res.string.greenhouse_air_temperature

@@ -13,7 +13,7 @@ import kotlin.time.Instant
 class SqliteGreenhouseHistorySource(private val database: GreenhouseMeasurementsDatabase) : GreenhouseHistorySource {
     override suspend fun storeAndRead(params: StoreSensorHistoryParams): List<GreenhouseSample> = withContext(Dispatchers.IO) {
         val db = database.writableDatabase
-        val scenario = if (params.origin == MeasurementOrigin.DEMO) params.scenario.name else "device"
+        val scenario = if (params.origin == MeasurementOrigin.DEMO) params.scenario.name else params.sourceKey ?: "device"
         db.beginTransaction()
         try {
             db.delete("measurements", "measured_at < ?", arrayOf(params.since.toEpochMilliseconds().toString()))

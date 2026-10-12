@@ -1,0 +1,76 @@
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .models import Reading, Scenario
+
+
+def utc_text(value: datetime) -> str:
+    if value.tzinfo is None:
+        raise ValueError("Telemetry timestamps must be timezone-aware")
+    return value.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class TelemetryStore:
+    def __init__(self, path: Path):
+        self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as connection:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.executescript("""
+                CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT OR IGNORE INTO settings VALUES ('scenario', 'normal');
+                CREATE TABLE IF NOT EXISTS current_readings (
+                    sensor_id TEXT PRIMARY KEY, payload TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS measurements (
+                    sensor_id TEXT NOT NULL, zone_id TEXT NOT NULL,
+                    measured_at TEXT NOT NULL, payload TEXT NOT NULL,
+                    PRIMARY KEY(sensor_id, zone_id, measured_at)
+                );
+                CREATE INDEX IF NOT EXISTS history_window ON measurements(zone_id, measured_at);
+            """)
+
+    @contextmanager
+    def connect(self):
+        connection = sqlite3.connect(self.path, timeout=5.0)
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
+    def scenario(self) -> Scenario:
+        with self.connect() as connection:
+            return Scenario(connection.execute("SELECT value FROM settings WHERE name='scenario'").fetchone()[0])
+
+    def set_scenario(self, scenario: Scenario):
+        with self.connect() as connection:
+            connection.execute("UPDATE settings SET value=? WHERE name='scenario'", (scenario.value,))
+
+    def write(self, readings: list[Reading], now: datetime):
+        with self.connect() as connection:
+            for reading in readings:
+                payload = reading.model_dump_json()
+                connection.execute("INSERT OR REPLACE INTO current_readings VALUES (?, ?)", (reading.sensor_id, payload))
+                if reading.measured_at is not None and reading.value is not None:
+                    connection.execute("INSERT OR REPLACE INTO measurements VALUES (?, ?, ?, ?)",
+                                       (reading.sensor_id, reading.zone_id, utc_text(reading.measured_at), payload))
+            connection.execute("DELETE FROM measurements WHERE measured_at < ?", (utc_text(now - timedelta(days=7)),))
+
+    def frame(self, now: datetime, hours: int = 24) -> tuple[Scenario, list[Reading], list[Reading]]:
+        # The scenario, latest readings and history belong to one SQLite read transaction.
+        with self.connect() as connection:
+            connection.execute("BEGIN")
+            scenario = Scenario(connection.execute("SELECT value FROM settings WHERE name='scenario'").fetchone()[0])
+            readings = [Reading.model_validate_json(row[0]) for row in
+                        connection.execute("SELECT payload FROM current_readings ORDER BY sensor_id")]
+            history = [Reading.model_validate_json(row[0]) for row in connection.execute(
+                "SELECT payload FROM measurements WHERE zone_id=? AND measured_at BETWEEN ? AND ? ORDER BY measured_at, sensor_id",
+                ("zone-1", utc_text(now - timedelta(hours=hours)), utc_text(now)))]
+        # At most one actual sample per metric/five-minute bucket; no interpolated/backfilled history.
+        buckets = {}
+        for reading in history:
+            buckets[(reading.metric, int(reading.measured_at.timestamp()) // 300)] = reading
+        return scenario, readings, sorted(buckets.values(), key=lambda item: (item.measured_at, item.metric))

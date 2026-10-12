@@ -10,6 +10,7 @@ import link.agroculturescare.data.remote.OpenWeatherConfig
 import link.agroculturescare.data.remote.OpenWeatherConfigProvider
 import link.agroculturescare.data.remote.OpenWeatherNetworkSourceImpl
 import link.agroculturescare.data.local.GreenhouseHistorySource
+import link.agroculturescare.data.local.GreenhouseSnapshotSource
 import link.agroculturescare.domain.DeviceLocationProvider
 import link.agroculturescare.domain.GreenhouseClockProvider
 import link.agroculturescare.domain.usecase.LoadWeatherUseCase
@@ -51,6 +52,11 @@ internal class GreenhouseWeatherGraphTest {
                 single<OpenWeatherConfigProvider> { OpenWeatherConfigProvider { OpenWeatherConfig("test-only-key", location) } }
                 single(named<OpenWeatherNetworkSourceImpl>()) { client }
                 single<DeviceLocationProvider> { DeviceLocationProvider { location } }
+                // The app graph supplies disk storage. A demo-only fixture must never access it.
+                single<GreenhouseSnapshotSource> { object : GreenhouseSnapshotSource {
+                    override suspend fun load(key: String): GreenhouseSnapshot? = error("Demo must not read a REST cache")
+                    override suspend fun store(key: String, snapshot: GreenhouseSnapshot) = error("Demo must not write a REST cache")
+                } }
                 single<GreenhouseHistorySource> { object : GreenhouseHistorySource {
                     override suspend fun storeAndRead(params: StoreSensorHistoryParams): List<GreenhouseSample> {
                         historyRequests.send(params)

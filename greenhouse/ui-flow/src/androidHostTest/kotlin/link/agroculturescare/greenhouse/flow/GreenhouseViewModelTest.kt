@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.TimeZone
 import link.agroculturescare.core.usecase.UseCase
 import link.agroculturescare.core.error.BusinessException
 import link.agroculturescare.greenhouse.model.*
@@ -111,11 +112,11 @@ internal class GreenhouseViewModelTest {
         assertEquals(GreenhouseViewState(isLoading = true, data = dashboard), viewModel.state.value)
         val failure = IllegalArgumentException("refresh unavailable")
         awaitRequest().reply.complete(Result.failure(failure))
-        assertEquals(GreenhouseViewState(data = dashboard, uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(GreenhouseViewState(data = dashboard.copy(isPreviousMeasurement = true), uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
         assertMappedFailure(failure)
 
         viewModel.onUIEvent(GreenhouseUIEvent.OnRefresh)
-        assertEquals(GreenhouseViewState(isLoading = true, data = dashboard), viewModel.state.value)
+        assertEquals(GreenhouseViewState(isLoading = true, data = dashboard.copy(isPreviousMeasurement = true)), viewModel.state.value)
         mapper.dashboard = dashboard.copy(weatherHumidity = "new-refresh")
         val nextSnapshot = snapshot.copy(weather = snapshot.weather!!.copy(humidityPct = 77.2))
         awaitRequest().reply.complete(Result.success(nextSnapshot))
@@ -222,13 +223,253 @@ internal class GreenhouseViewModelTest {
         finishInitialLoad()
         viewModel.onRefresh()
         awaitRequest().reply.complete(Result.failure(BusinessException.BlockingException(null, message = "database unavailable")))
-        assertEquals(GreenhouseViewState(data = dashboard, uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(GreenhouseViewState(data = dashboard.copy(isPreviousMeasurement = true), uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
         assertEquals(listOf(snapshot), mapper.snapshots)
     }
 
-    private fun withViewModel(savedValues: Map<String, Any?> = emptyMap(), block: suspend Fixture.() -> Unit) = runTest {
+    @Test
+    fun `when simulator refresh fails then retry keeps previous measurements and successful recovery alone restores freshness`() = withViewModel(
+        measurementOrigin = MeasurementOrigin.SIMULATOR,
+    ) {
+        val time = Instant.parse("2026-10-11T12:00:00Z")
+        val remote = GreenhouseSnapshot(
+            readings = listOf(SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 35.1, time, SensorStatus.CURRENT)),
+            history = listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, time, 35.1)),
+            weather = null, measurementOrigin = MeasurementOrigin.SIMULATOR,
+            zoneId = "zone-1", zoneName = "QA bed", deviceId = "simulator-1", deviceName = "QA PC",
+        )
+        val initial = dashboard.copy(
+            readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "35.1", "11.10 12:00", SensorStatus.CURRENT)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "11.10 12:00", 35.1f)),
+            events = persistentListOf(GreenhouseEvent.OVERHEAT), measurementOrigin = MeasurementOrigin.SIMULATOR,
+            zoneName = "QA bed", deviceName = "QA PC",
+        )
+        mapper.dashboard = initial
+        viewModel
+        assertEquals(GreenhouseViewState(isLoading = true, measurementOrigin = MeasurementOrigin.SIMULATOR), viewModel.state.value)
+        awaitRequest().reply.complete(Result.success(remote))
+        assertEquals(GreenhouseViewState(data = initial, measurementOrigin = MeasurementOrigin.SIMULATOR), awaitIdle())
+
+        viewModel.onRefresh()
+        assertEquals(GreenhouseViewState(isLoading = true, data = initial, measurementOrigin = MeasurementOrigin.SIMULATOR), viewModel.state.value)
+        awaitRequest().reply.complete(Result.failure(BusinessException.BlockingException(null, key = "network.connection")))
+        val previous = initial.copy(
+            readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "35.1", "11.10 12:00", SensorStatus.STALE)),
+            events = persistentListOf(), isPreviousMeasurement = true,
+        )
+        assertEquals(GreenhouseViewState(data = previous, uiError = GreenhouseUIError.LOAD_FAILED,
+            measurementOrigin = MeasurementOrigin.SIMULATOR), awaitIdle())
+        assertEquals(initial.history, viewModel.state.value.data!!.history)
+
+        viewModel.onRefresh()
+        assertEquals(GreenhouseViewState(isLoading = true, data = previous, measurementOrigin = MeasurementOrigin.SIMULATOR), viewModel.state.value,
+            "Pending retry must not relabel old values or clear the previous-measurement flag")
+        val recovery = remote.copy(readings = listOf(SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 25.2,
+            Instant.parse("2026-10-11T12:05:00Z"), SensorStatus.CURRENT)))
+        val recovered = initial.copy(
+            readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "25.2", "11.10 12:05", SensorStatus.CURRENT)),
+            events = persistentListOf(), isPreviousMeasurement = false,
+        )
+        mapper.dashboard = recovered
+        awaitRequest().reply.complete(Result.success(recovery))
+        assertEquals(GreenhouseViewState(data = recovered, measurementOrigin = MeasurementOrigin.SIMULATOR), awaitIdle())
+        assertEquals(listOf(remote, recovery), mapper.snapshots)
+        assertEquals(List(3) { GreenhouseScenario.NORMAL }, requests)
+    }
+
+    @Test
+    fun `when no persistent cache is injected then new owner offline cold load remains blocking`() = withViewModel(
+        measurementOrigin = MeasurementOrigin.SIMULATOR,
+    ) {
+        val time = Instant.parse("2026-10-11T12:00:00Z")
+        val remote = GreenhouseSnapshot(
+            listOf(SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 24.5, time, SensorStatus.CURRENT)),
+            listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, time, 24.5)), null,
+            measurementOrigin = MeasurementOrigin.SIMULATOR, zoneId = "zone-1", zoneName = "QA bed",
+            deviceId = "simulator-1", deviceName = "QA PC",
+        )
+        val mapped = dashboard.copy(
+            readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "24.5", "11.10 12:00", SensorStatus.CURRENT)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "11.10 12:00", 24.5f)),
+            measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "QA bed", deviceName = "QA PC",
+        )
+        mapper.dashboard = mapped
+        viewModel
+        awaitRequest().reply.complete(Result.success(remote))
+        assertEquals(mapped, awaitIdle().data)
+        viewModel.onUIEvent(GreenhouseUIEvent.OnMetricSelected(GreenhouseMetric.SOIL_MOISTURE))
+        store.clear()
+        runCurrent()
+
+        // This fixture has no disk snapshot repository: saved selections alone cannot restore telemetry.
+        val nextOwner = createNewOwner()
+        assertEquals(GreenhouseViewState(isLoading = true, selectedMetric = GreenhouseMetric.SOIL_MOISTURE,
+            measurementOrigin = MeasurementOrigin.SIMULATOR), nextOwner.state.value)
+        awaitRequest().reply.complete(Result.failure(BusinessException.BlockingException(null, key = "network.connection")))
+        val failed = withContext(Dispatchers.Default) { withTimeout(5_000) { nextOwner.state.first { !it.isLoading } } }
+        assertEquals(GreenhouseViewState(selectedMetric = GreenhouseMetric.SOIL_MOISTURE,
+            blockingError = GreenhouseUIError.LOAD_FAILED, measurementOrigin = MeasurementOrigin.SIMULATOR), failed)
+        assertNull(failed.data, "Owner loss without an injected persistent cache must not synthesize telemetry")
+        assertEquals(listOf(remote), mapper.snapshots)
+        assertEquals(List(2) { GreenhouseScenario.NORMAL }, requests)
+    }
+
+    @Test
+    fun `when cold loader returns persisted snapshot success then stale telemetry and warning replace skeleton without blocking`() = withViewModel(
+        measurementOrigin = MeasurementOrigin.SIMULATOR, realMapping = true,
+    ) {
+        val time = Instant.parse("2026-10-11T12:00:00Z")
+        val cached = GreenhouseSnapshot(
+            readings = listOf(SensorReading(GreenhouseMetric.SOIL_MOISTURE, 0.0, time, SensorStatus.STALE),
+                SensorReading(GreenhouseMetric.AIR_HUMIDITY, null, null, SensorStatus.ERROR)),
+            history = listOf(GreenhouseSample(GreenhouseMetric.SOIL_MOISTURE, time, 0.0)), weather = null,
+            measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Cached bed", deviceName = "Cached PC",
+            isPreviousMeasurement = true, telemetryFailure = TelemetryFailure.CONNECTION,
+        )
+        viewModel
+        assertEquals(GreenhouseViewState(isLoading = true, measurementOrigin = MeasurementOrigin.SIMULATOR), viewModel.state.value)
+        awaitRequest().reply.complete(Result.success(cached))
+        val expected = GreenhouseDashboardUiModel(
+            readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.SOIL_MOISTURE, "0.0", "11.10 12:00", SensorStatus.STALE),
+                GreenhouseReadingUiModel(GreenhouseMetric.AIR_HUMIDITY, null, null, SensorStatus.ERROR)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "11.10 12:00", 0f)),
+            weatherTime = null, weatherTemperature = null, weatherHumidity = null, forecast = persistentListOf(), events = persistentListOf(),
+            weatherSource = null, measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Cached bed", deviceName = "Cached PC", isPreviousMeasurement = true,
+        )
+        assertEquals(GreenhouseViewState(data = expected, uiError = GreenhouseUIError.CONNECTION_FAILED,
+            measurementOrigin = MeasurementOrigin.SIMULATOR), awaitIdle())
+        assertEquals(listOf(cached), mapper.snapshots)
+        assertEquals(emptyList(), mapper.failures)
+        assertEquals(listOf(GreenhouseScenario.NORMAL), requests)
+    }
+
+    @Test
+    fun `when persisted cold snapshot retry fails then previous data survives until fresh recovery clears warning`() = withViewModel(
+        measurementOrigin = MeasurementOrigin.SIMULATOR, realMapping = true,
+    ) {
+        val time = Instant.parse("2026-10-11T12:00:00Z")
+        val cached = GreenhouseSnapshot(
+            listOf(SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 35.1, time, SensorStatus.STALE)),
+            listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, time, 35.1)), null,
+            measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Cached bed", deviceName = "Cached PC",
+            isPreviousMeasurement = true, telemetryFailure = TelemetryFailure.TIMEOUT,
+        )
+        viewModel
+        awaitRequest().reply.complete(Result.success(cached))
+        val initial = awaitIdle()
+        assertEquals(GreenhouseUIError.TIMEOUT, initial.uiError)
+        assertEquals(true, initial.data!!.isPreviousMeasurement)
+        assertNull(initial.blockingError)
+        val previous = initial.data
+
+        viewModel.onRefresh()
+        assertEquals(initial.copy(isLoading = true, uiError = null), viewModel.state.value)
+        awaitRequest().reply.complete(Result.failure(BusinessException.BlockingException(null, key = "network.connection")))
+        assertEquals(initial.copy(uiError = GreenhouseUIError.LOAD_FAILED), awaitIdle())
+        assertEquals(previous, viewModel.state.value.data, "Failed retry must not relabel cached values as current")
+
+        viewModel.onRefresh()
+        assertEquals(initial.copy(isLoading = true, uiError = null), viewModel.state.value)
+        val fresh = cached.copy(
+            readings = listOf(SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 24.2, Instant.parse("2026-10-11T12:05:00Z"), SensorStatus.CURRENT)),
+            isPreviousMeasurement = false, telemetryFailure = null,
+        )
+        awaitRequest().reply.complete(Result.success(fresh))
+        assertEquals(GreenhouseViewState(data = previous.copy(
+            readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "24.2", "11.10 12:05", SensorStatus.CURRENT)),
+            isPreviousMeasurement = false,
+        ), measurementOrigin = MeasurementOrigin.SIMULATOR), awaitIdle())
+        assertEquals(listOf(cached, fresh), mapper.snapshots)
+        assertEquals(List(3) { GreenhouseScenario.NORMAL }, requests)
+    }
+
+    @Test
+    fun `when older disk result follows newer visible telemetry then values times and chart survive until fresh recovery`() = withViewModel(
+        savedValues = mapOf("greenhouse.metric" to "SOIL_MOISTURE"),
+        measurementOrigin = MeasurementOrigin.SIMULATOR, realMapping = true,
+    ) {
+        val newerTime = Instant.parse("2026-10-11T12:05:00Z")
+        val olderTime = Instant.parse("2026-10-11T11:00:00Z")
+        val newer = GreenhouseSnapshot(
+            readings = listOf(
+                SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 35.1, newerTime, SensorStatus.CURRENT),
+                SensorReading(GreenhouseMetric.SOIL_MOISTURE, 0.0, newerTime, SensorStatus.CURRENT),
+                SensorReading(GreenhouseMetric.AIR_HUMIDITY, null, newerTime, SensorStatus.ERROR),
+                SensorReading(GreenhouseMetric.SOIL_TEMPERATURE, null, null, SensorStatus.NOT_INSTALLED),
+            ),
+            history = listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, newerTime, 35.1),
+                GreenhouseSample(GreenhouseMetric.SOIL_MOISTURE, newerTime, 0.0)), weather = null,
+            events = listOf(GreenhouseEvent.OVERHEAT, GreenhouseEvent.DRY_SOIL),
+            measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Newer bed", deviceName = "Newer PC",
+        )
+        val initialData = GreenhouseDashboardUiModel(
+            readings = persistentListOf(
+                GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "35.1", "11.10 12:05", SensorStatus.CURRENT),
+                GreenhouseReadingUiModel(GreenhouseMetric.SOIL_MOISTURE, "0.0", "11.10 12:05", SensorStatus.CURRENT),
+                GreenhouseReadingUiModel(GreenhouseMetric.AIR_HUMIDITY, null, "11.10 12:05", SensorStatus.ERROR),
+                GreenhouseReadingUiModel(GreenhouseMetric.SOIL_TEMPERATURE, null, null, SensorStatus.NOT_INSTALLED),
+            ),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "11.10 12:05", 35.1f),
+                GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "11.10 12:05", 0f)),
+            weatherTime = null, weatherTemperature = null, weatherHumidity = null, weatherSource = null,
+            forecast = persistentListOf(), events = persistentListOf(GreenhouseEvent.OVERHEAT, GreenhouseEvent.DRY_SOIL),
+            measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Newer bed", deviceName = "Newer PC",
+        )
+        val initial = GreenhouseViewState(selectedMetric = GreenhouseMetric.SOIL_MOISTURE,
+            data = initialData, measurementOrigin = MeasurementOrigin.SIMULATOR)
+        viewModel
+        awaitRequest().reply.complete(Result.success(newer))
+        assertEquals(initial, awaitIdle())
+
+        // A successful fetch can remain visible even if its optional disk write failed.
+        // The next failed fetch may therefore return an older durable frame as Result.success.
+        val olderDisk = newer.copy(
+            readings = listOf(SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 17.2, olderTime, SensorStatus.STALE),
+                SensorReading(GreenhouseMetric.SOIL_MOISTURE, 99.3, olderTime, SensorStatus.STALE)),
+            history = listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, olderTime, 17.2)),
+            events = emptyList(), zoneName = "Older bed", deviceName = "Older PC",
+            isPreviousMeasurement = true, telemetryFailure = TelemetryFailure.TIMEOUT,
+        )
+        val previousData = initialData.copy(
+            readings = persistentListOf(initialData.readings[0].copy(status = SensorStatus.STALE),
+                initialData.readings[1].copy(status = SensorStatus.STALE), initialData.readings[2], initialData.readings[3]),
+            events = persistentListOf(), isPreviousMeasurement = true,
+        )
+        val previous = initial.copy(data = previousData, uiError = GreenhouseUIError.TIMEOUT)
+        viewModel.onRefresh()
+        assertEquals(initial.copy(isLoading = true), viewModel.state.value)
+        awaitRequest().reply.complete(Result.success(olderDisk))
+        assertEquals(previous, awaitIdle())
+        assertEquals(listOf(newer), mapper.snapshots, "Older durable values must not reach the data mapper when visible telemetry exists")
+
+        viewModel.onRefresh()
+        assertEquals(previous.copy(isLoading = true, uiError = null), viewModel.state.value)
+        awaitRequest().reply.complete(Result.success(olderDisk.copy(telemetryFailure = TelemetryFailure.SERVICE)))
+        assertEquals(previous.copy(uiError = GreenhouseUIError.SERVER_FAILED), awaitIdle(),
+            "Repeated disk-success fallback must retain the newer values and previous flag while updating the warning")
+
+        viewModel.onRefresh()
+        assertEquals(previous.copy(isLoading = true, uiError = null), viewModel.state.value)
+        val recoveryTime = Instant.parse("2026-10-11T12:10:00Z")
+        val recoveredReading = SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 24.2, recoveryTime, SensorStatus.CURRENT)
+        val recoveredHistory = listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, recoveryTime, 24.2))
+        val recovery = newer.copy(readings = listOf(recoveredReading), history = recoveredHistory, events = emptyList())
+        awaitRequest().reply.complete(Result.success(recovery))
+        assertEquals(initial.copy(data = initialData.copy(
+            readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "24.2", "11.10 12:10", SensorStatus.CURRENT)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "11.10 12:10", 24.2f)),
+            events = persistentListOf(), isPreviousMeasurement = false,
+        )), awaitIdle())
+        assertEquals(listOf(newer, recovery), mapper.snapshots)
+        assertEquals(emptyList(), mapper.failures, "Cached successes carry typed telemetry warnings, not failed Result mapping")
+        assertEquals(List(4) { GreenhouseScenario.NORMAL }, requests)
+    }
+
+    private fun withViewModel(savedValues: Map<String, Any?> = emptyMap(), measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
+        realMapping: Boolean = false,
+        block: suspend Fixture.() -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val fixture = Fixture(this, savedValues)
+        val fixture = Fixture(this, savedValues, measurementOrigin, realMapping)
         try {
             fixture.block()
         } finally {
@@ -371,7 +612,8 @@ internal class GreenhouseViewModelTest {
         weatherLocation = null, weatherApiLocation = null, weatherLatitude = null, weatherLongitude = null, weatherFetchedAt = null,
         weatherTime = null, weatherTemperature = null, weatherHumidity = null, forecast = persistentListOf())
 
-    private class Fixture(private val scope: TestScope, savedValues: Map<String, Any?>) {
+    private class Fixture(private val scope: TestScope, savedValues: Map<String, Any?>, private val measurementOrigin: MeasurementOrigin,
+        realMapping: Boolean) {
         val saved = SavedStateHandle(savedValues)
         val store = ViewModelStore()
         val requests = mutableListOf<GreenhouseScenario>()
@@ -381,7 +623,7 @@ internal class GreenhouseViewModelTest {
         val locationRequests = mutableListOf<Boolean>()
         val snapshot = GreenhouseSnapshot(emptyList(), emptyList(), WeatherOverview(Instant.parse("2026-10-07T12:00:00Z"), 23.4, 61.2, emptyList()))
         val dashboard = GreenhouseDashboardUiModel(persistentListOf(), persistentListOf(), "07.10 12:00", "mapped-temperature", "mapped-humidity", persistentListOf(), persistentListOf())
-        val mapper = RecordingMapper(dashboard)
+        val mapper = RecordingMapper(dashboard, realMapping)
         var resolutionFailure: Throwable? = null
         var executeFailure: Throwable? = null
         var locationExecuteFailure: Throwable? = null
@@ -421,8 +663,11 @@ internal class GreenhouseViewModelTest {
                 }
         }
         val viewModel by lazy {
-            GreenhouseViewModel(useCases, mapper, saved).also { store.put("greenhouse-test", it) }
+            GreenhouseViewModel(useCases, mapper, saved, measurementOrigin).also { store.put("greenhouse-test", it) }
         }
+
+        fun createNewOwner(): GreenhouseViewModel = GreenhouseViewModel(useCases, mapper, saved, measurementOrigin)
+            .also { store.put("replacement-greenhouse-test", it) }
 
         // Timeouts run on a real dispatcher, not virtual test time: Default's DI hop
         // must be allowed to return while runTest drives the controlled Main scheduler.
@@ -465,16 +710,18 @@ internal class GreenhouseViewModelTest {
         val reply = CompletableDeferred<Result<WeatherLocation?>>()
     }
 
-    private class RecordingMapper(var dashboard: GreenhouseDashboardUiModel) : GreenhouseUiMapper {
+    private class RecordingMapper(var dashboard: GreenhouseDashboardUiModel, private val realMapping: Boolean) : GreenhouseUiMapper {
         val snapshots = mutableListOf<GreenhouseSnapshot>()
         val failures = mutableListOf<Throwable>()
         override fun map(snapshot: GreenhouseSnapshot): GreenhouseDashboardUiModel {
             snapshots += snapshot
-            return dashboard
+            return if (realMapping) GreenhouseUiMapperImpl(TimeZone.UTC).map(snapshot) else dashboard
         }
         override fun mapError(failure: Throwable): GreenhouseUIError {
             failures += failure
             return GreenhouseUIError.LOAD_FAILED
         }
+        override fun mapTelemetryError(failure: TelemetryFailure): GreenhouseUIError =
+            GreenhouseUiMapperImpl().mapTelemetryError(failure)
     }
 }

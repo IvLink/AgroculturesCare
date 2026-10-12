@@ -12,6 +12,53 @@ internal class GreenhouseUiMapperImplTest {
     private val mapper = GreenhouseUiMapperImpl(TimeZone.UTC)
 
     @Test
+    fun `when persistent previous snapshot is mapped then previous flag metadata stale status zero and missing stay intact`() {
+        val snapshot = GreenhouseSnapshot(
+            listOf(SensorReading(GreenhouseMetric.SOIL_MOISTURE, 0.0, time, SensorStatus.STALE),
+                SensorReading(GreenhouseMetric.AIR_HUMIDITY, null, null, SensorStatus.ERROR)),
+            listOf(GreenhouseSample(GreenhouseMetric.SOIL_MOISTURE, time, 0.0)), null,
+            measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Cached bed", deviceName = "Cached PC",
+            isPreviousMeasurement = true, telemetryFailure = TelemetryFailure.TIMEOUT,
+        )
+        assertEquals(GreenhouseDashboardUiModel(
+            readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.SOIL_MOISTURE, "0.0", "02.01 03:04", SensorStatus.STALE),
+                GreenhouseReadingUiModel(GreenhouseMetric.AIR_HUMIDITY, null, null, SensorStatus.ERROR)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "02.01 03:04", 0f)),
+            weatherTime = null, weatherTemperature = null, weatherHumidity = null, forecast = persistentListOf(), events = persistentListOf(),
+            weatherSource = null, measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Cached bed", deviceName = "Cached PC", isPreviousMeasurement = true,
+        ), mapper.map(snapshot))
+    }
+
+    @Test
+    fun `when telemetry warning is mapped then every failure has exact localized UI reason`() {
+        val expected = mapOf(
+            TelemetryFailure.CONNECTION to GreenhouseUIError.CONNECTION_FAILED,
+            TelemetryFailure.TIMEOUT to GreenhouseUIError.TIMEOUT,
+            TelemetryFailure.SERVICE to GreenhouseUIError.SERVER_FAILED,
+            TelemetryFailure.INVALID_RESPONSE to GreenhouseUIError.INVALID_RESPONSE,
+            TelemetryFailure.UNKNOWN to GreenhouseUIError.LOAD_FAILED,
+        )
+        assertEquals(TelemetryFailure.entries.toSet(), expected.keys)
+        expected.forEach { (failure, uiError) -> assertEquals(uiError, mapper.mapTelemetryError(failure), failure.name) }
+    }
+
+    @Test
+    fun `when simulator snapshot is mapped then origin zone device and actual times are exposed without previous flag`() {
+        val snapshot = GreenhouseSnapshot(
+            readings = listOf(SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 0.0, time, SensorStatus.CURRENT, "sensor-1", "device-1", "zone-1")),
+            history = listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, time, 0.0)), weather = null,
+            measurementOrigin = MeasurementOrigin.SIMULATOR, zoneId = "zone-1", zoneName = "QA zone",
+            deviceId = "device-1", deviceName = "QA PC",
+        )
+        assertEquals(GreenhouseDashboardUiModel(
+            readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "0.0", "02.01 03:04", SensorStatus.CURRENT)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "02.01 03:04", 0f)),
+            weatherTime = null, weatherTemperature = null, weatherHumidity = null, forecast = persistentListOf(), events = persistentListOf(),
+            weatherSource = null, measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "QA zone", deviceName = "QA PC", isPreviousMeasurement = false,
+        ), mapper.map(snapshot))
+    }
+
+    @Test
     fun `when snapshot is mapped then every ordered field is formatted without confusing null and zero`() {
         val snapshot = GreenhouseSnapshot(
             readings = listOf(

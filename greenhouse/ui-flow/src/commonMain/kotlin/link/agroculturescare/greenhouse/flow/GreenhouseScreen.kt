@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import link.agroculturescare.greenhouse.model.GreenhouseMetric
 import link.agroculturescare.greenhouse.model.GreenhouseScenario
 import link.agroculturescare.greenhouse.model.SensorStatus
+import link.agroculturescare.greenhouse.model.MeasurementOrigin
 import link.agroculturescare.greenhouse.model.WeatherDataSource
 import kotlin.math.round
 
@@ -62,6 +63,7 @@ private fun GreenhouseHeader(loading: Boolean, onAction: (GreenhouseUIEvent) -> 
 @Composable
 private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseUIEvent) -> Unit, modifier: Modifier) {
     val resources = LocalGreenhouseResources.current
+    val origin = state.data?.measurementOrigin ?: state.measurementOrigin
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -70,17 +72,19 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(resources.demo.getString(), style = MaterialTheme.typography.titleMedium)
-                    Text(resources.demoHint.getString(), style = MaterialTheme.typography.bodyMedium)
+                    Text((if (origin == MeasurementOrigin.DEMO) resources.demo else resources.simulator).getString(), style = MaterialTheme.typography.titleMedium)
+                    Text((if (origin == MeasurementOrigin.DEMO) resources.demoHint else resources.simulatorHint).getString(), style = MaterialTheme.typography.bodyMedium)
+                    state.data?.zoneName?.let { Text(resources.zone.getString(it)) }
+                    state.data?.deviceName?.let { Text(resources.device.getString(it)) }
                 }
             }
         }
-        item { ScenarioControls(state.scenario, state.isLoading, onAction) }
+        if (origin == MeasurementOrigin.DEMO) item { ScenarioControls(state.scenario, state.isLoading, onAction) }
         // Scenario controls remain reachable so a failed demo source can be replaced/retried.
         state.blockingError?.let {
             item {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(resources.loadError.getString(), color = MaterialTheme.colorScheme.error)
+                    Text(resources.error(it, origin).getString(), color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { onAction(GreenhouseUIEvent.OnRefresh) }) { Text(resources.refresh.getString()) }
                 }
             }
@@ -89,8 +93,11 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(resources.loadError.getString())
-                        if (state.data != null) Text(resources.cached.getString())
+                        Text(resources.error(it, origin).getString())
+                        if (state.data?.isPreviousMeasurement == true) {
+                            Text(resources.previous.getString(), style = MaterialTheme.typography.titleMedium)
+                            Text(resources.previousHint.getString())
+                        }
                         TextButton(onClick = { onAction(GreenhouseUIEvent.OnRefresh) }) {
                             Text(resources.refresh.getString())
                         }
@@ -99,7 +106,7 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
             }
         }
         state.data?.let { data ->
-            item { SensorGrid(data.readings, state.selectedMetric, onAction) }
+            item { SensorGrid(data.readings, state.selectedMetric, onAction, data.isPreviousMeasurement) }
             item { HistorySection(data, state.selectedMetric, onAction) }
             if (state.locationStatus != GreenhouseLocationStatus.READY) {
                 item { LocationCard(state.locationStatus, onAction) }
@@ -152,12 +159,13 @@ private fun SensorGrid(
     readings: List<GreenhouseReadingUiModel>,
     selected: GreenhouseMetric,
     onAction: (GreenhouseUIEvent) -> Unit,
+    previous: Boolean,
 ) {
     Layout(
         modifier = Modifier.fillMaxWidth(),
         content = {
             readings.forEach { reading ->
-                SensorCard(reading, selected == reading.metric, onAction, Modifier)
+                SensorCard(reading, selected == reading.metric, onAction, Modifier, previous)
             }
         },
     ) { measurables, constraints ->
@@ -181,6 +189,7 @@ private fun SensorCard(
     selected: Boolean,
     onAction: (GreenhouseUIEvent) -> Unit,
     modifier: Modifier,
+    previous: Boolean,
 ) {
     val resources = LocalGreenhouseResources.current
     Card(
@@ -193,7 +202,7 @@ private fun SensorCard(
             Text(resources.metric(reading.metric).getString(), style = MaterialTheme.typography.titleSmall)
             Text(reading.value?.let { reading.metric.valueText(it) } ?: resources.noValue.getString(),
                 style = MaterialTheme.typography.headlineSmall)
-            Text(resources.status(reading.status).getString(), style = MaterialTheme.typography.labelMedium,
+            Text((if (previous && reading.value != null) resources.previousReading else resources.status(reading.status)).getString(), style = MaterialTheme.typography.labelMedium,
                 color = if (reading.status == SensorStatus.CURRENT) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.error)
             reading.measuredAt?.let { Text(resources.measured.getString(it), style = MaterialTheme.typography.bodySmall) }
@@ -210,8 +219,8 @@ private fun HistorySection(data: GreenhouseDashboardUiModel, selected: Greenhous
     val points = data.history.filter { it.metric == selected }
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(resources.history.getString(), style = MaterialTheme.typography.titleMedium)
-            Text(resources.historyHint.getString(), style = MaterialTheme.typography.bodySmall)
+            Text(resources.history(data.measurementOrigin).getString(), style = MaterialTheme.typography.titleMedium)
+            Text((if (data.isPreviousMeasurement) resources.previousHistory else resources.historyHint(data.measurementOrigin)).getString(), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GreenhouseMetric.entries.forEach { metric ->
                     FilterChip(selected = metric == selected,
@@ -307,8 +316,9 @@ private fun EventsSection(data: GreenhouseDashboardUiModel) {
     val resources = LocalGreenhouseResources.current
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(resources.events.getString(), style = MaterialTheme.typography.titleMedium)
-            if (data.events.isEmpty()) Text(resources.noEvents.getString())
+            Text(resources.events(data.measurementOrigin).getString(), style = MaterialTheme.typography.titleMedium)
+            if (data.isPreviousMeasurement) Text(resources.previousEvents.getString())
+            else if (data.events.isEmpty()) Text(resources.noEvents.getString())
             data.events.forEach { Text(resources.event(it).getString(), color = MaterialTheme.colorScheme.error) }
             Text(resources.eventsHint.getString(), style = MaterialTheme.typography.bodySmall)
         }

@@ -7,4 +7,7 @@ data class SensorReading(
     val value: Double?,
     val measuredAt: Instant?,
     val status: SensorStatus,
+    val sensorId: String? = null,
+    val deviceId: String? = null,
+    val zoneId: String? = null,
 )

@@ -5,8 +5,13 @@ import link.agroculturescare.core.error.DefaultExceptionsResolver
 import link.agroculturescare.core.error.BlockingExceptionsResolver
 import link.agroculturescare.data.remote.GreenhouseSource
 import link.agroculturescare.data.remote.MockedGreenhouseSource
+import link.agroculturescare.data.remote.SiteNetworkSourceImpl
+import link.agroculturescare.greenhouse.model.SiteApiConfig
+import org.koin.core.qualifier.named
 import link.agroculturescare.data.repository.GreenhouseRepository
 import link.agroculturescare.data.repository.GreenhouseHistoryRepository
+import link.agroculturescare.data.repository.GreenhouseSnapshotRepository
+import link.agroculturescare.domain.GreenhouseSnapshotCacheKeyProvider
 import link.agroculturescare.domain.GreenhouseClockProvider
 import link.agroculturescare.domain.CurrentWeatherLocationProvider
 import link.agroculturescare.domain.usecase.ResolveWeatherLocationUseCase
@@ -23,10 +28,22 @@ val greenhouseDomainModule = module {
     single<GreenhouseClockProvider> { GreenhouseClockProvider { Clock.System.now() } }
     single { CurrentWeatherLocationProvider() }
     factory { ResolveWeatherLocationUseCase(get(), get(), Dispatchers.Default, DefaultExceptionsResolver()) }
-    factory<GreenhouseSource> { MockedGreenhouseSource(get()) }
+    factory<GreenhouseSource> {
+        val config = getOrNull<SiteApiConfig>()
+        if (config?.isConfigured == true) SiteNetworkSourceImpl(get(named<SiteNetworkSourceImpl>()), config, get())
+        else MockedGreenhouseSource(get())
+    }
     factoryOf(::GreenhouseRepository)
     factoryOf(::GreenhouseHistoryRepository)
+    factoryOf(::GreenhouseSnapshotRepository)
+    factory<GreenhouseSnapshotCacheKeyProvider> {
+        val config = getOrNull<SiteApiConfig>()
+        GreenhouseSnapshotCacheKeyProvider {
+            config?.takeIf { it.isConfigured }?.let { "SIMULATOR:${it.baseUrl.trimEnd('/')}:${it.zoneId}" }
+        }
+    }
     factory { LoadGreenhouseUseCase(get(), get(), Dispatchers.Default, BlockingExceptionsResolver(),
-        getOrNull<LoadWeatherUseCase>(), getOrNull<GreenhouseHistoryRepository>()) }
+        getOrNull<LoadWeatherUseCase>(), getOrNull<GreenhouseHistoryRepository>(),
+        getOrNull<GreenhouseSnapshotRepository>(), get()) }
     factoryOf(::GreenhouseUseCasesImpl) bind GreenhouseUseCases::class
 }

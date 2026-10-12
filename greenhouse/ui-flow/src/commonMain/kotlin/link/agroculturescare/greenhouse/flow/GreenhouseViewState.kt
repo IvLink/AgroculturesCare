@@ -3,6 +3,7 @@ package link.agroculturescare.greenhouse.flow
 import androidx.compose.runtime.Immutable
 import link.agroculturescare.greenhouse.model.GreenhouseMetric
 import link.agroculturescare.greenhouse.model.GreenhouseScenario
+import link.agroculturescare.greenhouse.model.MeasurementOrigin
 
 @Immutable
 data class GreenhouseViewState(
@@ -13,4 +14,5 @@ data class GreenhouseViewState(
     val uiError: GreenhouseUIError? = null,
     val blockingError: GreenhouseUIError? = null,
     val locationStatus: GreenhouseLocationStatus = GreenhouseLocationStatus.NEEDS_PERMISSION,
+    val measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
 )

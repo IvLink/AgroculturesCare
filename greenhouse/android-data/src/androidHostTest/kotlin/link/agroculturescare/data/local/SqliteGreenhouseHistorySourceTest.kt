@@ -29,8 +29,8 @@ internal class SqliteGreenhouseHistorySourceTest {
     private val since = now - 24.hours
     private fun sample(time: Instant, value: Double?, metric: GreenhouseMetric = GreenhouseMetric.AIR_TEMPERATURE) = GreenhouseSample(metric, time, value)
     private fun params(samples: List<GreenhouseSample> = emptyList(), origin: MeasurementOrigin = MeasurementOrigin.DEMO,
-        scenario: GreenhouseScenario = GreenhouseScenario.NORMAL, lower: Instant = since, upper: Instant = now) =
-        StoreSensorHistoryParams(origin, scenario, samples, lower, upper)
+        scenario: GreenhouseScenario = GreenhouseScenario.NORMAL, lower: Instant = since, upper: Instant = now,
+        sourceKey: String? = null) = StoreSensorHistoryParams(origin, scenario, samples, lower, upper, sourceKey)
 
     @Test
     fun persistenceSurvivesClosingAndReopeningActualDatabase() = withDatabase { context, name, database ->
@@ -102,6 +102,79 @@ internal class SqliteGreenhouseHistorySourceTest {
         source.storeAndRead(params(listOf(late), MeasurementOrigin.DEVICE, GreenhouseScenario.HOT_AND_DRY))
         assertEquals(listOf(early, late), source.storeAndRead(params(listOf(early), MeasurementOrigin.DEVICE, GreenhouseScenario.NOT_INSTALLED)))
         assertEquals(listOf(early, late), source.storeAndRead(params(origin = MeasurementOrigin.DEVICE, scenario = GreenhouseScenario.CONNECTION_ERROR)))
+    }
+
+    @Test
+    fun simulatorDeviceAndDemoOriginsNeverOverwriteSameMetricAndTimestamp() = withDatabase { _, _, database ->
+        val source = SqliteGreenhouseHistorySource(database)
+        val demo = sample(now, 11.1)
+        val device = sample(now, 22.2)
+        val simulator = sample(now, 0.0)
+        source.storeAndRead(params(listOf(demo), origin = MeasurementOrigin.DEMO))
+        source.storeAndRead(params(listOf(device), origin = MeasurementOrigin.DEVICE))
+        source.storeAndRead(params(listOf(simulator), origin = MeasurementOrigin.SIMULATOR))
+        assertEquals(listOf(demo), source.storeAndRead(params(origin = MeasurementOrigin.DEMO)))
+        assertEquals(listOf(device), source.storeAndRead(params(origin = MeasurementOrigin.DEVICE)))
+        assertEquals(listOf(simulator), source.storeAndRead(params(origin = MeasurementOrigin.SIMULATOR)))
+    }
+
+    @Test
+    fun simulatorHistorySurvivesReopenWithoutMixingDemoOrScenarioChanges() = withDatabase { context, name, database ->
+        val source = SqliteGreenhouseHistorySource(database)
+        val early = sample(now - 1.hours, 0.0, GreenhouseMetric.SOIL_MOISTURE)
+        val late = sample(now, 24.5)
+        source.storeAndRead(params(listOf(late, early), origin = MeasurementOrigin.SIMULATOR, scenario = GreenhouseScenario.HOT_AND_DRY))
+        source.storeAndRead(params(listOf(sample(now, 99.0)), origin = MeasurementOrigin.DEMO))
+        database.close()
+        GreenhouseMeasurementsDatabase(context, name).use { reopened ->
+            val actual = SqliteGreenhouseHistorySource(reopened).storeAndRead(params(origin = MeasurementOrigin.SIMULATOR,
+                scenario = GreenhouseScenario.CONNECTION_ERROR))
+            assertEquals(listOf(early, late), actual)
+            assertEquals(0.0, actual.first().value!!, 0.0)
+        }
+    }
+
+    @Test
+    fun simulatorUrlAndZoneHistoryKeysNeverMixSameMetricTimestampOrAdoptLegacyUnkeyedRowsAfterReopen() = withDatabase { context, name, database ->
+        val source = SqliteGreenhouseHistorySource(database)
+        val key = "SIMULATOR:http://site-a:8080:zone-1"
+        val otherUrl = "SIMULATOR:http://site-b:8080:zone-1"
+        val otherZone = "SIMULATOR:http://site-a:8080:zone-2"
+        val legacy = sample(now, 99.9)
+        val first = sample(now, 0.0)
+        val second = sample(now, 17.2)
+        val third = sample(now, 26.3)
+        source.storeAndRead(params(listOf(legacy), origin = MeasurementOrigin.SIMULATOR))
+        source.storeAndRead(params(listOf(first), origin = MeasurementOrigin.SIMULATOR, sourceKey = key))
+        source.storeAndRead(params(listOf(second), origin = MeasurementOrigin.SIMULATOR, sourceKey = otherUrl))
+        source.storeAndRead(params(listOf(third), origin = MeasurementOrigin.SIMULATOR, sourceKey = otherZone))
+        database.close()
+        GreenhouseMeasurementsDatabase(context, name).use { reopened ->
+            val after = SqliteGreenhouseHistorySource(reopened)
+            assertEquals(listOf(first), after.storeAndRead(params(origin = MeasurementOrigin.SIMULATOR,
+                scenario = GreenhouseScenario.HOT_AND_DRY, sourceKey = key)))
+            assertEquals(listOf(second), after.storeAndRead(params(origin = MeasurementOrigin.SIMULATOR, sourceKey = otherUrl)))
+            assertEquals(listOf(third), after.storeAndRead(params(origin = MeasurementOrigin.SIMULATOR, sourceKey = otherZone)))
+            assertEquals(listOf(legacy), after.storeAndRead(params(origin = MeasurementOrigin.SIMULATOR)))
+            assertEquals(emptyList<GreenhouseSample>(), after.storeAndRead(params(origin = MeasurementOrigin.SIMULATOR,
+                sourceKey = "SIMULATOR:http://unseen:8080:zone-1")))
+            reopened.readableDatabase.rawQuery("SELECT COUNT(*) FROM measurements", null).use {
+                assertTrue(it.moveToFirst()); assertEquals(4, it.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun demoRetainsScenarioIsolationAndIgnoresRestSourceKeys() = withDatabase { _, _, database ->
+        val source = SqliteGreenhouseHistorySource(database)
+        val normal = sample(now, 21.1)
+        val hot = sample(now, 35.2)
+        source.storeAndRead(params(listOf(normal), sourceKey = "SIMULATOR:http://site-a:8080:zone-1"))
+        source.storeAndRead(params(listOf(hot), scenario = GreenhouseScenario.HOT_AND_DRY,
+            sourceKey = "SIMULATOR:http://site-a:8080:zone-1"))
+        assertEquals(listOf(normal), source.storeAndRead(params(sourceKey = "SIMULATOR:http://site-b:8080:zone-2")))
+        assertEquals(listOf(hot), source.storeAndRead(params(scenario = GreenhouseScenario.HOT_AND_DRY)))
+        assertEquals(emptyList<GreenhouseSample>(), source.storeAndRead(params(scenario = GreenhouseScenario.STALE)))
     }
 
     private fun withDatabase(block: suspend (Context, String, GreenhouseMeasurementsDatabase) -> Unit) = runBlocking {

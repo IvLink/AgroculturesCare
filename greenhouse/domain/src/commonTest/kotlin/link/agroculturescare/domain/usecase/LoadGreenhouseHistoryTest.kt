@@ -38,6 +38,38 @@ internal class LoadGreenhouseHistoryTest {
     private fun loader(weather: UseCase<Unit, WeatherOverview>? = null) = LoadGreenhouseUseCase(repository, GreenhouseClockProvider { now }, EmptyCoroutineContext, DefaultExceptionsResolver(), weather, history)
 
     @Test
+    fun `when simulator loads then incoming actual history and current zero are stored under simulator origin with metadata intact`() = runTest {
+        val boundary = GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, since, 17.2)
+        val prior = GreenhouseSample(GreenhouseMetric.SOIL_MOISTURE, now - 1.hours, 0.0)
+        val current = SensorReading(GreenhouseMetric.SOIL_MOISTURE, 0.0, now, SensorStatus.CURRENT,
+            "sensor-soil", "simulator-1", "zone-1")
+        val stale = SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 35.0, now - 16.minutes, SensorStatus.CURRENT,
+            "sensor-air", "simulator-1", "zone-1")
+        input = input.copy(measurementOrigin = MeasurementOrigin.SIMULATOR, zoneId = "zone-1", zoneName = "QA bed",
+            deviceId = "simulator-1", deviceName = "QA PC", readings = listOf(current, stale),
+            history = listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, since - 1.nanoseconds, 99.0), boundary, prior,
+                GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, now + 1.nanoseconds, 88.0)))
+
+        val result = loader().execute(GreenhouseScenario.NORMAL).getOrThrow()
+
+        assertEquals(listOf(StoreSensorHistoryParams(MeasurementOrigin.SIMULATOR, GreenhouseScenario.NORMAL,
+            listOf(boundary, prior, GreenhouseSample(GreenhouseMetric.SOIL_MOISTURE, now, 0.0)), since, now)), requests)
+        assertEquals(input.copy(readings = listOf(current, stale.copy(status = SensorStatus.STALE)), history = durable,
+            events = listOf(GreenhouseEvent.DRY_SOIL)), result)
+        assertEquals(listOf(GreenhouseEvent.DRY_SOIL), result.events, "Old hot values must not emit a current overheat event")
+    }
+
+    @Test
+    fun `when simulator loads without app history storage then remote actual history is preserved without replacement`() = runTest {
+        val remoteHistory = listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, now - 1.hours, 17.2))
+        input = input.copy(measurementOrigin = MeasurementOrigin.SIMULATOR, history = remoteHistory,
+            zoneId = "zone-1", zoneName = "QA bed", deviceId = "simulator-1", deviceName = "QA PC")
+        val useCase = LoadGreenhouseUseCase(repository, GreenhouseClockProvider { now }, EmptyCoroutineContext, DefaultExceptionsResolver())
+        assertEquals(input, useCase.execute(GreenhouseScenario.NORMAL).getOrThrow())
+        assertEquals(emptyList(), requests)
+    }
+
+    @Test
     fun `when demo loads then generated history is ignored and only current nonmissing readings are stored`() = runTest {
         input = input.copy(readings = listOf(
             SensorReading(GreenhouseMetric.SOIL_MOISTURE, 0.0, now, SensorStatus.CURRENT),

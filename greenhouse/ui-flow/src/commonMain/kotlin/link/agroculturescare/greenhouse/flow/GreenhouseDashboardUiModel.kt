@@ -5,6 +5,7 @@ import kotlinx.collections.immutable.ImmutableList
 import link.agroculturescare.greenhouse.model.GreenhouseEvent
 import link.agroculturescare.greenhouse.model.WeatherDataSource
 import link.agroculturescare.greenhouse.model.WeatherFailure
+import link.agroculturescare.greenhouse.model.MeasurementOrigin
 
 @Immutable
 data class GreenhouseDashboardUiModel(
@@ -22,4 +23,8 @@ data class GreenhouseDashboardUiModel(
     val weatherLatitude: String? = null,
     val weatherLongitude: String? = null,
     val weatherFetchedAt: String? = null,
+    val measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
+    val zoneName: String? = null,
+    val deviceName: String? = null,
+    val isPreviousMeasurement: Boolean = false,
 )
