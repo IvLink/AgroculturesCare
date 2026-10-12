@@ -16,7 +16,7 @@ internal fun GreenhouseViewState.withLoadFailure(failure: Throwable, mapper: Gre
 }
 
 internal fun GreenhouseDashboardUiModel.asPreviousMeasurements() = copy(
-    isPreviousMeasurement = true, events = persistentListOf(),
+    isPreviousMeasurement = true, events = persistentListOf(), serverEvents = persistentListOf(),
     readings = readings.map { reading ->
         if (reading.status == SensorStatus.CURRENT) reading.copy(status = SensorStatus.STALE) else reading
     }.toImmutableList(),

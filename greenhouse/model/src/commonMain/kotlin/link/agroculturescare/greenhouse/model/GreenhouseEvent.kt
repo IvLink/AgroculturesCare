@@ -1,6 +1,6 @@
 package link.agroculturescare.greenhouse.model
 
-/** MVP demo rules; production thresholds require calibration and site configuration. */
+/** Rule identities shared by the demo and server episodes; real thresholds require calibration. */
 enum class GreenhouseEvent {
     OVERHEAT,
     COLD_SOIL,

@@ -13,4 +13,5 @@ data class GreenhouseSnapshot(
     val deviceName: String? = null,
     val isPreviousMeasurement: Boolean = false,
     val telemetryFailure: TelemetryFailure? = null,
+    val serverEvents: List<ServerGreenhouseEvent> = emptyList(),
 )

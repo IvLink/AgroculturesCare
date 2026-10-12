@@ -13,4 +13,5 @@ internal data class SiteSnapshotResponse(
     @SerialName("generated_at") val generatedAt: String,
     val readings: List<SiteReadingResponse>,
     val history: List<SiteReadingResponse>,
+    val events: List<SiteEventResponse> = emptyList(),
 )

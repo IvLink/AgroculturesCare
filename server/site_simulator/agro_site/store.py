@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .models import Reading, Scenario
+from .event_engine import EventEngine
 
 
 def utc_text(value: datetime) -> str:
@@ -15,6 +16,7 @@ def utc_text(value: datetime) -> str:
 class TelemetryStore:
     def __init__(self, path: Path):
         self.path = path
+        self.event_engine = EventEngine()
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
             connection.execute("PRAGMA journal_mode=WAL")
@@ -31,6 +33,7 @@ class TelemetryStore:
                 );
                 CREATE INDEX IF NOT EXISTS history_window ON measurements(zone_id, measured_at);
             """)
+            self.event_engine.create_tables(connection)
 
     @contextmanager
     def connect(self):
@@ -51,6 +54,7 @@ class TelemetryStore:
 
     def write(self, readings: list[Reading], now: datetime):
         with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             for reading in readings:
                 payload = reading.model_dump_json()
                 connection.execute("INSERT OR REPLACE INTO current_readings VALUES (?, ?)", (reading.sensor_id, payload))
@@ -58,6 +62,16 @@ class TelemetryStore:
                     connection.execute("INSERT OR REPLACE INTO measurements VALUES (?, ?, ?, ?)",
                                        (reading.sensor_id, reading.zone_id, utc_text(reading.measured_at), payload))
             connection.execute("DELETE FROM measurements WHERE measured_at < ?", (utc_text(now - timedelta(days=7)),))
+            self.event_engine.apply(connection, readings, now)
+
+    def tick(self, now: datetime, force_unknown: bool = False):
+        with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self.event_engine.tick(connection, now, force_unknown)
+
+    def events(self, zone_id: str, now: datetime, limit: int = 50, force_unknown: bool = False):
+        with self.connect() as connection:
+            return self.event_engine.read(connection, zone_id, now, limit, force_unknown)
 
     def frame(self, now: datetime, hours: int = 24) -> tuple[Scenario, list[Reading], list[Reading]]:
         # The scenario, latest readings and history belong to one SQLite read transaction.

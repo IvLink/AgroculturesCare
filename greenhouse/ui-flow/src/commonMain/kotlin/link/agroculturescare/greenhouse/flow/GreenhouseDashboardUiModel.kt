@@ -2,6 +2,7 @@ package link.agroculturescare.greenhouse.flow
 
 import androidx.compose.runtime.Immutable
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import link.agroculturescare.greenhouse.model.GreenhouseEvent
 import link.agroculturescare.greenhouse.model.WeatherDataSource
 import link.agroculturescare.greenhouse.model.WeatherFailure
@@ -27,4 +28,5 @@ data class GreenhouseDashboardUiModel(
     val zoneName: String? = null,
     val deviceName: String? = null,
     val isPreviousMeasurement: Boolean = false,
+    val serverEvents: ImmutableList<ServerGreenhouseEventUiModel> = persistentListOf(),
 )

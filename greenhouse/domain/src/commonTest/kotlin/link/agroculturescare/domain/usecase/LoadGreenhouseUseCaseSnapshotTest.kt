@@ -195,7 +195,7 @@ internal class LoadGreenhouseUseCaseSnapshotTest {
             }
         }
         val normalized = input.copy(readings = listOf(input.readings[0], input.readings[1].copy(status = SensorStatus.STALE),
-            input.readings[2], input.readings[3]), history = durable)
+            input.readings[2], input.readings[3]), history = durable, events = emptyList())
         assertEquals(normalized.copy(weather = null, weatherFailure = WeatherFailure.NETWORK),
             loader(weather, history).execute(GreenhouseScenario.NORMAL).getOrThrow())
         assertEquals(listOf(key to normalized.copy(weather = null, weatherFailure = null, events = emptyList(),
@@ -214,7 +214,7 @@ internal class LoadGreenhouseUseCaseSnapshotTest {
         remoteFailure = null
         writeFailure = IllegalStateException("disk full")
         val expected = input.copy(readings = listOf(input.readings[0], input.readings[1].copy(status = SensorStatus.STALE),
-            input.readings[2], input.readings[3]))
+            input.readings[2], input.readings[3]), events = emptyList())
         assertEquals(expected, loader().execute(GreenhouseScenario.NORMAL).getOrThrow())
         assertEquals(1, writes.size)
         assertEquals(emptyList(), resolved)

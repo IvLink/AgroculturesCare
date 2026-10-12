@@ -9,6 +9,7 @@ import link.agroculturescare.greenhouse.model.GreenhouseScenario
 import link.agroculturescare.greenhouse.model.SensorStatus
 import link.agroculturescare.greenhouse.model.MeasurementOrigin
 import link.agroculturescare.greenhouse.model.WeatherFailure
+import link.agroculturescare.greenhouse.model.ServerEventStatus
 import link.agroculturescare.greenhouse.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -59,6 +60,31 @@ class GreenhouseResources {
     val previousHint = Res.string.greenhouse_previous_hint
     val previousHistory = Res.string.greenhouse_previous_history
     val previousEvents = Res.string.greenhouse_previous_events
+    val noServerEvents = Res.string.greenhouse_no_server_events
+    val serverEventsHint = Res.string.greenhouse_server_events_hint
+    val serverEventUnknown = Res.string.greenhouse_server_event_unknown
+    val serverEventStarted = Res.string.greenhouse_server_event_started
+    val serverEventActivated = Res.string.greenhouse_server_event_activated
+    val serverEventRecovered = Res.string.greenhouse_server_event_recovered
+    val serverEventLast = Res.string.greenhouse_server_event_last
+
+    fun serverEventState(state: ServerEventStatus) = when (state) {
+        ServerEventStatus.ACTIVE -> Res.string.greenhouse_server_event_active
+        ServerEventStatus.RECOVERED -> Res.string.greenhouse_server_event_resolved
+    }
+    fun serverEventTitle(rule: GreenhouseEvent) = when (rule) {
+        GreenhouseEvent.OVERHEAT -> Res.string.greenhouse_server_overheat
+        GreenhouseEvent.COLD_SOIL -> Res.string.greenhouse_server_cold_soil
+        GreenhouseEvent.DRY_SOIL -> Res.string.greenhouse_server_dry_soil
+    }
+    fun serverEventThreshold(rule: GreenhouseEvent) = if (rule == GreenhouseEvent.OVERHEAT)
+        Res.string.greenhouse_server_event_high_threshold else Res.string.greenhouse_server_event_low_threshold
+    fun serverEventRecoveryThreshold(rule: GreenhouseEvent) = if (rule == GreenhouseEvent.OVERHEAT)
+        Res.string.greenhouse_server_event_low_recovery else Res.string.greenhouse_server_event_high_recovery
+
+    @Composable
+    fun eventValue(metric: GreenhouseMetric, value: String): String =
+        (if (metric == GreenhouseMetric.SOIL_MOISTURE || metric == GreenhouseMetric.AIR_HUMIDITY) percent else celsius).getString(value)
 
     fun history(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) history else Res.string.greenhouse_history_server
     fun historyHint(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) historyHint else Res.string.greenhouse_history_server_hint

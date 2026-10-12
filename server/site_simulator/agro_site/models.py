@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Scenario(str, Enum):
@@ -13,6 +13,9 @@ class Scenario(str, Enum):
     SENSOR_ERROR = "sensor_error"
     MISSING_DATA = "missing_data"
     CONNECTION_ERROR = "connection_error"
+    COLD_SOIL = "cold_soil"
+    THRESHOLD_WOBBLE = "threshold_wobble"
+    EVENT_SENSOR_ERROR = "event_sensor_error"
 
 
 class ScenarioRequest(BaseModel):
@@ -41,6 +44,27 @@ class Reading(BaseModel):
     quality: Literal["current", "stale", "error", "not_installed"]
 
 
+class EventRecord(BaseModel):
+    id: str
+    zone_id: str
+    device_id: str
+    sensor_id: str
+    metric: str
+    unit: str
+    rule: Literal["overheat", "cold_soil", "dry_soil"]
+    state: Literal["active", "recovered"]
+    started_at: datetime
+    activated_at: datetime
+    recovered_at: datetime | None = None
+    last_measured_at: datetime
+    last_value: float
+    data_quality: Literal["current", "unknown"] = "current"
+    threshold: float
+    recovery_threshold: float
+    activation_seconds: int
+    recovery_seconds: int
+
+
 class Snapshot(BaseModel):
     schema_version: Literal[1] = 1
     origin: Literal["simulator"] = "simulator"
@@ -50,3 +74,4 @@ class Snapshot(BaseModel):
     generated_at: datetime
     readings: list[Reading]
     history: list[Reading]
+    events: list[EventRecord] = Field(default_factory=list)

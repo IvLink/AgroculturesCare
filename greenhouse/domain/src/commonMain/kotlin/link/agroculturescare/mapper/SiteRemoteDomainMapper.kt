@@ -19,8 +19,10 @@ internal fun SiteSnapshotResponse.toDomain(expectedZone: String, now: Instant): 
         require(reading.status == SensorStatus.CURRENT || reading.status == SensorStatus.STALE)
         GreenhouseSample(reading.metric, requireNotNull(reading.measuredAt), reading.value)
     }
+    val serverEvents = events.map { it.toDomain(zone.id, device.id, generated, current) }
+    require(serverEvents.map { it.id }.distinct().size == serverEvents.size)
     return GreenhouseSnapshot(current, samples, weather = null, measurementOrigin = MeasurementOrigin.SIMULATOR,
-        zoneId = zone.id, zoneName = zone.name, deviceId = device.id, deviceName = device.name)
+        zoneId = zone.id, zoneName = zone.name, deviceId = device.id, deviceName = device.name, serverEvents = serverEvents)
 }
 
 private fun SiteReadingResponse.toReading(expectedZone: String, expectedDevice: String, generatedAt: Instant): SensorReading {

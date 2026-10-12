@@ -38,6 +38,11 @@ class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSy
         zoneName = snapshot.zoneName,
         deviceName = snapshot.deviceName,
         isPreviousMeasurement = snapshot.isPreviousMeasurement,
+        serverEvents = snapshot.serverEvents.map {
+            ServerGreenhouseEventUiModel(it.id, it.rule, it.metric, it.state, it.quality, it.startedAt.eventTime(),
+                it.activatedAt.eventTime(), it.recoveredAt?.eventTime(), it.lastMeasuredAt.eventTime(), it.lastValue.number(),
+                it.threshold.number(), it.recoveryThreshold.number(), it.activationSeconds.toString(), it.recoverySeconds.toString())
+        }.toImmutableList(),
     )
 
     override fun mapError(failure: Throwable) = when ((failure as? BusinessException)?.key) {
@@ -66,4 +71,5 @@ class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSy
         return "${local.day.toString().padStart(2, '0')}.${local.monthNumber.toString().padStart(2, '0')} " +
             "${local.hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}"
     }
+    private fun Instant.eventTime(): String = time() + ":" + toLocalDateTime(timeZone).second.toString().padStart(2, '0')
 }

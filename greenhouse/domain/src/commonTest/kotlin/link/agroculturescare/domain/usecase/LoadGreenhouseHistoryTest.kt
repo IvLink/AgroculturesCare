@@ -55,8 +55,8 @@ internal class LoadGreenhouseHistoryTest {
         assertEquals(listOf(StoreSensorHistoryParams(MeasurementOrigin.SIMULATOR, GreenhouseScenario.NORMAL,
             listOf(boundary, prior, GreenhouseSample(GreenhouseMetric.SOIL_MOISTURE, now, 0.0)), since, now)), requests)
         assertEquals(input.copy(readings = listOf(current, stale.copy(status = SensorStatus.STALE)), history = durable,
-            events = listOf(GreenhouseEvent.DRY_SOIL)), result)
-        assertEquals(listOf(GreenhouseEvent.DRY_SOIL), result.events, "Old hot values must not emit a current overheat event")
+            events = emptyList()), result)
+        assertEquals(emptyList(), result.events, "Remote values must not create immediate client events before server confirmation")
     }
 
     @Test

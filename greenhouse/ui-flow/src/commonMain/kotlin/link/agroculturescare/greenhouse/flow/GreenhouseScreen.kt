@@ -318,9 +318,12 @@ private fun EventsSection(data: GreenhouseDashboardUiModel) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(resources.events(data.measurementOrigin).getString(), style = MaterialTheme.typography.titleMedium)
             if (data.isPreviousMeasurement) Text(resources.previousEvents.getString())
-            else if (data.events.isEmpty()) Text(resources.noEvents.getString())
+            else if (data.measurementOrigin != MeasurementOrigin.DEMO) {
+                if (data.serverEvents.isEmpty()) Text(resources.noServerEvents.getString())
+                data.serverEvents.forEach { ServerEventCard(it) }
+            } else if (data.events.isEmpty()) Text(resources.noEvents.getString())
             data.events.forEach { Text(resources.event(it).getString(), color = MaterialTheme.colorScheme.error) }
-            Text(resources.eventsHint.getString(), style = MaterialTheme.typography.bodySmall)
+            Text((if (data.measurementOrigin == MeasurementOrigin.DEMO) resources.eventsHint else resources.serverEventsHint).getString(), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

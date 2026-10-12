@@ -46,7 +46,7 @@ class LoadGreenhouseUseCase(
                 (measuredAt == null || now - measuredAt > 15.minutes)
             ) reading.copy(status = SensorStatus.STALE) else reading
         }
-        val events = readings.mapNotNull { reading ->
+        val events = if (snapshot.measurementOrigin != MeasurementOrigin.DEMO) emptyList() else readings.mapNotNull { reading ->
             val value = reading.value ?: return@mapNotNull null
             if (reading.status != SensorStatus.CURRENT) return@mapNotNull null
             when {
@@ -72,7 +72,7 @@ class LoadGreenhouseUseCase(
             sourceKey = key,
         )) ?: snapshot.history
         val sensorSnapshot = snapshot.copy(readings = readings, events = emptyList(), history = history,
-            weather = null, weatherFailure = null, isPreviousMeasurement = false, telemetryFailure = null)
+            weather = null, weatherFailure = null, isPreviousMeasurement = false, telemetryFailure = null, serverEvents = emptyList())
         if (key != null && snapshotRepository != null) {
             try { snapshotRepository.store(key, sensorSnapshot) }
             catch (failure: Exception) {
@@ -108,7 +108,7 @@ class LoadGreenhouseUseCase(
                 if (reading.status == SensorStatus.CURRENT) reading.copy(status = SensorStatus.STALE) else reading
             },
             history = cached.history.filter { it.measuredAt in (now - 24.hours)..now },
-            weather = null, weatherFailure = null, events = emptyList(),
+            weather = null, weatherFailure = null, events = emptyList(), serverEvents = emptyList(),
             isPreviousMeasurement = true, telemetryFailure = failureMapper.map(failure),
         )
     }

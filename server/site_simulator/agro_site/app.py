@@ -7,7 +7,8 @@ from threading import Lock
 
 from fastapi import FastAPI, HTTPException, Query
 
-from .models import Device, Reading, Scenario, ScenarioRequest, Snapshot, Zone
+from .models import Device, EventRecord, Reading, Scenario, ScenarioRequest, Snapshot, Zone
+from .event_rules import TEST_RULES
 from .simulator import simulate
 from .store import TelemetryStore
 
@@ -25,6 +26,8 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None) 
             if scenario not in (Scenario.CONNECTION_ERROR, Scenario.MISSING_DATA):
                 now = clock()
                 store.write(simulate(scenario, now), now)
+            else:
+                store.tick(clock(), force_unknown=True)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -55,19 +58,28 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None) 
     def zones():
         return [Zone()]
 
-    def snapshot(zone_id: str, hours: int) -> Snapshot:
+    def snapshot(zone_id: str, hours: int, event_limit: int = 50) -> Snapshot:
         if zone_id != "zone-1":
             raise HTTPException(404, "Unknown zone")
         with mutation:
             now = clock()
             scenario, readings, history = application.state.store.frame(now, hours)
+            events = application.state.store.events(zone_id, now, event_limit, force_unknown=scenario == Scenario.MISSING_DATA)
         if scenario == Scenario.CONNECTION_ERROR:
             raise HTTPException(503, "Simulated telemetry service outage")
         # Missing data retains its original timestamps; repeated reads never make it fresh again.
         readings = [reading.model_copy(update={"quality": "stale"})
                     if reading.quality == "current" and reading.measured_at is not None
                     and (scenario == Scenario.MISSING_DATA or now - reading.measured_at > timedelta(minutes=15)) else reading for reading in readings]
-        return Snapshot(scenario=scenario, generated_at=now, readings=readings, history=history)
+        return Snapshot(scenario=scenario, generated_at=now, readings=readings, history=history, events=events)
+
+    @application.get("/api/v1/event-rules")
+    def event_rules():
+        return {"origin": "simulator", "test_rules": True, "rules": TEST_RULES}
+
+    @application.get("/api/v1/zones/{zone_id}/events", response_model=list[EventRecord])
+    def event_history(zone_id: str, limit: int = Query(50, ge=1, le=100)):
+        return snapshot(zone_id, 24, limit).events
 
     @application.get("/api/v1/zones/{zone_id}/snapshot", response_model=Snapshot)
     def get_snapshot(zone_id: str, hours: int = Query(24, ge=1, le=24)):
@@ -94,6 +106,8 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None) 
             if request.scenario not in (Scenario.CONNECTION_ERROR, Scenario.MISSING_DATA):
                 now = clock()
                 store.write(simulate(request.scenario, now), now)
+            else:
+                store.tick(clock(), force_unknown=True)
         return {"scenario": request.scenario}
 
     return application
