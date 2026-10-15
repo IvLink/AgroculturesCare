@@ -75,3 +75,5 @@ class Snapshot(BaseModel):
     readings: list[Reading]
     history: list[Reading]
     events: list[EventRecord] = Field(default_factory=list)
+    history_hours: int = 24
+    history_bucket_seconds: int = 300

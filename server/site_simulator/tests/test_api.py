@@ -152,7 +152,7 @@ def test_service_failure_returns_503_then_recovery_produces_fresh_frame(running)
 def test_unknown_zone_bad_window_and_bad_controls_are_rejected(running):
     client, _, _ = running
     assert client.get("/api/v1/zones/wrong/snapshot").status_code == 404
-    for hours in (0, 25, "invalid"):
+    for hours in (0, 169, "invalid"):
         assert client.get(f"/api/v1/zones/zone-1/snapshot?hours={hours}").status_code == 422
     assert client.post("/api/v1/simulator", json={"scenario": "invalid"}).status_code == 422
     assert client.post("/api/v1/simulator", json={"scenario": "normal", "extra": "not allowed"}).status_code == 422

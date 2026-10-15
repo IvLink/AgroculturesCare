@@ -8,4 +8,5 @@ data class GreenhouseChartPointUiModel(
     val metric: GreenhouseMetric,
     val time: String,
     val value: Float?,
+    val measuredAtMillis: Long? = null,
 )

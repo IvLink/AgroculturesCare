@@ -9,6 +9,19 @@ import kotlin.time.Instant
 
 internal class GreenhouseUiMapperImplTest {
     private val time = Instant.parse("2026-01-02T03:04:00Z")
+
+    @Test
+    fun `when week frame maps then true timestamps and full window labels survive timezone formatting`() {
+        val snapshot = GreenhouseSnapshot(emptyList(), listOf(GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE,time,0.0)),
+            null, historyPeriod = GreenhouseHistoryPeriod.WEEK, historyWindowEnd = time)
+        val mapped = GreenhouseUiMapperImpl(TimeZone.UTC).map(snapshot)
+        assertEquals(GreenhouseHistoryPeriod.WEEK,mapped.historyPeriod)
+        assertEquals(time.toEpochMilliseconds(),mapped.historyWindowEndMillis)
+        assertEquals("26.12 03:04",mapped.historyStartTime)
+        assertEquals("02.01 03:04",mapped.historyEndTime)
+        assertEquals(time.toEpochMilliseconds(),mapped.history.single().measuredAtMillis)
+        assertEquals(0f,mapped.history.single().value)
+    }
     private val mapper = GreenhouseUiMapperImpl(TimeZone.UTC)
 
     @Test
@@ -23,7 +36,7 @@ internal class GreenhouseUiMapperImplTest {
         assertEquals(GreenhouseDashboardUiModel(
             readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.SOIL_MOISTURE, "0.0", "02.01 03:04", SensorStatus.STALE),
                 GreenhouseReadingUiModel(GreenhouseMetric.AIR_HUMIDITY, null, null, SensorStatus.ERROR)),
-            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "02.01 03:04", 0f)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "02.01 03:04", 0f, time.toEpochMilliseconds())),
             weatherTime = null, weatherTemperature = null, weatherHumidity = null, forecast = persistentListOf(), events = persistentListOf(),
             weatherSource = null, measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Cached bed", deviceName = "Cached PC", isPreviousMeasurement = true,
         ), mapper.map(snapshot))
@@ -52,7 +65,7 @@ internal class GreenhouseUiMapperImplTest {
         )
         assertEquals(GreenhouseDashboardUiModel(
             readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "0.0", "02.01 03:04", SensorStatus.CURRENT)),
-            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "02.01 03:04", 0f)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "02.01 03:04", 0f, time.toEpochMilliseconds())),
             weatherTime = null, weatherTemperature = null, weatherHumidity = null, forecast = persistentListOf(), events = persistentListOf(),
             weatherSource = null, measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "QA zone", deviceName = "QA PC", isPreviousMeasurement = false,
         ), mapper.map(snapshot))
@@ -86,9 +99,9 @@ internal class GreenhouseUiMapperImplTest {
                 GreenhouseReadingUiModel(GreenhouseMetric.AIR_HUMIDITY, "67.1", "02.01 03:04", SensorStatus.ERROR),
             ),
             history = persistentListOf(
-                GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "02.01 03:04", 0f),
-                GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "02.01 03:04", 23.45f),
-                GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_TEMPERATURE, "02.01 03:04", null),
+                GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "02.01 03:04", 0f, time.toEpochMilliseconds()),
+                GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "02.01 03:04", 23.45f, time.toEpochMilliseconds()),
+                GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_TEMPERATURE, "02.01 03:04", null, time.toEpochMilliseconds()),
             ),
             weatherTime = "02.01 03:04",
             weatherTemperature = "-2.3",
@@ -108,7 +121,7 @@ internal class GreenhouseUiMapperImplTest {
         )
         val mapped = GreenhouseUiMapperImpl(TimeZone.of("UTC+03:00")).map(snapshot)
         assertEquals("01.01 01:05", mapped.readings.single().measuredAt)
-        assertEquals(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_HUMIDITY, "01.01 01:05", 49f), mapped.history.single())
+        assertEquals(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_HUMIDITY, "01.01 01:05", 49f, late.toEpochMilliseconds()), mapped.history.single())
         assertEquals("01.01 01:05", mapped.weatherTime)
         assertEquals(GreenhouseForecastUiModel("01.01 01:05", "19.0", 100), mapped.forecast.single())
     }
@@ -122,7 +135,7 @@ internal class GreenhouseUiMapperImplTest {
         val mapped = mapper.map(GreenhouseSnapshot(readings, history, WeatherOverview(time, 20.0, 70.0, forecast), events))
         readings.clear(); history.clear(); forecast.clear(); events.clear()
         assertEquals(persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "22.0", "02.01 03:04", SensorStatus.CURRENT)), mapped.readings)
-        assertEquals(persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "02.01 03:04", 21f)), mapped.history)
+        assertEquals(persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "02.01 03:04", 21f, time.toEpochMilliseconds())), mapped.history)
         assertEquals(persistentListOf(GreenhouseForecastUiModel("02.01 03:04", "19.0", 10)), mapped.forecast)
         assertEquals(persistentListOf(GreenhouseEvent.OVERHEAT), mapped.events)
     }

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import link.agroculturescare.greenhouse.model.GreenhouseMetric
 import link.agroculturescare.greenhouse.model.GreenhouseScenario
 import link.agroculturescare.greenhouse.model.MeasurementOrigin
+import link.agroculturescare.greenhouse.model.GreenhouseHistoryPeriod
 
 @Immutable
 data class GreenhouseViewState(
@@ -21,4 +22,5 @@ data class GreenhouseViewState(
     val pushAwaitingPermission: Boolean = false,
     val pushError: PushUIError? = null,
     val notificationRefreshPending: Boolean = false,
+    val historyPeriod: GreenhouseHistoryPeriod = GreenhouseHistoryPeriod.DAY,
 )

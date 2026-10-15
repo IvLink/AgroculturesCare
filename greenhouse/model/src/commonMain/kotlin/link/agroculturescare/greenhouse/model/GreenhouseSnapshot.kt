@@ -14,4 +14,6 @@ data class GreenhouseSnapshot(
     val isPreviousMeasurement: Boolean = false,
     val telemetryFailure: TelemetryFailure? = null,
     val serverEvents: List<ServerGreenhouseEvent> = emptyList(),
+    val historyPeriod: GreenhouseHistoryPeriod = GreenhouseHistoryPeriod.DAY,
+    val historyWindowEnd: kotlin.time.Instant? = null,
 )

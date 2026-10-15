@@ -39,9 +39,9 @@ class GreenhouseScreenSmokeActivity : ComponentActivity() {
             history = emptyList(),
             weather = WeatherOverview(measuredAt, 22.3, 57.8, emptyList()),
         )
-        val loader = object : UseCase<GreenhouseScenario, GreenhouseSnapshot> {
-            override suspend fun execute(param: GreenhouseScenario): Result<GreenhouseSnapshot> =
-                if (param == GreenhouseScenario.CONNECTION_ERROR) Result.failure(IllegalStateException("test connection failure"))
+        val loader = object : UseCase<LoadGreenhouseParams, GreenhouseSnapshot> {
+            override suspend fun execute(param: LoadGreenhouseParams): Result<GreenhouseSnapshot> =
+                if (param.scenario == GreenhouseScenario.CONNECTION_ERROR) Result.failure(IllegalStateException("test connection failure"))
                 else Result.success(payload)
         }
         val container = GreenhouseDependenciesContainer(

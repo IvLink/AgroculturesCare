@@ -18,6 +18,8 @@ import link.agroculturescare.greenhouse.model.GreenhouseScenario
 import link.agroculturescare.greenhouse.model.GreenhouseUseCases
 import link.agroculturescare.greenhouse.model.MeasurementOrigin
 import link.agroculturescare.greenhouse.model.GreenhousePushUseCases
+import link.agroculturescare.greenhouse.model.GreenhouseHistoryPeriod
+import link.agroculturescare.greenhouse.model.LoadGreenhouseParams
 import kotlin.coroutines.coroutineContext
 
 class GreenhouseViewModel(
@@ -30,6 +32,8 @@ class GreenhouseViewModel(
 ) : ViewModel() {
     val state = MutableStateFlow(GreenhouseViewState(
         measurementOrigin = measurementOrigin,
+        historyPeriod = GreenhouseHistoryPeriod.entries.firstOrNull { it.name == saved.get<String>(PERIOD_KEY) }
+            ?: GreenhouseHistoryPeriod.DAY,
         scenario = GreenhouseScenario.entries.firstOrNull { it.name == saved.get<String>(SCENARIO_KEY) }
             ?: GreenhouseScenario.NORMAL,
         selectedMetric = GreenhouseMetric.entries.firstOrNull { it.name == saved.get<String>(METRIC_KEY) }
@@ -61,6 +65,12 @@ class GreenhouseViewModel(
             GreenhouseUIEvent.OnEnablePush -> Unit // Root permission launcher is owned by the EntryPoint.
             GreenhouseUIEvent.OnDisablePush -> push.onDisable()
             is GreenhouseUIEvent.OnPairingCodeChanged -> push.onCodeChanged(event.code)
+            is GreenhouseUIEvent.OnHistoryPeriodSelected -> {
+                if (state.value.isLoading || event.period == state.value.historyPeriod) return
+                saved[PERIOD_KEY] = event.period.name
+                state.update { it.copy(historyPeriod = event.period) }
+                onRefresh()
+            }
             is GreenhouseUIEvent.OnMetricSelected -> {
                 saved[METRIC_KEY] = event.metric.name
                 state.update { it.copy(selectedMetric = event.metric) }
@@ -113,32 +123,44 @@ class GreenhouseViewModel(
         if (state.value.isLoading && !restart) return
         if (restart) refreshJob?.cancel()
         val scenario = state.value.scenario
+        val period = state.value.historyPeriod
         state.update { it.copy(isLoading = true, uiError = null, blockingError = null) }
         refreshJob = viewModelScope.launch {
             try {
                 val loader = withContext(Dispatchers.Default) { useCases.load }
-                val result = loader.execute(scenario)
+                val result = loader.execute(LoadGreenhouseParams(scenario, period))
                 coroutineContext.ensureActive()
                 result.onSuccess { snapshot ->
                     state.update { it.copy(isLoading = false,
                         // A failed disk write must not let an older disk frame replace newer visible readings.
-                        data = if (snapshot.isPreviousMeasurement && it.data != null) it.data.asPreviousMeasurements()
-                            else uiMapper.map(snapshot),
+                        data = if (snapshot.isPreviousMeasurement && it.data != null) {
+                            val previous = it.data.asPreviousMeasurements()
+                            if (previous.historyPeriod == snapshot.historyPeriod) previous
+                            else uiMapper.map(snapshot).copy(readings = previous.readings)
+                        } else uiMapper.map(snapshot),
                         uiError = snapshot.telemetryFailure?.let(uiMapper::mapTelemetryError), blockingError = null) }
                 }.onFailure { failure ->
                     state.update { it.withLoadFailure(failure, uiMapper) }
+                    restoreVisiblePeriod()
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 coroutineContext.ensureActive()
                 state.update { it.withLoadFailure(failure, uiMapper) }
+                restoreVisiblePeriod()
             }
             finally { drainNotificationRefresh() }
         }
     }
 
+    private fun restoreVisiblePeriod() {
+        state.update { it.copy(historyPeriod = it.data?.historyPeriod ?: it.historyPeriod) }
+        saved[PERIOD_KEY] = state.value.historyPeriod.name
+    }
+
     private companion object {
         const val SCENARIO_KEY = "greenhouse.scenario"
         const val METRIC_KEY = "greenhouse.metric"
+        const val PERIOD_KEY = "greenhouse.history.period"
     }
 }

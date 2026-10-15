@@ -29,15 +29,15 @@ class LoadGreenhouseUseCase(
     private val snapshotRepository: GreenhouseSnapshotRepository? = null,
     private val snapshotKeyProvider: GreenhouseSnapshotCacheKeyProvider? = null,
     private val failureMapper: TelemetryFailureMapper = TelemetryFailureMapperImpl(),
-) : BaseUseCase<GreenhouseScenario, GreenhouseSnapshot>(context, resolver) {
-    override suspend fun executeActual(param: GreenhouseScenario): GreenhouseSnapshot {
-        val key = snapshotKeyProvider?.key(param)
+) : BaseUseCase<LoadGreenhouseParams, GreenhouseSnapshot>(context, resolver) {
+    override suspend fun executeActual(param: LoadGreenhouseParams): GreenhouseSnapshot {
+        val key = snapshotKeyProvider?.key(param.scenario)
         val snapshot = try {
-            repository.load(param)
+            repository.load(param.scenario, param.historyPeriod)
         } catch (failure: Exception) {
             failure.rethrowIfUnrecoverable()
             coroutineContext.ensureActive()
-            return restore(key, failure) ?: throw failure
+            return restore(key, failure, param.historyPeriod) ?: throw failure
         }
         val now = clockProvider.now()
         val readings = snapshot.readings.map { reading ->
@@ -62,16 +62,21 @@ class LoadGreenhouseUseCase(
             else GreenhouseSample(reading.metric, measuredAt, reading.value)
         }
         val incoming = if (snapshot.measurementOrigin != MeasurementOrigin.DEMO) snapshot.history + currentSamples else currentSamples
-        val since = now - 24.hours
-        val history = historyRepository?.storeAndRead(StoreSensorHistoryParams(
+        // Retention is independent of the selected display window: a day refresh must not
+        // prune previously received weekly points or overwrite them with a day-only cache.
+        val since = now - 168.hours
+        val archive = historyRepository?.storeAndRead(StoreSensorHistoryParams(
             origin = snapshot.measurementOrigin,
-            scenario = param,
+            scenario = param.scenario,
             samples = incoming.filter { it.measuredAt in since..now },
             since = since,
             until = now,
             sourceKey = key,
         )) ?: snapshot.history
-        val sensorSnapshot = snapshot.copy(readings = readings, events = emptyList(), history = history,
+        val retained = historyFor(archive, GreenhouseHistoryPeriod.WEEK, now, bucketSeconds = 300)
+        val history = historyFor(retained, param.historyPeriod, now)
+        val frame = snapshot.copy(historyPeriod = param.historyPeriod, historyWindowEnd = now)
+        val sensorSnapshot = frame.copy(readings = readings, events = emptyList(), history = retained,
             weather = null, weatherFailure = null, isPreviousMeasurement = false, telemetryFailure = null, serverEvents = emptyList())
         if (key != null && snapshotRepository != null) {
             try { snapshotRepository.store(key, sensorSnapshot) }
@@ -84,17 +89,17 @@ class LoadGreenhouseUseCase(
         val result = weather?.execute(Unit)
         coroutineContext.ensureActive()
         return if (result == null) {
-            snapshot.copy(readings = readings, events = events, history = history)
+            frame.copy(readings = readings, events = events, history = history)
         } else result.fold(
-            onSuccess = { snapshot.copy(readings = readings, events = events, history = history, weather = it, weatherFailure = null) },
+            onSuccess = { frame.copy(readings = readings, events = events, history = history, weather = it, weatherFailure = null) },
             onFailure = {
-                snapshot.copy(readings = readings, events = events, history = history, weather = null,
+                frame.copy(readings = readings, events = events, history = history, weather = null,
                     weatherFailure = (it as? WeatherServiceException)?.failure ?: WeatherFailure.NETWORK)
             },
         )
     }
 
-    private suspend fun restore(key: String?, failure: Throwable): GreenhouseSnapshot? {
+    private suspend fun restore(key: String?, failure: Throwable, period: GreenhouseHistoryPeriod): GreenhouseSnapshot? {
         if (key == null || snapshotRepository == null) return null
         val cached = try { snapshotRepository.load(key) }
         catch (cacheFailure: Exception) {
@@ -107,9 +112,16 @@ class LoadGreenhouseUseCase(
             readings = cached.readings.map { reading ->
                 if (reading.status == SensorStatus.CURRENT) reading.copy(status = SensorStatus.STALE) else reading
             },
-            history = cached.history.filter { it.measuredAt in (now - 24.hours)..now },
+            history = historyFor(cached.history, period, now), historyPeriod = period, historyWindowEnd = now,
             weather = null, weatherFailure = null, events = emptyList(), serverEvents = emptyList(),
             isPreviousMeasurement = true, telemetryFailure = failureMapper.map(failure),
         )
     }
+
+    private fun historyFor(samples: List<GreenhouseSample>, period: GreenhouseHistoryPeriod,
+        now: kotlin.time.Instant, bucketSeconds: Int = period.bucketSeconds): List<GreenhouseSample> = samples
+        .filter { it.measuredAt in (now - period.hours.hours)..now }
+        .groupBy { it.metric to (it.measuredAt.epochSeconds / bucketSeconds) }
+        .values.map { bucket -> bucket.maxBy { it.measuredAt } }
+        .sortedWith(compareBy({ it.measuredAt }, { it.metric.ordinal }))
 }

@@ -45,6 +45,7 @@ internal class LoadGreenhouseUseCaseSnapshotTest {
         events = listOf(GreenhouseEvent.OVERHEAT), weatherFailure = WeatherFailure.NETWORK,
         measurementOrigin = MeasurementOrigin.SIMULATOR,
         zoneId = "zone-1", zoneName = "North bed", deviceId = "pc-1", deviceName = "QA PC",
+        historyWindowEnd = now,
     )
     private var cached: GreenhouseSnapshot? = input
     private var readFailure: Throwable? = null
@@ -69,7 +70,7 @@ internal class LoadGreenhouseUseCaseSnapshotTest {
         }
     }
     private val repository = GreenhouseRepository(object : GreenhouseSource {
-        override suspend fun load(scenario: GreenhouseScenario): GreenhouseSnapshot {
+        override suspend fun load(scenario: GreenhouseScenario, period: GreenhouseHistoryPeriod): GreenhouseSnapshot {
             calls += "network:$scenario"
             remoteFailure?.let { throw it }
             return input
@@ -203,8 +204,8 @@ internal class LoadGreenhouseUseCaseSnapshotTest {
         assertEquals(listOf("network:NORMAL", "history", "disk-store", "weather"), calls)
         assertEquals(listOf(StoreSensorHistoryParams(
             origin = MeasurementOrigin.SIMULATOR, scenario = GreenhouseScenario.NORMAL,
-            samples = listOf(input.history[1], input.history[2], GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, now, 35.1)),
-            since = now - 24.hours, until = now, sourceKey = key,
+            samples = listOf(input.history[0], input.history[1], input.history[2], GreenhouseSample(GreenhouseMetric.AIR_TEMPERATURE, now, 35.1)),
+            since = now - 168.hours, until = now, sourceKey = key,
         )), historyRequests, "The same endpoint-zone key must isolate both persisted history and the latest snapshot")
         assertEquals(emptyList(), reads)
     }
@@ -214,7 +215,7 @@ internal class LoadGreenhouseUseCaseSnapshotTest {
         remoteFailure = null
         writeFailure = IllegalStateException("disk full")
         val expected = input.copy(readings = listOf(input.readings[0], input.readings[1].copy(status = SensorStatus.STALE),
-            input.readings[2], input.readings[3]), events = emptyList())
+            input.readings[2], input.readings[3]), events = emptyList(), history = listOf(input.history[1], input.history[2]))
         assertEquals(expected, loader().execute(GreenhouseScenario.NORMAL).getOrThrow())
         assertEquals(1, writes.size)
         assertEquals(emptyList(), resolved)

@@ -40,9 +40,9 @@ internal class GreenhouseKoinModuleTest {
                 val requests = mutableListOf<GreenhouseScenario>()
                 val useCases = object : GreenhouseUseCases {
                     override val locate: UseCase<Boolean, WeatherLocation?> get() = error("No location request in this test")
-                    override val load = object : UseCase<GreenhouseScenario, GreenhouseSnapshot> {
-                        override suspend fun execute(param: GreenhouseScenario): Result<GreenhouseSnapshot> {
-                            requests += param
+                    override val load = object : UseCase<LoadGreenhouseParams, GreenhouseSnapshot> {
+                        override suspend fun execute(param: LoadGreenhouseParams): Result<GreenhouseSnapshot> {
+                            requests += param.scenario
                             started.complete(Unit)
                             return reply.await()
                         }
@@ -79,9 +79,9 @@ internal class GreenhouseKoinModuleTest {
             override val locate = object : UseCase<Boolean, WeatherLocation?> {
                 override suspend fun execute(param: Boolean) = error("Location was not requested by this fixture")
             }
-            override val load = object : UseCase<GreenhouseScenario, GreenhouseSnapshot> {
-                override suspend fun execute(param: GreenhouseScenario): Result<GreenhouseSnapshot> {
-                    requests += param
+            override val load = object : UseCase<LoadGreenhouseParams, GreenhouseSnapshot> {
+                override suspend fun execute(param: LoadGreenhouseParams): Result<GreenhouseSnapshot> {
+                    requests += param.scenario
                     return Result.success(GreenhouseSnapshot(emptyList(), emptyList(), null, weatherFailure = WeatherFailure.NOT_CONFIGURED))
                 }
             }

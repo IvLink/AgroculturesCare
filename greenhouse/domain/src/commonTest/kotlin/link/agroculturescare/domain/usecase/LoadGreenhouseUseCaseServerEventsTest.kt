@@ -22,14 +22,14 @@ internal class LoadGreenhouseUseCaseServerEventsTest {
         "celsius", GreenhouseEvent.OVERHEAT, ServerEventStatus.ACTIVE, now - 45.seconds, now - 15.seconds,
         null, now, 35.5, ServerEventDataQuality.CURRENT, 30.0, 28.0, 30, 15)
     private val input = GreenhouseSnapshot(listOf(SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 35.5, now, SensorStatus.CURRENT)),
-        emptyList(), null, events = listOf(GreenhouseEvent.OVERHEAT), measurementOrigin = MeasurementOrigin.SIMULATOR, serverEvents = listOf(event))
+        emptyList(), null, events = listOf(GreenhouseEvent.OVERHEAT), measurementOrigin = MeasurementOrigin.SIMULATOR, serverEvents = listOf(event), historyWindowEnd = now)
     private var remote = input
     private var failure: Throwable? = null
     private var cached: GreenhouseSnapshot? = null
     private val calls = mutableListOf<String>()
     private val writes = mutableListOf<Pair<String, GreenhouseSnapshot>>()
     private val source = object : GreenhouseSource {
-        override suspend fun load(scenario: GreenhouseScenario): GreenhouseSnapshot {
+        override suspend fun load(scenario: GreenhouseScenario, period: GreenhouseHistoryPeriod): GreenhouseSnapshot {
             calls += "network:$scenario"
             failure?.let { throw it }
             return remote

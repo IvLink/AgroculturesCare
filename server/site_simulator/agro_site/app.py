@@ -107,7 +107,8 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
         readings = [reading.model_copy(update={"quality": "stale"})
                     if reading.quality == "current" and reading.measured_at is not None
                     and (scenario == Scenario.MISSING_DATA or now - reading.measured_at > timedelta(minutes=15)) else reading for reading in readings]
-        return Snapshot(scenario=scenario, generated_at=now, readings=readings, history=history, events=events)
+        return Snapshot(scenario=scenario, generated_at=now, readings=readings, history=history, events=events,
+                        history_hours=hours, history_bucket_seconds=300 if hours <= 24 else 1800)
 
     @application.get("/api/v1/event-rules")
     def event_rules():
@@ -118,7 +119,7 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
         return snapshot(zone_id, 24, limit).events
 
     @application.get("/api/v1/zones/{zone_id}/snapshot", response_model=Snapshot)
-    def get_snapshot(zone_id: str, hours: int = Query(24, ge=1, le=24)):
+    def get_snapshot(zone_id: str, hours: int = Query(24, ge=1, le=168)):
         return snapshot(zone_id, hours)
 
     @application.get("/api/v1/zones/{zone_id}/current", response_model=list[Reading])
@@ -126,7 +127,7 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
         return snapshot(zone_id, 24).readings
 
     @application.get("/api/v1/zones/{zone_id}/history", response_model=list[Reading])
-    def history(zone_id: str, hours: int = Query(24, ge=1, le=24)):
+    def history(zone_id: str, hours: int = Query(24, ge=1, le=168)):
         return snapshot(zone_id, hours).history
 
     @application.get("/api/v1/simulator")

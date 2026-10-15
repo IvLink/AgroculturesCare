@@ -6,8 +6,11 @@ import link.agroculturescare.greenhouse.model.*
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-internal fun SiteSnapshotResponse.toDomain(expectedZone: String, now: Instant): GreenhouseSnapshot {
+internal fun SiteSnapshotResponse.toDomain(expectedZone: String, now: Instant,
+    period: GreenhouseHistoryPeriod = GreenhouseHistoryPeriod.DAY): GreenhouseSnapshot {
     require(schemaVersion == 1 && origin == "simulator")
+    require(historyHours == null || historyHours == period.hours)
+    require(historyBucketSeconds == null || historyBucketSeconds == period.bucketSeconds)
     require(zone.id == expectedZone && zone.name.isNotBlank() && device.id.isNotBlank() && device.name.isNotBlank())
     val generated = utcInstant(generatedAt)
     require(generated <= now + 2.minutes)
@@ -22,7 +25,8 @@ internal fun SiteSnapshotResponse.toDomain(expectedZone: String, now: Instant): 
     val serverEvents = events.map { it.toDomain(zone.id, device.id, generated, current) }
     require(serverEvents.map { it.id }.distinct().size == serverEvents.size)
     return GreenhouseSnapshot(current, samples, weather = null, measurementOrigin = MeasurementOrigin.SIMULATOR,
-        zoneId = zone.id, zoneName = zone.name, deviceId = device.id, deviceName = device.name, serverEvents = serverEvents)
+        zoneId = zone.id, zoneName = zone.name, deviceId = device.id, deviceName = device.name, serverEvents = serverEvents,
+        historyPeriod = period)
 }
 
 private fun SiteReadingResponse.toReading(expectedZone: String, expectedDevice: String, generatedAt: Instant): SensorReading {

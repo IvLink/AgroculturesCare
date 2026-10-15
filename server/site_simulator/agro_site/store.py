@@ -76,17 +76,25 @@ class TelemetryStore:
             return self.event_engine.read(connection, zone_id, now, limit, force_unknown)
 
     def frame(self, now: datetime, hours: int = 24) -> tuple[Scenario, list[Reading], list[Reading]]:
+        if not 1 <= hours <= 168:
+            raise ValueError("History window must be between 1 and 168 hours")
+        bucket_seconds = 300 if hours <= 24 else 1800
         # The scenario, latest readings and history belong to one SQLite read transaction.
         with self.connect() as connection:
             connection.execute("BEGIN")
             scenario = Scenario(connection.execute("SELECT value FROM settings WHERE name='scenario'").fetchone()[0])
             readings = [Reading.model_validate_json(row[0]) for row in
                         connection.execute("SELECT payload FROM current_readings ORDER BY sensor_id")]
-            history = [Reading.model_validate_json(row[0]) for row in connection.execute(
-                "SELECT payload FROM measurements WHERE zone_id=? AND measured_at BETWEEN ? AND ? ORDER BY measured_at, sensor_id",
-                ("zone-1", utc_text(now - timedelta(hours=hours)), utc_text(now)))]
-        # At most one actual sample per metric/five-minute bucket; no interpolated/backfilled history.
-        buckets = {}
-        for reading in history:
-            buckets[(reading.metric, int(reading.measured_at.timestamp()) // 300)] = reading
-        return scenario, readings, sorted(buckets.values(), key=lambda item: (item.measured_at, item.metric))
+            # Reduce in SQLite before decoding: a week of five-second raw readings can
+            # contain hundreds of thousands of rows, but the API needs only real bucket endpoints.
+            history = [Reading.model_validate_json(row[0]) for row in connection.execute("""
+                WITH ranked AS (
+                    SELECT payload, ROW_NUMBER() OVER (
+                        PARTITION BY json_extract(payload, '$.metric'), CAST(strftime('%s', measured_at) AS INTEGER) / ?
+                        ORDER BY measured_at DESC, sensor_id DESC
+                    ) AS position FROM measurements
+                    WHERE zone_id=? AND measured_at BETWEEN ? AND ?
+                ) SELECT payload FROM ranked WHERE position=1
+            """, (bucket_seconds, "zone-1", utc_text(now - timedelta(hours=hours)), utc_text(now)))]
+        # Latest actual sample, not average/interpolation; empty buckets remain empty.
+        return scenario, readings, sorted(history, key=lambda item: (item.measured_at, item.metric))

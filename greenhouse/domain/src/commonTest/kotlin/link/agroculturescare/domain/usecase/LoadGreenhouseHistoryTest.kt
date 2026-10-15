@@ -20,8 +20,8 @@ import kotlin.time.Instant
 
 internal class LoadGreenhouseHistoryTest {
     private val now = Instant.parse("2026-10-09T12:00:00Z")
-    private val since = now - 24.hours
-    private var input = GreenhouseSnapshot(emptyList(), emptyList(), null)
+    private val since = now - 168.hours
+    private var input = GreenhouseSnapshot(emptyList(), emptyList(), null, historyWindowEnd = now)
     private val requests = mutableListOf<StoreSensorHistoryParams>()
     private val durable = listOf(GreenhouseSample(GreenhouseMetric.SOIL_MOISTURE, now - 2.hours, 38.7))
     private var historyFailure: Throwable? = null
@@ -33,7 +33,7 @@ internal class LoadGreenhouseHistoryTest {
         }
     })
     private val repository = GreenhouseRepository(object : GreenhouseSource {
-        override suspend fun load(scenario: GreenhouseScenario) = input
+        override suspend fun load(scenario: GreenhouseScenario, period: GreenhouseHistoryPeriod) = input
     })
     private fun loader(weather: UseCase<Unit, WeatherOverview>? = null) = LoadGreenhouseUseCase(repository, GreenhouseClockProvider { now }, EmptyCoroutineContext, DefaultExceptionsResolver(), weather, history)
 
@@ -86,7 +86,7 @@ internal class LoadGreenhouseHistoryTest {
     }
 
     @Test
-    fun `when device history loads then inclusive24hour window preserves null zero and excludes older or future points`() = runTest {
+    fun `when device history loads then seven day retention preserves null zero and excludes older or future points`() = runTest {
         val lower = GreenhouseSample(GreenhouseMetric.SOIL_MOISTURE, since, null)
         val upper = GreenhouseSample(GreenhouseMetric.AIR_HUMIDITY, now, 0.0)
         input = input.copy(measurementOrigin = MeasurementOrigin.DEVICE,

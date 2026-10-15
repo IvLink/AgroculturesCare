@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.hours
 
 /** Explicit simulator: does not call Pi or OpenWeather. */
 class MockedGreenhouseSource(private val clockProvider: GreenhouseClockProvider) : GreenhouseSource {
-    override suspend fun load(scenario: GreenhouseScenario): GreenhouseSnapshot {
+    override suspend fun load(scenario: GreenhouseScenario, period: GreenhouseHistoryPeriod): GreenhouseSnapshot {
         delay(250)
         if (scenario == GreenhouseScenario.CONNECTION_ERROR) {
             throw BusinessException.BlockingException(cause = null, key = "greenhouse_demo_connection")

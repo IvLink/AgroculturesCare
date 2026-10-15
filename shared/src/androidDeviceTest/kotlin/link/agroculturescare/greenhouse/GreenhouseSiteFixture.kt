@@ -43,10 +43,10 @@ internal class GreenhouseSiteFixture {
     val forbiddenCalls = CopyOnWriteArrayList<String>()
     val model = AtomicReference<GreenhouseViewModel>()
     val useCases = object : GreenhouseUseCases {
-        override val load: UseCase<GreenhouseScenario, GreenhouseSnapshot>
-            get() = object : UseCase<GreenhouseScenario, GreenhouseSnapshot> {
-                override suspend fun execute(param: GreenhouseScenario): Result<GreenhouseSnapshot> {
-                    val request = GreenhouseSiteRequest(param)
+        override val load: UseCase<LoadGreenhouseParams, GreenhouseSnapshot>
+            get() = object : UseCase<LoadGreenhouseParams, GreenhouseSnapshot> {
+                override suspend fun execute(param: LoadGreenhouseParams): Result<GreenhouseSnapshot> {
+                    val request = GreenhouseSiteRequest(param.scenario)
                     requests += request
                     return request.reply.await()
                 }

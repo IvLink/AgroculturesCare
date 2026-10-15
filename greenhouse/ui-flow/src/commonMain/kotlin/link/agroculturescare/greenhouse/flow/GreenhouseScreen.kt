@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import link.agroculturescare.greenhouse.model.GreenhouseMetric
 import link.agroculturescare.greenhouse.model.GreenhouseScenario
+import link.agroculturescare.greenhouse.model.GreenhouseHistoryPeriod
 import link.agroculturescare.greenhouse.model.SensorStatus
 import link.agroculturescare.greenhouse.model.MeasurementOrigin
 import link.agroculturescare.greenhouse.model.WeatherDataSource
@@ -108,7 +109,7 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
         }
         state.data?.let { data ->
             item { SensorGrid(data.readings, state.selectedMetric, onAction, data.isPreviousMeasurement) }
-            item { HistorySection(data, state.selectedMetric, onAction) }
+            item { HistorySection(data, state.selectedMetric, state.historyPeriod, state.isLoading, onAction) }
             if (state.locationStatus != GreenhouseLocationStatus.READY) {
                 item { LocationCard(state.locationStatus, onAction) }
             }
@@ -215,13 +216,22 @@ private fun SensorCard(
 }
 
 @Composable
-private fun HistorySection(data: GreenhouseDashboardUiModel, selected: GreenhouseMetric, onAction: (GreenhouseUIEvent) -> Unit) {
+private fun HistorySection(data: GreenhouseDashboardUiModel, selected: GreenhouseMetric,
+    selectedPeriod: GreenhouseHistoryPeriod, loading: Boolean, onAction: (GreenhouseUIEvent) -> Unit) {
     val resources = LocalGreenhouseResources.current
     val points = data.history.filter { it.metric == selected }
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(resources.history(data.measurementOrigin).getString(), style = MaterialTheme.typography.titleMedium)
+            Text(resources.history(data.measurementOrigin, selectedPeriod).getString(), style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GreenhouseHistoryPeriod.entries.forEach { period ->
+                    FilterChip(selected = period == selectedPeriod, enabled = !loading,
+                        onClick = { onAction(GreenhouseUIEvent.OnHistoryPeriodSelected(period)) },
+                        label = { Text(resources.historyPeriod(period).getString()) })
+                }
+            }
             Text((if (data.isPreviousMeasurement) resources.previousHistory else resources.historyHint(data.measurementOrigin)).getString(), style = MaterialTheme.typography.bodySmall)
+            Text(resources.historyResolution(selectedPeriod).getString(), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GreenhouseMetric.entries.forEach { metric ->
                     FilterChip(selected = metric == selected,
@@ -230,14 +240,17 @@ private fun HistorySection(data: GreenhouseDashboardUiModel, selected: Greenhous
                 }
             }
             val values = points.mapNotNull { it.value }
-            if (values.isEmpty()) {
+            if (loading && selectedPeriod != data.historyPeriod) {
+                SectionSkeleton(Modifier.fillMaxWidth().height(160.dp))
+            } else if (values.isEmpty()) {
                 Text(resources.noHistory.getString())
             } else {
-                HistoryChart(points, resources.chartDescription.getString(resources.metric(selected).getString()))
+                HistoryChart(points, data.historyWindowEndMillis, data.historyPeriod,
+                    resources.chartDescription.getString(resources.metric(selected).getString()))
                 Text(resources.range.getString(selected.valueText(values.min().number()), selected.valueText(values.max().number())))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(points.first().time, style = MaterialTheme.typography.bodySmall)
-                    Text(points.last().time, style = MaterialTheme.typography.bodySmall)
+                    Text(data.historyStartTime ?: points.first().time, style = MaterialTheme.typography.bodySmall)
+                    Text(data.historyEndTime ?: points.last().time, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -245,7 +258,7 @@ private fun HistorySection(data: GreenhouseDashboardUiModel, selected: Greenhous
 }
 
 @Composable
-private fun HistoryChart(points: List<GreenhouseChartPointUiModel>, description: String) {
+private fun HistoryChart(points: List<GreenhouseChartPointUiModel>, end: Long?, period: GreenhouseHistoryPeriod, description: String) {
     val color = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
     Canvas(Modifier.fillMaxWidth().height(160.dp).semantics { contentDescription = description }) {
@@ -259,14 +272,15 @@ private fun HistoryChart(points: List<GreenhouseChartPointUiModel>, description:
             drawLine(grid, Offset(inset, y), Offset(size.width - inset, y), 1.dp.toPx())
         }
         fun point(index: Int, value: Float) = Offset(
-            inset + (size.width - 2 * inset) * index / (points.size - 1).coerceAtLeast(1),
+            inset + (size.width - 2 * inset) * HistoryChartGeometry.fraction(points[index].measuredAtMillis, index, points.size, end, period.hours),
             size.height - inset - (size.height - 2 * inset) * (value - minimum) / range,
         )
         points.forEachIndexed { index, sample ->
             sample.value?.let { value ->
                 val position = point(index, value)
                 if (index > 0) points[index - 1].value?.let { previous ->
-                    drawLine(color, point(index - 1, previous), position, 2.dp.toPx())
+                    if (HistoryChartGeometry.adjacent(points[index - 1].measuredAtMillis, sample.measuredAtMillis, period.bucketSeconds))
+                        drawLine(color, point(index - 1, previous), position, 2.dp.toPx())
                 }
                 drawCircle(color, 2.dp.toPx(), position)
             }

@@ -289,6 +289,24 @@ internal class SiteNetworkSourceImplTest {
         }
     }
 
+    @Test
+    fun `when week selected then exact 168 hour request and matching metadata select weekly response`() = runTest {
+        val payload = JsonObject(snapshot() + mapOf("history_hours" to JsonPrimitive(168), "history_bucket_seconds" to JsonPrimitive(1800)))
+        withSource(payload) { source, requests ->
+            assertEquals(GreenhouseHistoryPeriod.WEEK, source.load(GreenhouseScenario.NORMAL, GreenhouseHistoryPeriod.WEEK).historyPeriod)
+            assertEquals("http://site.test:8080/api/v1/zones/zone-1/snapshot?hours=168", requests.single().url.toString())
+            assertEquals(HttpMethod.Get, requests.single().method)
+        }
+    }
+    @Test
+    fun `when response metadata contradicts requested week then reject rather than mislabel a day`() = runTest {
+        for (metadata in listOf(mapOf("history_hours" to JsonPrimitive(24)), mapOf("history_bucket_seconds" to JsonPrimitive(300)))) {
+            withSource(JsonObject(snapshot() + metadata)) { source, _ ->
+                val failure = assertFailsWith<SiteTelemetryException> { source.load(GreenhouseScenario.NORMAL, GreenhouseHistoryPeriod.WEEK) }
+                assertEquals(ErrorKeys.INVALID_RESPONSE, failure.key)
+            }
+        }
+    }
     private suspend fun withSource(payload: JsonObject, status: Int = 200, transport: ((HttpRequestData) -> Throwable)? = null,
         block: suspend (SiteNetworkSourceImpl, List<HttpRequestData>) -> Unit) = withSource(payload.toString(), status, transport, block)
 

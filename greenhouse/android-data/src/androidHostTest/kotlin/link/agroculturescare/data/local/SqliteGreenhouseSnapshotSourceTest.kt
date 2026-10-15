@@ -160,7 +160,7 @@ internal class SqliteGreenhouseSnapshotSourceTest {
         val resolved = mutableListOf<Throwable>()
         val loader = LoadGreenhouseUseCase(
             GreenhouseRepository(object : GreenhouseSource {
-                override suspend fun load(scenario: GreenhouseScenario): GreenhouseSnapshot = throw failure
+                override suspend fun load(scenario: GreenhouseScenario, period: GreenhouseHistoryPeriod): GreenhouseSnapshot = throw failure
             }), GreenhouseClockProvider { now }, EmptyCoroutineContext,
             object : ExceptionsResolver {
                 override fun resolveException(exception: Throwable): BusinessException {
@@ -170,7 +170,7 @@ internal class SqliteGreenhouseSnapshotSourceTest {
             }, snapshotRepository = GreenhouseSnapshotRepository(SqliteGreenhouseSnapshotSource(database)),
             snapshotKeyProvider = GreenhouseSnapshotCacheKeyProvider { key },
         )
-        assertSame(failure, loader.execute(GreenhouseScenario.NORMAL).exceptionOrNull())
+        assertSame(failure, loader.execute(LoadGreenhouseParams(GreenhouseScenario.NORMAL)).exceptionOrNull())
         assertEquals<List<Throwable>>(listOf(failure), resolved)
         database.readableDatabase.rawQuery("SELECT payload FROM latest_snapshots WHERE cache_key = ?", arrayOf(key)).use {
             assertTrue(it.moveToFirst()); assertEquals("{\"version\":1}", it.getString(0))
@@ -182,7 +182,7 @@ internal class SqliteGreenhouseSnapshotSourceTest {
         var offline = false
         val failure = BusinessException.BlockingException(null, key = ErrorKeys.TIMEOUT)
         val repository = GreenhouseRepository(object : GreenhouseSource {
-            override suspend fun load(scenario: GreenhouseScenario): GreenhouseSnapshot {
+            override suspend fun load(scenario: GreenhouseScenario, period: GreenhouseHistoryPeriod): GreenhouseSnapshot {
                 if (offline) throw failure
                 return snapshot
             }
@@ -193,7 +193,7 @@ internal class SqliteGreenhouseSnapshotSourceTest {
         val warm = LoadGreenhouseUseCase(repository, GreenhouseClockProvider { now }, EmptyCoroutineContext, resolver,
             snapshotRepository = GreenhouseSnapshotRepository(SqliteGreenhouseSnapshotSource(database)),
             snapshotKeyProvider = GreenhouseSnapshotCacheKeyProvider { key })
-        assertEquals(snapshot.copy(events = emptyList()), warm.execute(GreenhouseScenario.NORMAL).getOrThrow())
+        assertEquals(snapshot.copy(events = emptyList(), historyWindowEnd = now), warm.execute(LoadGreenhouseParams(GreenhouseScenario.NORMAL)).getOrThrow())
         database.close()
         offline = true
         GreenhouseMeasurementsDatabase(context, name).use { reopened ->
@@ -205,13 +205,13 @@ internal class SqliteGreenhouseSnapshotSourceTest {
                     sensorOnly.readings[2], sensorOnly.readings[3]),
                 isPreviousMeasurement = true, telemetryFailure = TelemetryFailure.TIMEOUT,
             )
-            assertEquals(expected, cold.execute(GreenhouseScenario.NORMAL).getOrThrow())
-            assertEquals(expected, cold.execute(GreenhouseScenario.NORMAL).getOrThrow(), "Repeated failure must not freshen saved timestamps")
+            assertEquals(expected.copy(historyWindowEnd = now), cold.execute(LoadGreenhouseParams(GreenhouseScenario.NORMAL)).getOrThrow())
+            assertEquals(expected.copy(historyWindowEnd = now), cold.execute(LoadGreenhouseParams(GreenhouseScenario.NORMAL)).getOrThrow(), "Repeated failure must not freshen saved timestamps")
             assertEquals(sensorOnly, source.load(key), "Offline results must not overwrite the successful durable frame")
             val otherEndpoint = LoadGreenhouseUseCase(repository, GreenhouseClockProvider { now }, EmptyCoroutineContext, resolver,
                 snapshotRepository = GreenhouseSnapshotRepository(source),
                 snapshotKeyProvider = GreenhouseSnapshotCacheKeyProvider { key.replace("qa-site", "unseen-site") })
-            assertSame(failure, otherEndpoint.execute(GreenhouseScenario.NORMAL).exceptionOrNull())
+            assertSame(failure, otherEndpoint.execute(LoadGreenhouseParams(GreenhouseScenario.NORMAL)).exceptionOrNull())
         }
     }
 

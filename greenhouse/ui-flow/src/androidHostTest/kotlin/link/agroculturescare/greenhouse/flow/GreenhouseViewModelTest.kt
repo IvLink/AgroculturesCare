@@ -332,7 +332,7 @@ internal class GreenhouseViewModelTest {
         val expected = GreenhouseDashboardUiModel(
             readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.SOIL_MOISTURE, "0.0", "11.10 12:00", SensorStatus.STALE),
                 GreenhouseReadingUiModel(GreenhouseMetric.AIR_HUMIDITY, null, null, SensorStatus.ERROR)),
-            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "11.10 12:00", 0f)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "11.10 12:00", 0f, time.toEpochMilliseconds())),
             weatherTime = null, weatherTemperature = null, weatherHumidity = null, forecast = persistentListOf(), events = persistentListOf(),
             weatherSource = null, measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Cached bed", deviceName = "Cached PC", isPreviousMeasurement = true,
         )
@@ -409,8 +409,8 @@ internal class GreenhouseViewModelTest {
                 GreenhouseReadingUiModel(GreenhouseMetric.AIR_HUMIDITY, null, "11.10 12:05", SensorStatus.ERROR),
                 GreenhouseReadingUiModel(GreenhouseMetric.SOIL_TEMPERATURE, null, null, SensorStatus.NOT_INSTALLED),
             ),
-            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "11.10 12:05", 35.1f),
-                GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "11.10 12:05", 0f)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "11.10 12:05", 35.1f, newerTime.toEpochMilliseconds()),
+                GreenhouseChartPointUiModel(GreenhouseMetric.SOIL_MOISTURE, "11.10 12:05", 0f, newerTime.toEpochMilliseconds())),
             weatherTime = null, weatherTemperature = null, weatherHumidity = null, weatherSource = null,
             forecast = persistentListOf(), events = persistentListOf(GreenhouseEvent.OVERHEAT, GreenhouseEvent.DRY_SOIL),
             measurementOrigin = MeasurementOrigin.SIMULATOR, zoneName = "Newer bed", deviceName = "Newer PC",
@@ -457,7 +457,7 @@ internal class GreenhouseViewModelTest {
         awaitRequest().reply.complete(Result.success(recovery))
         assertEquals(initial.copy(data = initialData.copy(
             readings = persistentListOf(GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE, "24.2", "11.10 12:10", SensorStatus.CURRENT)),
-            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "11.10 12:10", 24.2f)),
+            history = persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE, "11.10 12:10", 24.2f, recoveryTime.toEpochMilliseconds())),
             events = persistentListOf(), isPreviousMeasurement = false,
         )), awaitIdle())
         assertEquals(listOf(newer, recovery), mapper.snapshots)
@@ -490,6 +490,51 @@ internal class GreenhouseViewModelTest {
         awaitRequest().reply.complete(Result.success(snapshot))
         assertEquals(GreenhouseViewState(data = dashboard), awaitIdle())
         assertEquals(List(2) { GreenhouseScenario.NORMAL }, requests)
+    }
+
+    @Test
+    fun `when saved week exists then initial request and dashboard use restored period`() = withViewModel(
+        savedValues = mapOf("greenhouse.history.period" to "WEEK"),
+    ) {
+        mapper.dashboard = dashboard.copy(historyPeriod = GreenhouseHistoryPeriod.WEEK)
+        viewModel
+        val request = awaitRequest()
+        assertEquals(listOf(LoadGreenhouseParams(GreenhouseScenario.NORMAL,GreenhouseHistoryPeriod.WEEK)),loadParams)
+        request.reply.complete(Result.success(snapshot.copy(historyPeriod=GreenhouseHistoryPeriod.WEEK)))
+        assertEquals(GreenhouseViewState(data=mapper.dashboard,historyPeriod=GreenhouseHistoryPeriod.WEEK),awaitIdle())
+    }
+
+    @Test
+    fun `when week selected then reload keeps sensor content and failed period request restores displayed day`() = withViewModel {
+        finishInitialLoad()
+        viewModel.onUIEvent(GreenhouseUIEvent.OnHistoryPeriodSelected(GreenhouseHistoryPeriod.WEEK))
+        assertEquals(GreenhouseViewState(isLoading=true,data=dashboard,historyPeriod=GreenhouseHistoryPeriod.WEEK),viewModel.state.value)
+        val weekly = awaitRequest()
+        assertEquals(listOf(LoadGreenhouseParams(GreenhouseScenario.NORMAL),LoadGreenhouseParams(GreenhouseScenario.NORMAL,GreenhouseHistoryPeriod.WEEK)),loadParams)
+        viewModel.onUIEvent(GreenhouseUIEvent.OnHistoryPeriodSelected(GreenhouseHistoryPeriod.DAY))
+        assertEquals(GreenhouseHistoryPeriod.WEEK,viewModel.state.value.historyPeriod,"In-flight selection must not relabel old history")
+        weekly.reply.complete(Result.failure(IllegalStateException("week unavailable")))
+        assertEquals(GreenhouseViewState(data=dashboard.copy(isPreviousMeasurement=true),uiError=GreenhouseUIError.LOAD_FAILED),awaitIdle())
+        assertEquals("DAY",saved.get<String>("greenhouse.history.period"))
+    }
+
+    @Test
+    fun `when weekly cached success follows fresher day then chart switches without downgrading visible readings`() = withViewModel {
+        val newerReading = GreenhouseReadingUiModel(GreenhouseMetric.AIR_TEMPERATURE,"35.1","15.10 12:05",SensorStatus.CURRENT)
+        mapper.dashboard = dashboard.copy(readings=persistentListOf(newerReading))
+        finishInitialLoad()
+        viewModel.onUIEvent(GreenhouseUIEvent.OnHistoryPeriodSelected(GreenhouseHistoryPeriod.WEEK))
+        val request = awaitRequest()
+        val weekly = dashboard.copy(historyPeriod=GreenhouseHistoryPeriod.WEEK,isPreviousMeasurement=true,
+            readings=persistentListOf(newerReading.copy(value="20.0",measuredAt="14.10 11:00",status=SensorStatus.STALE)),
+            history=persistentListOf(GreenhouseChartPointUiModel(GreenhouseMetric.AIR_TEMPERATURE,"09.10 12:00",18.0f)))
+        mapper.dashboard = weekly
+        request.reply.complete(Result.success(snapshot.copy(historyPeriod=GreenhouseHistoryPeriod.WEEK,isPreviousMeasurement=true,telemetryFailure=TelemetryFailure.CONNECTION)))
+        val result=awaitIdle()
+        assertEquals(GreenhouseHistoryPeriod.WEEK,result.historyPeriod)
+        assertEquals(weekly.copy(readings=persistentListOf(newerReading.copy(status=SensorStatus.STALE))),result.data)
+        assertEquals(GreenhouseUIError.CONNECTION_FAILED,result.uiError)
+        assertEquals("WEEK",saved.get<String>("greenhouse.history.period"))
     }
 
     private fun withViewModel(savedValues: Map<String, Any?> = emptyMap(), measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
@@ -644,6 +689,7 @@ internal class GreenhouseViewModelTest {
         val saved = SavedStateHandle(savedValues)
         val store = ViewModelStore()
         val requests = mutableListOf<GreenhouseScenario>()
+        val loadParams = mutableListOf<LoadGreenhouseParams>()
         private val pending = Channel<Request>(Channel.UNLIMITED)
         private val pendingLocations = Channel<LocationRequest>(Channel.UNLIMITED)
         private val outstandingReplies = mutableListOf<CompletableDeferred<*>>()
@@ -656,11 +702,12 @@ internal class GreenhouseViewModelTest {
         var locationExecuteFailure: Throwable? = null
         var swallowLoadCancellation = false
         var swallowLocationCancellation = false
-        private val loader = object : UseCase<GreenhouseScenario, GreenhouseSnapshot> {
-            override suspend fun execute(param: GreenhouseScenario): Result<GreenhouseSnapshot> {
-                requests += param
+        private val loader = object : UseCase<LoadGreenhouseParams, GreenhouseSnapshot> {
+            override suspend fun execute(param: LoadGreenhouseParams): Result<GreenhouseSnapshot> {
+                loadParams += param
+                requests += param.scenario
                 executeFailure?.let { throw it }
-                val request = Request(param, currentCoroutineContext()[Job]!!)
+                val request = Request(param.scenario, currentCoroutineContext()[Job]!!)
                 outstandingReplies += request.reply
                 pending.send(request)
                 return try { request.reply.await() } catch (cancelled: CancellationException) {
@@ -683,7 +730,7 @@ internal class GreenhouseViewModelTest {
                     }
                 }
             }
-            override val load: UseCase<GreenhouseScenario, GreenhouseSnapshot>
+            override val load: UseCase<LoadGreenhouseParams, GreenhouseSnapshot>
                 get() {
                     resolutionFailure?.let { throw it }
                     return loader

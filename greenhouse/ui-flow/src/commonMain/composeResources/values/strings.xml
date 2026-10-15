@@ -25,6 +25,12 @@
     <string name="greenhouse_measured">Замер: %1$s</string>
     <string name="greenhouse_soil_index">Относительный индекс SEN0308; требуется калибровка под грунт.</string>
     <string name="greenhouse_history">История за 24 часа · демо</string>
+    <string name="greenhouse_history_week_demo">История за 7 дней · демо</string>
+    <string name="greenhouse_history_week_server">История за 7 дней · сервер-симулятор</string>
+    <string name="greenhouse_history_day_choice">24 часа</string>
+    <string name="greenhouse_history_week_choice">7 дней</string>
+    <string name="greenhouse_history_day_resolution">Последняя реальная точка за 5 минут. Пропуски не заполняются; полные сутки могут ещё не накопиться.</string>
+    <string name="greenhouse_history_week_resolution">Последняя реальная точка за 30 минут. Пропуски не заполняются; полная неделя может ещё не накопиться.</string>
     <string name="greenhouse_history_hint">Здесь сохраняются полученные демо-замеры датчиков, а не история погоды. Внутри сценария значения постоянные, поэтому линия ровная. График накапливается при обновлениях.</string>
     <string name="greenhouse_no_history">Для выбранного датчика нет истории.</string>
     <string name="greenhouse_chart_description">График: %1$s</string>

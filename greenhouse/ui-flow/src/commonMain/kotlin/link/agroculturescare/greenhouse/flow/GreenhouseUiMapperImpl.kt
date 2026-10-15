@@ -11,6 +11,7 @@ import link.agroculturescare.core.error.ErrorKeys
 import kotlin.math.round
 import kotlin.math.abs
 import kotlin.time.Instant
+import kotlin.time.Duration.Companion.hours
 
 class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSystemDefault()) : GreenhouseUiMapper {
     override fun map(snapshot: GreenhouseSnapshot) = GreenhouseDashboardUiModel(
@@ -18,7 +19,7 @@ class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSy
             GreenhouseReadingUiModel(it.metric, it.value?.number(), it.measuredAt?.time(), it.status)
         }.toImmutableList(),
         history = snapshot.history.map {
-            GreenhouseChartPointUiModel(it.metric, it.measuredAt.time(), it.value?.toFloat())
+            GreenhouseChartPointUiModel(it.metric, it.measuredAt.time(), it.value?.toFloat(), it.measuredAt.toEpochMilliseconds())
         }.toImmutableList(),
         weatherTime = snapshot.weather?.observedAt?.time(),
         weatherTemperature = snapshot.weather?.temperatureC?.number(),
@@ -38,6 +39,10 @@ class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSy
         zoneName = snapshot.zoneName,
         deviceName = snapshot.deviceName,
         isPreviousMeasurement = snapshot.isPreviousMeasurement,
+        historyPeriod = snapshot.historyPeriod,
+        historyWindowEndMillis = snapshot.historyWindowEnd?.toEpochMilliseconds(),
+        historyStartTime = snapshot.historyWindowEnd?.let { (it - snapshot.historyPeriod.hours.hours).time() },
+        historyEndTime = snapshot.historyWindowEnd?.time(),
         serverEvents = snapshot.serverEvents.map {
             ServerGreenhouseEventUiModel(it.id, it.rule, it.metric, it.state, it.quality, it.startedAt.eventTime(),
                 it.activatedAt.eventTime(), it.recoveredAt?.eventTime(), it.lastMeasuredAt.eventTime(), it.lastValue.number(),

@@ -203,13 +203,14 @@ internal class LoadGreenhouseUseCaseTest {
         readings,
         listOf(GreenhouseSample(GreenhouseMetric.AIR_HUMIDITY, now - 30.minutes, 61.2), GreenhouseSample(GreenhouseMetric.SOIL_MOISTURE, now, null)),
         WeatherOverview(now - 2.minutes, 23.7, 64.1, listOf(WeatherForecast(now + 30.minutes, 17.3, 0.42))),
+        historyWindowEnd = now,
     )
 
     private class RecordingSource : GreenhouseSource {
         val requests = mutableListOf<GreenhouseScenario>()
         lateinit var snapshot: GreenhouseSnapshot
         var failure: Throwable? = null
-        override suspend fun load(scenario: GreenhouseScenario): GreenhouseSnapshot {
+        override suspend fun load(scenario: GreenhouseScenario, period: GreenhouseHistoryPeriod): GreenhouseSnapshot {
             requests += scenario
             failure?.let { throw it }
             return snapshot

@@ -16,6 +16,7 @@ import link.agroculturescare.core.error.rethrowIfUnrecoverable
 import link.agroculturescare.domain.GreenhouseClockProvider
 import link.agroculturescare.domain.exception.SiteTelemetryException
 import link.agroculturescare.greenhouse.model.GreenhouseScenario
+import link.agroculturescare.greenhouse.model.GreenhouseHistoryPeriod
 import link.agroculturescare.greenhouse.model.GreenhouseSnapshot
 import link.agroculturescare.greenhouse.model.SiteApiConfig
 import link.agroculturescare.mapper.toDomain
@@ -27,19 +28,19 @@ class SiteNetworkSourceImpl(private val client: HttpClient, private val config: 
         require(Url(config.baseUrl).protocol.name in setOf("http", "https"))
         require(config.zoneId.matches(Regex("[A-Za-z0-9_-]+")))
     }
-    override suspend fun load(scenario: GreenhouseScenario): GreenhouseSnapshot {
+    override suspend fun load(scenario: GreenhouseScenario, period: GreenhouseHistoryPeriod): GreenhouseSnapshot {
         // Scenarios are controlled on the PC; the Android demo selector is not sent to the API.
         val response = try {
             client.get("${config.baseUrl.trimEnd('/')}/api/v1/zones/${config.zoneId}/snapshot") {
                 expectSuccess = false
-                parameter("hours", 24)
+                parameter("hours", period.hours)
             }
         } catch (failure: Exception) { throw transportFailure(failure) }
         if (!response.status.isSuccess()) throw SiteTelemetryException(
             if (response.status.value in 500..599) ErrorKeys.SERVICE else ErrorKeys.REQUEST_REJECTED,
             statusCode = response.status.value)
         val body = try { response.bodyAsText() } catch (failure: Exception) { throw transportFailure(failure) }
-        return try { json.decodeFromString<SiteSnapshotResponse>(body).toDomain(config.zoneId, clockProvider.now()) }
+        return try { json.decodeFromString<SiteSnapshotResponse>(body).toDomain(config.zoneId, clockProvider.now(), period) }
         catch (failure: Exception) {
             failure.rethrowIfUnrecoverable()
             throw SiteTelemetryException(ErrorKeys.INVALID_RESPONSE, failure)

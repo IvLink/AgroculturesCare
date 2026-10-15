@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import link.agroculturescare.greenhouse.model.GreenhouseEvent
 import link.agroculturescare.greenhouse.model.GreenhouseMetric
 import link.agroculturescare.greenhouse.model.GreenhouseScenario
+import link.agroculturescare.greenhouse.model.GreenhouseHistoryPeriod
 import link.agroculturescare.greenhouse.model.SensorStatus
 import link.agroculturescare.greenhouse.model.MeasurementOrigin
 import link.agroculturescare.greenhouse.model.WeatherFailure
@@ -110,7 +111,14 @@ class GreenhouseResources {
     fun eventValue(metric: GreenhouseMetric, value: String): String =
         (if (metric == GreenhouseMetric.SOIL_MOISTURE || metric == GreenhouseMetric.AIR_HUMIDITY) percent else celsius).getString(value)
 
-    fun history(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) history else Res.string.greenhouse_history_server
+    fun history(origin: MeasurementOrigin, period: GreenhouseHistoryPeriod = GreenhouseHistoryPeriod.DAY) =
+        if (period == GreenhouseHistoryPeriod.WEEK) {
+            if (origin == MeasurementOrigin.DEMO) Res.string.greenhouse_history_week_demo else Res.string.greenhouse_history_week_server
+        } else if (origin == MeasurementOrigin.DEMO) history else Res.string.greenhouse_history_server
+    fun historyPeriod(period: GreenhouseHistoryPeriod) = if (period == GreenhouseHistoryPeriod.DAY)
+        Res.string.greenhouse_history_day_choice else Res.string.greenhouse_history_week_choice
+    fun historyResolution(period: GreenhouseHistoryPeriod) = if (period == GreenhouseHistoryPeriod.DAY)
+        Res.string.greenhouse_history_day_resolution else Res.string.greenhouse_history_week_resolution
     fun historyHint(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) historyHint else Res.string.greenhouse_history_server_hint
     fun events(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) events else Res.string.greenhouse_events_server
     fun error(error: GreenhouseUIError, origin: MeasurementOrigin) = when (error) {

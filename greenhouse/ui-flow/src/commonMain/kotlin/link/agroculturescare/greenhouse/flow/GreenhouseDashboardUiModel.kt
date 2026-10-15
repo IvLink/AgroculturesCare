@@ -7,6 +7,7 @@ import link.agroculturescare.greenhouse.model.GreenhouseEvent
 import link.agroculturescare.greenhouse.model.WeatherDataSource
 import link.agroculturescare.greenhouse.model.WeatherFailure
 import link.agroculturescare.greenhouse.model.MeasurementOrigin
+import link.agroculturescare.greenhouse.model.GreenhouseHistoryPeriod
 
 @Immutable
 data class GreenhouseDashboardUiModel(
@@ -29,4 +30,8 @@ data class GreenhouseDashboardUiModel(
     val deviceName: String? = null,
     val isPreviousMeasurement: Boolean = false,
     val serverEvents: ImmutableList<ServerGreenhouseEventUiModel> = persistentListOf(),
+    val historyPeriod: GreenhouseHistoryPeriod = GreenhouseHistoryPeriod.DAY,
+    val historyWindowEndMillis: Long? = null,
+    val historyStartTime: String? = null,
+    val historyEndTime: String? = null,
 )
