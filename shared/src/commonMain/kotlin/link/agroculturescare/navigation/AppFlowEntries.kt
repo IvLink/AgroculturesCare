@@ -10,4 +10,5 @@ interface AppFlowEntries {
     @Composable fun Agent(owner: NavBackStackEntry, onDisease: (String) -> Unit)
     @Composable fun History(owner: NavBackStackEntry, onDisease: (String) -> Unit)
     @Composable fun Greenhouse(owner: NavBackStackEntry)
+    @Composable fun Greenhouse(owner: NavBackStackEntry, notificationRequestId: String?) { Greenhouse(owner) }
 }

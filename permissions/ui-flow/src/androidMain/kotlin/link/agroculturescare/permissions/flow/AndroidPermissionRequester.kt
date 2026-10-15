@@ -2,6 +2,7 @@ package link.agroculturescare.permissions.flow
 
 import android.Manifest
 import android.app.Activity
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -43,6 +44,10 @@ internal class AndroidPermissionRequester(context: Context, private val session:
     private fun readPermission(kind: PermissionKind): PermissionResult {
         val permissions = kind.androidPermissions()
         fun granted(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+        if (kind == PermissionKind.NOTIFICATIONS) {
+            val result = AndroidNotificationPermissionPolicy.read(context)
+            if (result.status != PermissionStatus.DENIED) return result
+        }
         if (permissions.any(::granted)) {
             val accuracy = if (kind == PermissionKind.LOCATION) {
                 if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) LocationPermissionAccuracy.PRECISE
@@ -61,8 +66,9 @@ internal class AndroidPermissionRequester(context: Context, private val session:
             val activity = checkNotNull(activity) { "Permission host has no Activity" }
             val launch = checkNotNull(launcher) { "Permission host is not attached" }
             if (settings) {
-                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null)))
+                activity.startActivity(if (kind == PermissionKind.NOTIFICATIONS)
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
             } else {
                 history.edit().putBoolean(kind.name, true).apply()
                 launch(kind.androidPermissions())
@@ -84,5 +90,6 @@ internal class AndroidPermissionRequester(context: Context, private val session:
     private fun PermissionKind.androidPermissions(): Array<String> = when (this) {
         PermissionKind.CAMERA -> arrayOf(Manifest.permission.CAMERA)
         PermissionKind.LOCATION -> arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        PermissionKind.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
     }
 }

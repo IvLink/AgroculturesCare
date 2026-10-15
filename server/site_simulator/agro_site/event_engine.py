@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from .event_rules import TEST_RULES
 from .models import EventRecord
+from .push_store import PushStore
 
 
 class EventEngine:
@@ -122,9 +123,12 @@ class EventEngine:
 
     @staticmethod
     def save_episode(connection, event):
+        previous = connection.execute("SELECT state FROM event_episodes WHERE id=?", (event.id,)).fetchone()
         connection.execute("INSERT OR REPLACE INTO event_episodes VALUES (?, ?, ?, ?, ?, ?)",
                            (event.id, event.zone_id, event.state, event.activated_at.timestamp(),
                             event.recovered_at.timestamp() if event.recovered_at is not None else None, event.model_dump_json()))
+        if previous is None or previous[0] != event.state:
+            PushStore.enqueue(connection, event)
 
     @staticmethod
     def save_state(connection, key, state):

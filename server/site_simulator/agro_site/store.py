@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .models import Reading, Scenario
 from .event_engine import EventEngine
+from .push_store import PushStore
 
 
 def utc_text(value: datetime) -> str:
@@ -34,6 +35,7 @@ class TelemetryStore:
                 CREATE INDEX IF NOT EXISTS history_window ON measurements(zone_id, measured_at);
             """)
             self.event_engine.create_tables(connection)
+            PushStore.create_tables(connection)
 
     @contextmanager
     def connect(self):

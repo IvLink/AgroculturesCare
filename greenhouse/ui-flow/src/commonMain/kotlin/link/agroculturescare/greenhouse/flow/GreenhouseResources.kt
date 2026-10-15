@@ -67,6 +67,30 @@ class GreenhouseResources {
     val serverEventActivated = Res.string.greenhouse_server_event_activated
     val serverEventRecovered = Res.string.greenhouse_server_event_recovered
     val serverEventLast = Res.string.greenhouse_server_event_last
+    val pushTitle = Res.string.greenhouse_push_title
+    val pushCode = Res.string.greenhouse_push_code
+    val pushPairingHint = Res.string.greenhouse_push_pairing_hint
+    val pushEnable = Res.string.greenhouse_push_enable
+    val pushDisable = Res.string.greenhouse_push_disable
+    val pushHint = Res.string.greenhouse_push_hint
+    val pushSyncPending = Res.string.greenhouse_push_sync_pending
+    fun pushStatus(state: PushUIState) = when {
+        !state.supported -> Res.string.greenhouse_push_unsupported
+        !state.permissionGranted && state.enabled -> Res.string.greenhouse_push_permission
+        state.enabled -> Res.string.greenhouse_push_enabled
+        else -> Res.string.greenhouse_push_disabled
+    }
+    fun pushError(error: PushUIError) = when (error) {
+        PushUIError.PAIRING_CODE -> Res.string.greenhouse_push_bad_code
+        PushUIError.RATE_LIMIT -> Res.string.greenhouse_push_rate
+        PushUIError.INVALID_BINDING -> Res.string.greenhouse_push_repair
+        PushUIError.SERVER_NOT_CONFIGURED -> Res.string.greenhouse_push_server_config
+        PushUIError.FIREBASE -> Res.string.greenhouse_push_firebase
+        PushUIError.CONNECTION -> Res.string.greenhouse_push_connection
+        PushUIError.SERVICE -> Res.string.greenhouse_push_service
+        PushUIError.PERMISSION -> Res.string.greenhouse_push_permission
+        PushUIError.UNKNOWN -> Res.string.greenhouse_push_unknown
+    }
 
     fun serverEventState(state: ServerEventStatus) = when (state) {
         ServerEventStatus.ACTIVE -> Res.string.greenhouse_server_event_active

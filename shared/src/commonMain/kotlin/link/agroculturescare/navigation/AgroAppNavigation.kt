@@ -1,6 +1,8 @@
 package link.agroculturescare.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -56,7 +58,8 @@ import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AgroAppNavigation(entries: AppFlowEntries, controller: NavHostController = rememberNavController()) {
+fun AgroAppNavigation(entries: AppFlowEntries, controller: NavHostController = rememberNavController(),
+    siteRequestId: String? = null, onSiteRequestConsumed: () -> Unit = {}) {
     val current by controller.currentBackStackEntryAsState()
     val agentOpen = current?.destination?.hierarchy?.any { it.hasRoute<AgentFlow>() } == true
     val agentRecommendations = current?.destination?.hasRoute<AgentRecommendationsDestination>() == true
@@ -136,6 +139,13 @@ fun AgroAppNavigation(entries: AppFlowEntries, controller: NavHostController = r
             }
         }
     }
+    LaunchedEffect(siteRequestId) {
+        if (siteRequestId != null) {
+            controller.openGreenhouseFlow()
+            controller.getBackStackEntry<GreenhouseFlow>().savedStateHandle["site_push_refresh_request"] = siteRequestId
+            onSiteRequestConsumed()
+        }
+    }
 }
 
 private fun NavGraphBuilder.navigationGraph(controller: NavHostController, entries: AppFlowEntries) {
@@ -200,7 +210,11 @@ private fun NavGraphBuilder.greenhouse(controller: NavHostController, entries: A
     navigation<GreenhouseFlow>(startDestination = GreenhouseDestination) {
         composable<GreenhouseDestination> { entry ->
             val owner = remember(entry) { controller.getBackStackEntry<GreenhouseFlow>() }
-            entries.Greenhouse(owner)
+            val request by owner.savedStateHandle.getStateFlow<String?>("site_push_refresh_request", null).collectAsState()
+            entries.Greenhouse(owner, request)
+            LaunchedEffect(request) {
+                if (request != null) owner.savedStateHandle["site_push_refresh_request"] = null
+            }
         }
     }
 }

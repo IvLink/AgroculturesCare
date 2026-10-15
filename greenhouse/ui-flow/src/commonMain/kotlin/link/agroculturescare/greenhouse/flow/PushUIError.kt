@@ -1,0 +1,3 @@
+package link.agroculturescare.greenhouse.flow
+
+enum class PushUIError { PAIRING_CODE, RATE_LIMIT, INVALID_BINDING, SERVER_NOT_CONFIGURED, FIREBASE, CONNECTION, SERVICE, UNKNOWN, PERMISSION }

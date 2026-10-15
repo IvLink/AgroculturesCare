@@ -15,4 +15,10 @@ data class GreenhouseViewState(
     val blockingError: GreenhouseUIError? = null,
     val locationStatus: GreenhouseLocationStatus = GreenhouseLocationStatus.NEEDS_PERMISSION,
     val measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
+    val pushStatus: PushUIState? = null,
+    val pairingCode: String = "",
+    val isPushBusy: Boolean = false,
+    val pushAwaitingPermission: Boolean = false,
+    val pushError: PushUIError? = null,
+    val notificationRefreshPending: Boolean = false,
 )

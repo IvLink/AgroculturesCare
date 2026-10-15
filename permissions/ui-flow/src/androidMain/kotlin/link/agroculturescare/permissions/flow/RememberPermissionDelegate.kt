@@ -47,6 +47,7 @@ fun rememberPermissionDelegate(
             else when (kind) {
                 PermissionKind.CAMERA -> useCases.requestCamera.execute(Unit).getOrThrow()
                 PermissionKind.LOCATION -> useCases.requestLocation.execute(Unit).getOrThrow()
+                PermissionKind.NOTIFICATIONS -> useCases.requestNotifications.execute(Unit).getOrThrow()
             }
             coroutineContext.ensureActive()
             deliver(next, forced = !automatic)

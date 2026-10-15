@@ -465,6 +465,33 @@ internal class GreenhouseViewModelTest {
         assertEquals(List(4) { GreenhouseScenario.NORMAL }, requests)
     }
 
+    @Test
+    fun `when notification opens during initial load then one fresh reload waits for current load`() = withViewModel {
+        viewModel
+        val initial = awaitRequest()
+        viewModel.onNotificationRequested()
+        viewModel.onNotificationRequested()
+        assertEquals(listOf(GreenhouseScenario.NORMAL), requests)
+        assertEquals(true, viewModel.state.value.notificationRefreshPending)
+        initial.reply.complete(Result.success(snapshot))
+        val fresh = awaitRequest()
+        assertEquals(List(2) { GreenhouseScenario.NORMAL }, requests)
+        assertEquals(GreenhouseViewState(isLoading = true, data = dashboard), viewModel.state.value)
+        fresh.reply.complete(Result.success(snapshot))
+        assertEquals(GreenhouseViewState(data = dashboard), awaitIdle())
+        assertEquals(listOf(snapshot, snapshot), mapper.snapshots)
+    }
+
+    @Test
+    fun `when notification opens an idle screen then refresh starts without overwriting usable content`() = withViewModel {
+        finishInitialLoad()
+        viewModel.onNotificationRequested()
+        assertEquals(GreenhouseViewState(isLoading = true, data = dashboard), viewModel.state.value)
+        awaitRequest().reply.complete(Result.success(snapshot))
+        assertEquals(GreenhouseViewState(data = dashboard), awaitIdle())
+        assertEquals(List(2) { GreenhouseScenario.NORMAL }, requests)
+    }
+
     private fun withViewModel(savedValues: Map<String, Any?> = emptyMap(), measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
         realMapping: Boolean = false,
         block: suspend Fixture.() -> Unit) = runTest {

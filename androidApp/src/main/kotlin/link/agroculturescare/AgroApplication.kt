@@ -39,5 +39,6 @@ class AgroApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         runtime = AgroApplicationRuntime(this, appComponent)
+        if (BuildConfig.FIREBASE_CONFIGURED) link.agroculturescare.push.AndroidPushSyncScheduler(this).schedule()
     }
 }

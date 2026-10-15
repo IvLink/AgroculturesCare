@@ -10,12 +10,14 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import link.agroculturescare.greenhouse.model.GreenhouseMetric
 import link.agroculturescare.greenhouse.model.GreenhouseScenario
 import link.agroculturescare.greenhouse.model.GreenhouseUseCases
 import link.agroculturescare.greenhouse.model.MeasurementOrigin
+import link.agroculturescare.greenhouse.model.GreenhousePushUseCases
 import kotlin.coroutines.coroutineContext
 
 class GreenhouseViewModel(
@@ -23,6 +25,8 @@ class GreenhouseViewModel(
     private val uiMapper: GreenhouseUiMapper,
     private val saved: SavedStateHandle,
     measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
+    private val pushUseCases: GreenhousePushUseCases? = null,
+    private val pushUiMapper: PushUiMapper = PushUiMapperImpl(),
 ) : ViewModel() {
     val state = MutableStateFlow(GreenhouseViewState(
         measurementOrigin = measurementOrigin,
@@ -34,12 +38,29 @@ class GreenhouseViewModel(
 
     private var locationJob: Job? = null
     private var refreshJob: Job? = null
-    init { onRefresh() }
+    private val push = GreenhousePushDelegate(state, viewModelScope, pushUseCases, pushUiMapper)
+    init { onRefresh(); push.onStatusRefresh() }
+    fun onBeginPushPermission() = push.onBeginPermissionRequest()
+    fun onPushPermission(granted: Boolean) = push.onPermissionResult(granted)
+    fun onPushStatusRefresh() = push.onStatusRefresh()
+    fun onNotificationRequested() {
+        state.update { it.copy(notificationRefreshPending = true) }
+        drainNotificationRefresh()
+    }
+    private fun drainNotificationRefresh() {
+        val previous = state.getAndUpdate {
+            if (it.notificationRefreshPending && !it.isLoading) it.copy(notificationRefreshPending = false) else it
+        }
+        if (previous.notificationRefreshPending && !previous.isLoading) onRefresh()
+    }
 
     fun onUIEvent(event: GreenhouseUIEvent) {
         when (event) {
             GreenhouseUIEvent.OnRefresh -> onRefresh()
             GreenhouseUIEvent.OnRequestLocation -> Unit // Runtime permission is owned by the EntryPoint.
+            GreenhouseUIEvent.OnEnablePush -> Unit // Root permission launcher is owned by the EntryPoint.
+            GreenhouseUIEvent.OnDisablePush -> push.onDisable()
+            is GreenhouseUIEvent.OnPairingCodeChanged -> push.onCodeChanged(event.code)
             is GreenhouseUIEvent.OnMetricSelected -> {
                 saved[METRIC_KEY] = event.metric.name
                 state.update { it.copy(selectedMetric = event.metric) }
@@ -83,7 +104,10 @@ class GreenhouseViewModel(
         }
     }
 
-    fun onRefresh() = refresh(restart = false)
+    fun onRefresh() {
+        push.onStatusRefresh()
+        refresh(restart = false)
+    }
 
     private fun refresh(restart: Boolean) {
         if (state.value.isLoading && !restart) return
@@ -109,6 +133,7 @@ class GreenhouseViewModel(
                 coroutineContext.ensureActive()
                 state.update { it.withLoadFailure(failure, uiMapper) }
             }
+            finally { drainNotificationRefresh() }
         }
     }
 

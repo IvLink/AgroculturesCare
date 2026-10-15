@@ -31,7 +31,7 @@ private const val MANIFEST_URL =
     "https://pub-468f832052384377b93fc61afac2c978.r2.dev/manifest.json"
 
 @Composable
-fun AgroAppEntryPoint() {
+fun AgroAppEntryPoint(siteRequestId: String? = null, onSiteRequestConsumed: () -> Unit = {}) {
     var modelsReady by remember { mutableStateOf<Boolean?>(null) }
     val downloadManager = koinInject<ModelDownloadManager>()
 
@@ -41,7 +41,7 @@ fun AgroAppEntryPoint() {
 
     PermissionHost {
         if (modelsReady == true) {
-            AgroAppNavigation(AndroidFlowEntries)
+            AgroAppNavigation(AndroidFlowEntries, siteRequestId = siteRequestId, onSiteRequestConsumed = onSiteRequestConsumed)
         } else {
             ModelDownloadScreen(downloadManager, MANIFEST_URL) { modelsReady = true }
         }
@@ -79,7 +79,11 @@ internal object AndroidFlowEntries : AppFlowEntries {
 
     @Composable
     override fun Greenhouse(owner: NavBackStackEntry) {
+        Greenhouse(owner, null)
+    }
+    @Composable
+    override fun Greenhouse(owner: NavBackStackEntry, notificationRequestId: String?) {
         val container = koinInject<GreenhouseDependenciesContainer>()
-        GreenhouseEntryPoint(container, owner)
+        GreenhouseEntryPoint(container, owner, notificationRequestId = notificationRequestId)
     }
 }

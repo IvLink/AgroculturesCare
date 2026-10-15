@@ -1,5 +1,6 @@
 import asyncio
 import os
+import logging
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -11,9 +12,12 @@ from .models import Device, EventRecord, Reading, Scenario, ScenarioRequest, Sna
 from .event_rules import TEST_RULES
 from .simulator import simulate
 from .store import TelemetryStore
+from .push_store import PushStore
+from .push_delivery import FcmSender, PushDelivery
+from .push_routes import push_router
 
 
-def create_app(database: Path | None = None, interval: float = 5.0, clock=None) -> FastAPI:
+def create_app(database: Path | None = None, interval: float = 5.0, clock=None, push_sender=None) -> FastAPI:
     if interval <= 0:
         raise ValueError("Sampling interval must be positive")
     clock = clock or (lambda: datetime.now(timezone.utc))
@@ -33,6 +37,14 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None) 
     async def lifespan(application: FastAPI):
         store = TelemetryStore(database)
         application.state.store = store
+        sender = push_sender
+        if sender is None and os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"):
+            try:
+                sender = FcmSender()
+            except Exception as error:
+                logging.getLogger(__name__).warning("Push initialization unavailable (%s)", type(error).__name__)
+        application.state.push_sender = sender
+        application.state.push_store = PushStore(store)
         sample(store)
 
         async def worker():
@@ -41,14 +53,38 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None) 
                 await asyncio.to_thread(sample, store)
 
         task = asyncio.create_task(worker())
+        delivery_stop = asyncio.Event()
+        async def delivery_worker():
+            if sender is None:
+                return
+            delivery = PushDelivery(application.state.push_store, sender, clock)
+            while not delivery_stop.is_set():
+                try:
+                    await asyncio.to_thread(delivery.step)
+                except Exception as error:
+                    logging.getLogger(__name__).warning("Push queue unavailable (%s)", type(error).__name__)
+                try:
+                    await asyncio.wait_for(delivery_stop.wait(), timeout=2)
+                except asyncio.TimeoutError:
+                    pass
+
+        delivery_task = asyncio.create_task(delivery_worker())
         try:
             yield
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            try:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+            finally:
+                # to_thread cancellation cannot stop an HTTP send: let it finish before closing its SDK owner.
+                delivery_stop.set()
+                await delivery_task
+                if sender is not None and hasattr(sender, "close"):
+                    sender.close()
 
     application = FastAPI(title="AgroAI site simulator", version="1.0", lifespan=lifespan)
+    application.include_router(push_router(clock))
 
     @application.get("/health")
     def health():

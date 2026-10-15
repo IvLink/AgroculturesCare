@@ -3,6 +3,7 @@ package link.agroculturescare.domain
 import link.agroculturescare.domain.usecase.CheckPermissionUseCase
 import link.agroculturescare.domain.usecase.RequestCameraPermissionUseCase
 import link.agroculturescare.domain.usecase.RequestLocationPermissionUseCase
+import link.agroculturescare.domain.usecase.RequestNotificationsPermissionUseCase
 import link.agroculturescare.permissions.model.PermissionProvider
 import link.agroculturescare.permissions.model.PermissionUseCases
 import org.koin.core.Koin
@@ -15,5 +16,6 @@ class PermissionUseCasesImpl(private val provider: PermissionProvider, private v
     override fun getKoin(): Koin = container
     override val requestCamera by inject<RequestCameraPermissionUseCase> { parametersOf(provider) }
     override val requestLocation by inject<RequestLocationPermissionUseCase> { parametersOf(provider) }
+    override val requestNotifications by inject<RequestNotificationsPermissionUseCase> { parametersOf(provider) }
     override val check by inject<CheckPermissionUseCase> { parametersOf(provider) }
 }

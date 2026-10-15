@@ -1,0 +1,8 @@
+<resources>
+    <string name="site_push_channel">События участка</string>
+    <string name="site_push_overheat">Участок · перегрев воздуха</string>
+    <string name="site_push_cold_soil">Участок · холодный грунт</string>
+    <string name="site_push_dry_soil">Участок · сухой грунт (тестовый индекс)</string>
+    <string name="site_push_active">Превышение подтверждено: %1$s. Тестовое правило; подробности — в приложении.</string>
+    <string name="site_push_recovered">Норма восстановлена: %1$s. Подробности — в приложении.</string>
+</resources>

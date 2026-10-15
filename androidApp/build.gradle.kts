@@ -4,7 +4,11 @@ plugins {
     id("agro.android.application")
     alias(libs.plugins.kotlinAndroid)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.googleServices) apply false
 }
+
+val firebaseConfigured = file("google-services.json").isFile
+if (firebaseConfigured) apply(plugin = "com.google.gms.google-services")
 
 dependencies {
     implementation(project(":agent:domain"))
@@ -35,12 +39,18 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodelCompose)
     implementation(libs.koin.android)
     implementation(libs.ktor.client.cio)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    implementation(libs.firebase.installations)
+    implementation(libs.kotlinx.coroutines.playServices)
+    implementation(libs.androidx.work.runtime)
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 /*
@@ -95,6 +105,7 @@ android {
         buildConfigField("String", "OPENWEATHER_API_KEY", "\"\"")
         buildConfigField("String", "GREENHOUSE_API_BASE_URL", "\"\"")
         buildConfigField("String", "GREENHOUSE_ZONE_ID", siteZoneId.buildConfigLiteral())
+        buildConfigField("Boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }
     packaging {
         resources {
@@ -118,4 +129,5 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }

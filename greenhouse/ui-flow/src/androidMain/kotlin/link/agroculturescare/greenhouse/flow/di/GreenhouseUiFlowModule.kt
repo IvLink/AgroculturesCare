@@ -7,15 +7,20 @@ import link.agroculturescare.greenhouse.flow.GreenhouseUiMapperImpl
 import link.agroculturescare.greenhouse.flow.GreenhouseViewModel
 import link.agroculturescare.greenhouse.model.MeasurementOrigin
 import link.agroculturescare.greenhouse.model.SiteApiConfig
+import link.agroculturescare.greenhouse.model.GreenhousePushUseCases
+import link.agroculturescare.greenhouse.flow.PushUiMapper
+import link.agroculturescare.greenhouse.flow.PushUiMapperImpl
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val greenhouseUiFlowModule = module {
     viewModel { (container: GreenhouseDependenciesContainer) ->
-        GreenhouseViewModel(container.useCases, container.uiMapper, get(), container.measurementOrigin)
+        GreenhouseViewModel(container.useCases, container.uiMapper, get(), container.measurementOrigin, container.pushUseCases, container.pushUiMapper)
     }
     factory<GreenhouseUiMapper> { GreenhouseUiMapperImpl() }
     factory { GreenhouseResources() }
+    factory<PushUiMapper> { PushUiMapperImpl() }
     factory { GreenhouseDependenciesContainer(get(), get(), get(),
-        if (getOrNull<SiteApiConfig>()?.isConfigured == true) MeasurementOrigin.SIMULATOR else MeasurementOrigin.DEMO) }
+        if (getOrNull<SiteApiConfig>()?.isConfigured == true) MeasurementOrigin.SIMULATOR else MeasurementOrigin.DEMO,
+        getOrNull<GreenhousePushUseCases>(), get()) }
 }

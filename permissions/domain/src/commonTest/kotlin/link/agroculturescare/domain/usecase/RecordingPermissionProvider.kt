@@ -13,6 +13,7 @@ internal class RecordingPermissionProvider : PermissionProvider {
     val statuses = mutableMapOf(
         PermissionKind.CAMERA to PermissionResult(PermissionStatus.DENIED),
         PermissionKind.LOCATION to PermissionResult(PermissionStatus.UNAVAILABLE),
+        PermissionKind.NOTIFICATIONS to PermissionResult(PermissionStatus.DENIED),
     )
     var checkFailure: Throwable? = null
     var requestBehavior: suspend (PermissionKind) -> PermissionResult = {

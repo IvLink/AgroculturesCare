@@ -39,10 +39,10 @@ internal class AndroidPermissionRequesterTest {
     private val precise = PermissionResult(PermissionStatus.GRANTED, LocationPermissionAccuracy.PRECISE)
 
     @Test
-    fun `when never requested then no rationale is denied not permanent and attach publishes both kinds`() = withHost { host ->
+    fun `when never requested then no rationale is denied not permanent and attach publishes all three kinds`() = withHost { host ->
         assertEquals(denied, host.requester.check(PermissionKind.CAMERA))
         assertEquals(denied, host.requester.check(PermissionKind.LOCATION))
-        assertEquals(mapOf(PermissionKind.CAMERA to denied, PermissionKind.LOCATION to denied), host.requester.changes.value)
+        assertEquals(mapOf(PermissionKind.CAMERA to denied, PermissionKind.LOCATION to denied, PermissionKind.NOTIFICATIONS to denied), host.requester.changes.value)
         assertSame(host.session.changes, host.requester.changes)
         assertEquals(emptyList(), host.launches)
         assertNull(shadowOf(host.activity).nextStartedActivity)
@@ -54,11 +54,11 @@ internal class AndroidPermissionRequesterTest {
         assertEquals(granted, host.requester.check(PermissionKind.CAMERA))
         assertEquals(approximate, host.requester.check(PermissionKind.LOCATION))
         host.requester.onResume()
-        assertEquals(mapOf(PermissionKind.CAMERA to granted, PermissionKind.LOCATION to approximate), host.requester.changes.value)
+        assertEquals(mapOf(PermissionKind.CAMERA to granted, PermissionKind.LOCATION to approximate, PermissionKind.NOTIFICATIONS to denied), host.requester.changes.value)
 
         shadowOf(host.application).denyPermissions(Manifest.permission.CAMERA, Manifest.permission.ACCESS_COARSE_LOCATION)
         host.requester.onResume()
-        assertEquals(mapOf(PermissionKind.CAMERA to denied, PermissionKind.LOCATION to denied), host.requester.changes.value)
+        assertEquals(mapOf(PermissionKind.CAMERA to denied, PermissionKind.LOCATION to denied, PermissionKind.NOTIFICATIONS to denied), host.requester.changes.value)
         assertEquals(emptyList(), host.launches)
     }
 
@@ -85,7 +85,7 @@ internal class AndroidPermissionRequesterTest {
 
         assertEquals(permanent, request.await())
         assertNull(host.session.pendingKind)
-        assertEquals(mapOf(PermissionKind.CAMERA to permanent, PermissionKind.LOCATION to denied), host.requester.changes.value)
+        assertEquals(mapOf(PermissionKind.CAMERA to permanent, PermissionKind.LOCATION to denied, PermissionKind.NOTIFICATIONS to denied), host.requester.changes.value)
         assertNull(shadowOf(host.activity).nextStartedActivity, "A denial callback must not automatically jump to settings")
     }
 
@@ -108,7 +108,7 @@ internal class AndroidPermissionRequesterTest {
         shadowOf(host.application).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
         host.requester.onResult()
         assertEquals(approximate, request.await())
-        assertEquals(mapOf(PermissionKind.CAMERA to denied, PermissionKind.LOCATION to approximate), host.requester.changes.value)
+        assertEquals(mapOf(PermissionKind.CAMERA to denied, PermissionKind.LOCATION to approximate, PermissionKind.NOTIFICATIONS to denied), host.requester.changes.value)
         assertEquals(approximate, host.requester.request(PermissionKind.LOCATION))
         assertEquals(1, host.launches.size)
         assertNull(shadowOf(host.activity).nextStartedActivity)
@@ -147,7 +147,7 @@ internal class AndroidPermissionRequesterTest {
         host.requester.onBackground()
         host.requester.onResume()
         assertEquals(granted, request.await())
-        assertEquals(mapOf(PermissionKind.CAMERA to granted, PermissionKind.LOCATION to denied), host.requester.changes.value)
+        assertEquals(mapOf(PermissionKind.CAMERA to granted, PermissionKind.LOCATION to denied, PermissionKind.NOTIFICATIONS to denied), host.requester.changes.value)
         assertNull(host.session.pendingKind)
         assertNull(shadowOf(host.activity).nextStartedActivity)
     }
@@ -194,7 +194,7 @@ internal class AndroidPermissionRequesterTest {
             replacement.onResult()
             assertEquals(approximate, next.await())
             assertNull(host.session.pendingKind)
-            assertEquals(mapOf(PermissionKind.CAMERA to denied, PermissionKind.LOCATION to approximate), replacement.changes.value)
+            assertEquals(mapOf(PermissionKind.CAMERA to denied, PermissionKind.LOCATION to approximate, PermissionKind.NOTIFICATIONS to denied), replacement.changes.value)
         } finally {
             replacement.detach()
             replacementController.pause().stop().destroy()
@@ -213,7 +213,7 @@ internal class AndroidPermissionRequesterTest {
             replacement.attach(host.activity) { error("Checking persisted history must not launch UI") }
             assertEquals(permanent, replacement.check(PermissionKind.CAMERA))
             assertEquals(denied, replacement.check(PermissionKind.LOCATION))
-            assertEquals(mapOf(PermissionKind.CAMERA to permanent, PermissionKind.LOCATION to denied), replacement.changes.value)
+            assertEquals(mapOf(PermissionKind.CAMERA to permanent, PermissionKind.LOCATION to denied, PermissionKind.NOTIFICATIONS to denied), replacement.changes.value)
         } finally { replacement.detach() }
     }
 
@@ -237,6 +237,26 @@ internal class AndroidPermissionRequesterTest {
         assertNull(host.session.pendingKind)
     }
 
+    @Test
+    fun `when notifications requested on Android 13 then only POST is launched and grant completes`() = withHost { host ->
+        val request = async { host.requester.request(PermissionKind.NOTIFICATIONS) }
+        runCurrent()
+        assertEquals(listOf(listOf(Manifest.permission.POST_NOTIFICATIONS)), host.launches)
+        shadowOf(host.application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        host.requester.onResult()
+        assertEquals(granted, request.await())
+        assertNull(host.session.pendingKind)
+        assertEquals(granted, host.requester.changes.value[PermissionKind.NOTIFICATIONS])
+        assertEquals(denied, host.requester.changes.value[PermissionKind.CAMERA])
+    }
+    @Test
+    @Config(sdk = [31])
+    fun `when notifications enabled on older Android then no runtime permission launcher is used`() = withHost { host ->
+        assertEquals(granted, host.requester.check(PermissionKind.NOTIFICATIONS))
+        assertEquals(granted, host.requester.request(PermissionKind.NOTIFICATIONS))
+        assertEquals(emptyList(), host.launches)
+        assertFalse(host.history.contains(PermissionKind.NOTIFICATIONS.name))
+    }
     private fun withHost(block: suspend TestScope.(Host) -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val application: Application = RuntimeEnvironment.getApplication()
@@ -246,7 +266,7 @@ internal class AndroidPermissionRequesterTest {
         val history = application.getSharedPreferences("runtime-permission-requests", Context.MODE_PRIVATE)
         history.edit().clear().commit() // Robolectric sandbox only, never application/user preferences.
         shadowOf(application).denyPermissions(Manifest.permission.CAMERA,
-            Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+            Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS)
         val incoming = object : ContextWrapper(application) {
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
                 error("Permission requester must retain/use application context, not incoming UI wrapper")
