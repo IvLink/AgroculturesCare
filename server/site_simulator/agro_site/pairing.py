@@ -4,7 +4,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 from .store import TelemetryStore
-from .push_store import PushStore
+from .access_store import SiteAccessStore
 
 
 def main():
@@ -12,8 +12,8 @@ def main():
     parser.add_argument("--zone", default="zone-1")
     parser.add_argument("--db", type=Path, default=Path(os.environ.get("SITE_SIMULATOR_DB", Path(__file__).parents[1] / "data" / "telemetry.sqlite3")))
     args = parser.parse_args()
-    code = PushStore(TelemetryStore(args.db)).create_code(args.zone, datetime.now(timezone.utc))
-    print(f"Pairing code for {args.zone} (one use, expires in 5 minutes): {code}")
+    code = SiteAccessStore(TelemetryStore(args.db)).create_code(args.zone, datetime.now(timezone.utc))
+    print(f"Site access code for {args.zone} (one use, expires in 5 minutes): {code}")
 
 
 if __name__ == "__main__":

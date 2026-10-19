@@ -6,6 +6,7 @@ from pathlib import Path
 from .models import Reading, Scenario
 from .event_engine import EventEngine
 from .push_store import PushStore
+from .access_store import SiteAccessStore
 
 
 def utc_text(value: datetime) -> str:
@@ -36,6 +37,7 @@ class TelemetryStore:
             """)
             self.event_engine.create_tables(connection)
             PushStore.create_tables(connection)
+            SiteAccessStore.create_tables(connection)
 
     @contextmanager
     def connect(self):

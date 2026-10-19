@@ -83,6 +83,22 @@ class PushStore:
             self.supersede(db, row[0], row[1], fid)
             db.execute("UPDATE push_devices SET fid=?, enabled=1, registered=? WHERE installation_id=?", (fid, now.timestamp(), row[0]))
 
+    def register_access(self, installation, zone, credential, fid, now):
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM site_access_devices WHERE installation_id=? AND zone_id=? AND credential_hash=? AND revoked=0",
+                          (installation, zone, self.digest(credential))).fetchone() is None:
+                raise PushError("site_access_required", 401)
+            self.supersede(db, installation, zone, fid)
+            db.execute("INSERT OR REPLACE INTO push_devices VALUES (?,?,?,?,1,?)",
+                       (installation, zone, self.digest(credential), fid, now.timestamp()))
+
+    def disable_access(self, installation):
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("UPDATE push_devices SET enabled=0,fid=NULL WHERE installation_id=?", (installation,))
+            db.execute("UPDATE push_outbox SET state='cancelled' WHERE installation_id=? AND state IN ('pending','inflight')", (installation,))
+
     def disable(self, credential):
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")

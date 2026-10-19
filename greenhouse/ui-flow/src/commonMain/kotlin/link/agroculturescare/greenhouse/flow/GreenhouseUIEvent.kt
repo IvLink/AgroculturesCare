@@ -9,6 +9,8 @@ sealed interface GreenhouseUIEvent {
     object OnRequestLocation : GreenhouseUIEvent
     object OnEnablePush : GreenhouseUIEvent
     object OnDisablePush : GreenhouseUIEvent
+    object OnPairSite : GreenhouseUIEvent
+    data class OnAccessCodeChanged(val code: String) : GreenhouseUIEvent
     data class OnPairingCodeChanged(val code: String) : GreenhouseUIEvent
     data class OnHistoryPeriodSelected(val period: GreenhouseHistoryPeriod) : GreenhouseUIEvent
     data class OnScenarioSelected(val scenario: GreenhouseScenario) : GreenhouseUIEvent

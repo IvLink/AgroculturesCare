@@ -23,4 +23,9 @@ data class GreenhouseViewState(
     val pushError: PushUIError? = null,
     val notificationRefreshPending: Boolean = false,
     val historyPeriod: GreenhouseHistoryPeriod = GreenhouseHistoryPeriod.DAY,
+    val hasAccessEnrollment: Boolean = false,
+    val siteAuthorized: Boolean = false,
+    val accessCode: String = "",
+    val isAccessBusy: Boolean = false,
+    val accessError: SiteAccessUIError? = null,
 )

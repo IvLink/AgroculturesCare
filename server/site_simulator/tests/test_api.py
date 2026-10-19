@@ -3,7 +3,7 @@ from pathlib import Path
 import sqlite3
 
 import pytest
-from fastapi.testclient import TestClient
+from auth_support import AuthorizedTestClient as TestClient
 
 from agro_site.app import create_app
 from agro_site.models import Reading, Scenario
@@ -22,7 +22,8 @@ class Clock:
 @pytest.fixture
 def running(tmp_path):
     clock = Clock()
-    application = create_app(tmp_path / "site.sqlite3", interval=3600, clock=clock)
+    application = create_app(tmp_path / "site.sqlite3", interval=3600, clock=clock,
+                             push_sender=object(), allow_simulator_control=True)
     with TestClient(application) as client:
         yield client, clock, application.state.store
 
@@ -151,7 +152,7 @@ def test_service_failure_returns_503_then_recovery_produces_fresh_frame(running)
 
 def test_unknown_zone_bad_window_and_bad_controls_are_rejected(running):
     client, _, _ = running
-    assert client.get("/api/v1/zones/wrong/snapshot").status_code == 404
+    assert client.get("/api/v1/zones/wrong/snapshot").status_code == 403
     for hours in (0, 169, "invalid"):
         assert client.get(f"/api/v1/zones/zone-1/snapshot?hours={hours}").status_code == 422
     assert client.post("/api/v1/simulator", json={"scenario": "invalid"}).status_code == 422
@@ -161,11 +162,13 @@ def test_unknown_zone_bad_window_and_bad_controls_are_rejected(running):
 def test_database_history_and_scenario_survive_server_restart(tmp_path):
     clock = Clock()
     database = tmp_path / "persistent.sqlite3"
-    with TestClient(create_app(database, interval=3600, clock=clock)) as client:
+    with TestClient(create_app(database, interval=3600, clock=clock,
+                              push_sender=object(), allow_simulator_control=True)) as client:
         scenario(client, "hot_and_dry")
         original = snapshot(client)
     clock.now += timedelta(minutes=6)
-    with TestClient(create_app(database, interval=3600, clock=clock)) as reopened:
+    with TestClient(create_app(database, interval=3600, clock=clock,
+                              push_sender=object(), allow_simulator_control=True)) as reopened:
         restored = snapshot(reopened)
         assert restored["scenario"] == "hot_and_dry"
         assert all(item in restored["history"] for item in original["history"])

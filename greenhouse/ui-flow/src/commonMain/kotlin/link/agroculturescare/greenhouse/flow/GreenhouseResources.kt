@@ -16,6 +16,18 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 class GreenhouseResources {
+    val accessTitle = Res.string.greenhouse_access_title
+    val accessAuthorized = Res.string.greenhouse_access_authorized
+    val accessHint = Res.string.greenhouse_access_hint
+    val accessPair = Res.string.greenhouse_access_pair
+    val accessRequired = Res.string.greenhouse_access_required
+    fun accessError(error: SiteAccessUIError) = when (error) {
+        SiteAccessUIError.CODE -> Res.string.greenhouse_push_bad_code
+        SiteAccessUIError.RATE_LIMIT -> Res.string.greenhouse_push_rate
+        SiteAccessUIError.CONNECTION -> Res.string.greenhouse_site_connection_error
+        SiteAccessUIError.SERVICE -> Res.string.greenhouse_site_service_error
+        SiteAccessUIError.UNKNOWN -> Res.string.greenhouse_access_error
+    }
     val title = Res.string.greenhouse_tab
     val demo = Res.string.greenhouse_demo
     val demoHint = Res.string.greenhouse_demo_hint
@@ -126,6 +138,7 @@ class GreenhouseResources {
         GreenhouseUIError.TIMEOUT -> Res.string.greenhouse_site_timeout
         GreenhouseUIError.SERVER_FAILED -> Res.string.greenhouse_site_service_error
         GreenhouseUIError.INVALID_RESPONSE -> Res.string.greenhouse_site_invalid_response
+        GreenhouseUIError.ACCESS_REQUIRED -> Res.string.greenhouse_access_required
         GreenhouseUIError.LOAD_FAILED -> if (origin == MeasurementOrigin.DEMO) loadError else Res.string.greenhouse_site_load_error
     }
 

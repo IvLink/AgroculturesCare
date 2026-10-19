@@ -6,4 +6,5 @@ enum class GreenhouseUIError {
     TIMEOUT,
     SERVER_FAILED,
     INVALID_RESPONSE,
+    ACCESS_REQUIRED,
 }

@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="greenhouse_access_title">Доступ к участку</string>
+    <string name="greenhouse_access_authorized">Телефон привязан. Доступ к данным не зависит от уведомлений.</string>
+    <string name="greenhouse_access_hint">Введите одноразовый код с сервера участка. Он действует 5 минут. Разрешение на уведомления не требуется.</string>
+    <string name="greenhouse_access_pair">Привязать телефон</string>
+    <string name="greenhouse_access_required">Нужна привязка телефона к серверу участка. Ранее сохранённые данные остаются на телефоне.</string>
+    <string name="greenhouse_access_error">Не удалось сохранить доступ к участку. Попробуйте снова с новым кодом.</string>
     <string name="greenhouse_tab">Участок</string>
     <string name="greenhouse_tab_icon">🌱</string>
     <string name="greenhouse_demo">Датчики · демонстрационный режим</string>

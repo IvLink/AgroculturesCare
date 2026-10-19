@@ -10,7 +10,7 @@ class Registration(BaseModel):
 
 
 class PairRequest(Registration):
-    code: str = Field(pattern=r"^[A-Z2-7]{8}$")
+    code: str = Field(default="", pattern=r"^(?:[A-Z2-7]{8})?$")
     installation_id: UUID
 
 
@@ -43,18 +43,33 @@ def push_router(clock):
         secure(request)
         if request.app.state.push_sender is None:
             raise HTTPException(503, {"code": "push_not_configured"})
-        return run(lambda: request.app.state.push_store.pair(body.code, str(body.installation_id), body.fid, clock()))
+        access = getattr(request.state, "site_access", None)
+        if access is None:
+            raise HTTPException(401, {"code": "site_access_required"})
+        if str(body.installation_id) != access["installation_id"]:
+            raise HTTPException(403, {"code": "zone_access_denied"})
+        credential = bearer(request)
+        run(lambda: request.app.state.push_store.register_access(access["installation_id"], access["zone_id"], credential, body.fid, clock()))
+        with request.app.state.store.connect() as db:
+            site = db.execute("SELECT value FROM settings WHERE name='site_id'").fetchone()[0]
+        return {**access, "credential": credential, "site_id": site}
 
     @router.put("/registration")
     def register(body: Registration, request: Request):
         credential = bearer(request)
-        run(lambda: request.app.state.push_store.update(credential, body.fid, clock()))
+        access = getattr(request.state, "site_access", None)
+        if access is None:
+            raise HTTPException(401, {"code": "site_access_required"})
+        run(lambda: request.app.state.push_store.register_access(access["installation_id"], access["zone_id"], credential, body.fid, clock()))
         return {"ok": True}
 
     @router.delete("/registration")
     def disable(request: Request):
-        credential = bearer(request)
-        run(lambda: request.app.state.push_store.disable(credential))
+        bearer(request)
+        access = getattr(request.state, "site_access", None)
+        if access is None:
+            raise HTTPException(401, {"code": "site_access_required"})
+        request.app.state.push_store.disable_access(access["installation_id"])
         return {"ok": True}
 
     return router

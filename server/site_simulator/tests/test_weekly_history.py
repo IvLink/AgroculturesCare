@@ -1,7 +1,7 @@
 """Weekly history uses real samples, bounded UTC buckets, and additive v1 metadata."""
 from datetime import datetime, timedelta, timezone
 import pytest
-from fastapi.testclient import TestClient
+from auth_support import AuthorizedTestClient as TestClient
 from agro_site.app import create_app
 from agro_site.models import Reading, Scenario
 from agro_site.store import TelemetryStore, utc_text
@@ -123,9 +123,9 @@ def test_http_rejects_invalid_windows(running,endpoint,hours):
     assert client.get(f"{URL}/{endpoint}",params={"hours":hours}).status_code==422
 
 @pytest.mark.parametrize("endpoint",["snapshot","history"])
-def test_unknown_zone_is_404_for_weekly_request(running,endpoint):
+def test_unknown_zone_is_forbidden_for_weekly_request(running,endpoint):
     client,_=running
-    assert client.get(f"/api/v1/zones/unknown/{endpoint}",params={"hours":168}).status_code==404
+    assert client.get(f"/api/v1/zones/unknown/{endpoint}",params={"hours":168}).status_code==403
 
 def test_empty_week_does_not_synthesize_history(store):
     assert store.frame(NOW,168)==(Scenario.NORMAL,[],[])

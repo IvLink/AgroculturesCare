@@ -7,7 +7,7 @@ FastAPI/SQLite, одна зона `zone-1`, устройство `simulator-1`, 
 ```powershell
 python -m venv server/site_simulator/.venv
 & server/site_simulator/.venv/Scripts/python.exe -m pip install -r server/site_simulator/requirements-dev.txt
-& server/site_simulator/.venv/Scripts/python.exe -m uvicorn agro_site.app:app --app-dir server/site_simulator --host 127.0.0.1 --port 8000
+& server/site_simulator/.venv/Scripts/python.exe -m uvicorn agro_site.app:app --app-dir server/site_simulator --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
 ```
 
 Остановка — `Ctrl+C`. SQLite: `server/site_simulator/data/telemetry.sqlite3` (игнорируется Git), альтернативный путь — `SITE_SIMULATOR_DB`. Один процесс/worker: несколько workers запустят несколько циклов симуляции. Замеры создаются каждые 5 секунд независимо от Android. Сырые данные хранятся 7 дней; API отдаёт окно 1–168 часов (по умолчанию 24). До суток — последняя реальная точка показателя в 5-минутном интервале, для более длинного окна — в 30-минутном. Без усреднения, интерполяции и заполнения пропусков. SQLite выбирает нужные строки до декодирования JSON; недельный ответ ограничен максимум 1348 точками для четырёх показателей.
@@ -22,15 +22,46 @@ adb reverse tcp:8000 tcp:8000
 adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```
 
-Debug по умолчанию использует `http://127.0.0.1:8000` через ADB. После переподключения повторите `adb reverse`. Откройте «Участок» → «Обновить». `install -r` сохраняет данные/модели.
+Debug по умолчанию использует `http://127.0.0.1:8000` через ADB. После переподключения повторите `adb reverse`. Откройте «Участок» и выполните привязку телефона (ниже), затем «Обновить». `install -r` сохраняет данные/модели.
 
 В игнорируемом `local.properties` можно задать `GREENHOUSE_API_BASE_URL` и `GREENHOUSE_ZONE_ID` (по умолчанию `zone-1`). Или передать `-PsiteApiBaseUrl=http://127.0.0.1:8000` при сборке. Явное пустое значение (`-PsiteApiBaseUrl=`) выбирает встроенное демо. Ошибка REST **никогда** не переключает источник на демо. Release пока без серверного URL и cleartext HTTP — это локальный debug-срез.
 
-Для доверенной LAN телеметрия может использовать `--host 0.0.0.0` и IP ПК в debug URL. Однако привязка/настройка push разрешены только через HTTPS или loopback/USB: plaintext LAN для credentials запрещён. Остальной API **без авторизации**, включая управление сценарием: не открывайте весь сервис в интернет или недоверенную сеть. Наличие защиты push endpoints не делает весь API защищённым.
+Не открывайте порт 8000 на роутере и не меняйте bind на `0.0.0.0`. Все чтения телеметрии и настройка push теперь требуют индивидуальный Bearer credential; разрешены HTTPS либо строгий loopback/USB. Plaintext LAN для credential запрещён. HTTP-управление симулятором и Swagger закрыты даже для привязанного телефона. Локальный оператор управляет сценарием через CLI, без административного секрета в APK.
+
+## Привязка API, независимо от уведомлений
+
+Из `server/site_simulator`, с той же `SITE_SIMULATOR_DB`, если она задана:
+
+```powershell
+& .venv/Scripts/python.exe -m agro_site.access code
+```
+
+Введите код в «Участок» → «Доступ к участку» → «Привязать телефон». Код действует 5 минут/одно применение; 10 неверных попыток в минуту блокируют подбор до конца окна, лимит хранится в SQLite. Не присылайте код/credential в чат и не записывайте в Git. Firebase, FID и разрешение на уведомления для этой операции **не нужны**. Уведомления включаются отдельным явным действием после привязки.
+
+Сервер сохраняет SHA-256, а не credential; выданный credential относится к одной зоне и устройству, действует до отзыва/повторной привязки, без автоматического срока истечения. Android хранит его отдельно от push opt-in в no-backup AES-GCM/Keystore файле, изолированном по URL/зоне. Смена адреса требует новой привязки и отдельного cache; чужой адрес не получает старый credential. HTTP redirects отключены. Отключение уведомлений не отзывает право чтения. Отзыв доступа отменяет ожидающие push и запрещает новые чтения; ранее сохранённые данные на телефоне не удаляются и показываются как предыдущие.
+
+```powershell
+& .venv/Scripts/python.exe -m agro_site.access devices
+& .venv/Scripts/python.exe -m agro_site.access revoke <installation_id>
+```
+
+После отзыва телефон обнаружит его при следующем запросе, сохранит исходные значения/время/график и предложит новый код. Уже переданное FCM сообщение отозвать нельзя. Старая привязка только FCM **не** становится доступом к API: при обновлении сервера такие подписки отключаются, требуется привязка в новой карточке. Совместимый старый CLI `agro_site.pairing --zone zone-1` теперь тоже выдаёт **код доступа к API**, а не код включения FCM.
+
+## Временный Cloudflare Quick Tunnel
+
+Домен у владельца пока отсутствует; R2 bucket остаётся только хранилищем моделей. Для теста без домена, после запуска защищённого сервера:
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate --protocol http2
+```
+
+Полученный `https://….trycloudflare.com` передайте сборке: `./gradlew.bat :androidApp:assembleDebug -PsiteApiBaseUrl=https://….trycloudflare.com`, затем `adb install -r ...`. URL не секрет, но pairing code и Bearer — секреты. `--allowed-mail` не подходит Android API-клиенту: требует интерактивный браузер. Uvicorn доверяет proxy headers **только** локальному cloudflared (`127.0.0.1`), не `*` и не произвольному LAN-прокси.
+
+Quick Tunnel не имеет гарантии доступности; hostname меняется при новом запуске cloudflared. Для постоянного hostname нужен отдельный домен на Cloudflare. 19.10.2026 после включения VPN владельцем на ПК созданы туннель и debug APK с HTTPS URL. Проверены внешние HTTPS/401/403/404 и отказ HTTP, включая поддельные proxy headers; обычный POCO F3 получил данные через мобильную LTE-сеть **без ADB reverse и без VPN на телефоне**. Реальная остановка backend → предыдущие значения/история → cold launch → восстановление прошла без изменения cache. VPN на ПК нужен текущей сети для доступа cloudflared; сервер и cloudflared должны оставаться запущенными. Автозапуск/постоянный hostname ещё не настроены. [Результаты и точка продолжения](../../docs/plans/current/verification-2026-10-19-cloudflare.md).
 
 ## API v1
 
-Swagger: `http://127.0.0.1:8000/docs`.
+Без авторизации доступны только GET `/health` и POST `/api/v1/access/pair` (короткий код вместо Bearer). Остальные запросы требуют `Authorization: Bearer <credential>`. Swagger/OpenAPI/Redoc отключены. Ответы — `Cache-Control: no-store`; это не запрещает приложению собственный изолированный SQLite-cache.
 
 - GET `/health`, `/api/v1/zones`.
 - GET `/api/v1/zones/zone-1/snapshot?hours=24`: согласованные текущие показания и история, используется Android.
@@ -38,9 +69,10 @@ Swagger: `http://127.0.0.1:8000/docs`.
 - Для недели: `/api/v1/zones/zone-1/snapshot?hours=168` или `/api/v1/zones/zone-1/history?hours=168`; `hours` от 1 до 168. Snapshot v1 дополнен `history_hours` и `history_bucket_seconds`; старые поля и default 24 сохранены. В Android есть выбор «24 часа» / «7 дней» для одной фиксированной зоны; шкала времени отражает реальные timestamps, пропущенные интервалы не соединяются линией. Полная неделя может ещё не накопиться.
 - GET `/api/v1/zones/zone-1/events?limit=50`: незавершённые эпизоды и восстановленные за 24 часа, лимит 1–100.
 - GET `/api/v1/event-rules`: действующие тестовые правила и их параметры.
-- GET/POST `/api/v1/simulator`: сценарий.
+- GET/POST `/api/v1/simulator`: закрыты (404); доступны лишь в явно включённых тестовых фикстурах, не в обычном запуске.
 - GET `/api/v1/push/status`: настроен ли серверный sender (не подтверждение доставки).
-- POST `/api/v1/push/pair`: `{code, installation_id, fid}`; одноразовый код выдают только локальным CLI.
+- POST `/api/v1/access/pair`: `{code, installation_id}`; одноразовый код выдаёт локальный CLI; ответ содержит индивидуальный credential и идентификаторы устройства/зоны/сервера.
+- POST `/api/v1/push/pair`: `{installation_id, fid}`, уже выданный Bearer; installation должен совпадать с авторизованным устройством. Дополнительный код не нужен.
 - PUT `/api/v1/push/registration`: `{fid}`, авторизация Bearer credential этой привязки.
 - DELETE `/api/v1/push/registration`: авторизация Bearer; отключение и отмена ожидающих отправок. Credential сохраняется на сервере для явного повторного включения.
 
@@ -54,7 +86,8 @@ Snapshot: `schema_version: 1`, `origin: "simulator"`, `zone`, `device`, `scenari
 ## Сценарии
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/simulator -ContentType application/json -Body '{"scenario":"hot_and_dry"}'
+# Из server/site_simulator; не HTTP API и не удалённая команда телефона.
+& .venv/Scripts/python.exe -m agro_site.access scenario hot_and_dry
 ```
 
 Доступны `normal`, `hot_and_dry`, `stale` (на 5 часов раньше), `not_installed`, `sensor_error`, `missing_data` (новых замеров нет, прежние устарели), `connection_error` (HTTP 503). Сценарий сохраняется в SQLite. После изменения обновите экран телефона; `normal` возвращает обычные замеры.
@@ -91,15 +124,15 @@ Android использует Firebase BoM **35.0.0**, Messaging **26.0.0** и In
 $env:GOOGLE_APPLICATION_CREDENTIALS = "$env:USERPROFILE\.agroai-secrets\firebase-admin.json"
 ```
 
-Замените имя файла на своё. Без переменной сервер продолжает измерения/историю, но pairing возвращает 503 и не расходует код. `/push/status` означает только создание sender, не проверку FCM-доставки/прав проекта.
+Замените имя файла на своё. Без переменной сервер продолжает измерения/историю и привязку API, но подключение push возвращает 503. `/push/status` означает только создание sender, не проверку FCM-доставки/прав проекта.
 
 В отдельном терминале **из `server/site_simulator`**, с той же `SITE_SIMULATOR_DB`, если она задана:
 
 ```powershell
-& .venv/Scripts/python.exe -m agro_site.pairing --zone zone-1
+& .venv/Scripts/python.exe -m agro_site.access code
 ```
 
-CLI выдаёт 8-символьный случайный код на 5 минут/одно применение. В Android «Участок» → карточка FCM → код → «Включить уведомления». Android 13+ спросит разрешение только после нажатия; для окончательного отказа следующее явное действие открывает настройки уведомлений. Начальная проверка permission **не** включает FCM. Нужен `adb reverse` для настройки через USB, но не для получения уже отправленных FCM-сообщений. Для открытия свежей REST-истории по нажатию на уведомление API должен быть доступен отдельно.
+CLI выдаёт код доступа к участку: сначала карточка «Доступ к участку» → «Привязать телефон», затем отдельная карточка FCM → «Включить уведомления» без второго кода. Android 13+ спросит разрешение только после нажатия; для окончательного отказа следующее явное действие открывает настройки уведомлений. Начальная проверка permission **не** включает FCM. Нужен `adb reverse` для настройки через USB, но не для получения уже отправленных FCM-сообщений. Для открытия свежей REST-истории по нажатию на уведомление API должен быть доступен отдельно.
 
 Сервер хранит только SHA-256 кода/Bearer credential, привязку к зоне и FID; 10 неверных попыток за минуту блокируют pairing на остаток окна, лимит переживает restart. Android сохраняет credential в no-backup файле с AES-GCM и неэкспортируемым Android Keystore ключом, отдельно по URL/зоне. Постоянный `site_id` SQLite дополнительно изолирует push от другой установки сервера с таким же `zone-1`. Переустановка/утрата ключа требует нового кода; повторная привязка того же FID отменяет предыдущую подписку.
 

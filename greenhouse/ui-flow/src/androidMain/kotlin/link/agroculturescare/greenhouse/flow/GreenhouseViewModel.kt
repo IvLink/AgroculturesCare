@@ -20,18 +20,22 @@ import link.agroculturescare.greenhouse.model.MeasurementOrigin
 import link.agroculturescare.greenhouse.model.GreenhousePushUseCases
 import link.agroculturescare.greenhouse.model.GreenhouseHistoryPeriod
 import link.agroculturescare.greenhouse.model.LoadGreenhouseParams
+import link.agroculturescare.greenhouse.model.SiteAccessUseCases
 import kotlin.coroutines.coroutineContext
 
 class GreenhouseViewModel(
     private val useCases: GreenhouseUseCases,
     private val uiMapper: GreenhouseUiMapper,
     private val saved: SavedStateHandle,
-    measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
+    private val measurementOrigin: MeasurementOrigin = MeasurementOrigin.DEMO,
     private val pushUseCases: GreenhousePushUseCases? = null,
     private val pushUiMapper: PushUiMapper = PushUiMapperImpl(),
+    private val accessUseCases: SiteAccessUseCases? = null,
+    private val accessUiMapper: SiteAccessUiMapper = SiteAccessUiMapperImpl(),
 ) : ViewModel() {
     val state = MutableStateFlow(GreenhouseViewState(
         measurementOrigin = measurementOrigin,
+        hasAccessEnrollment = accessUseCases != null,
         historyPeriod = GreenhouseHistoryPeriod.entries.firstOrNull { it.name == saved.get<String>(PERIOD_KEY) }
             ?: GreenhouseHistoryPeriod.DAY,
         scenario = GreenhouseScenario.entries.firstOrNull { it.name == saved.get<String>(SCENARIO_KEY) }
@@ -43,10 +47,14 @@ class GreenhouseViewModel(
     private var locationJob: Job? = null
     private var refreshJob: Job? = null
     private val push = GreenhousePushDelegate(state, viewModelScope, pushUseCases, pushUiMapper)
+    private val access = GreenhouseAccessDelegate(state, viewModelScope, accessUseCases, accessUiMapper) {
+        refresh(restart = true)
+        push.onStatusRefresh()
+    }
     init { onRefresh(); push.onStatusRefresh() }
     fun onBeginPushPermission() = push.onBeginPermissionRequest()
     fun onPushPermission(granted: Boolean) = push.onPermissionResult(granted)
-    fun onPushStatusRefresh() = push.onStatusRefresh()
+    fun onPushStatusRefresh() { push.onStatusRefresh(); access.onStatusRefresh() }
     fun onNotificationRequested() {
         state.update { it.copy(notificationRefreshPending = true) }
         drainNotificationRefresh()
@@ -64,6 +72,8 @@ class GreenhouseViewModel(
             GreenhouseUIEvent.OnRequestLocation -> Unit // Runtime permission is owned by the EntryPoint.
             GreenhouseUIEvent.OnEnablePush -> Unit // Root permission launcher is owned by the EntryPoint.
             GreenhouseUIEvent.OnDisablePush -> push.onDisable()
+            GreenhouseUIEvent.OnPairSite -> access.onPair()
+            is GreenhouseUIEvent.OnAccessCodeChanged -> access.onCodeChanged(event.code)
             is GreenhouseUIEvent.OnPairingCodeChanged -> push.onCodeChanged(event.code)
             is GreenhouseUIEvent.OnHistoryPeriodSelected -> {
                 if (state.value.isLoading || event.period == state.value.historyPeriod) return
@@ -116,6 +126,7 @@ class GreenhouseViewModel(
 
     fun onRefresh() {
         push.onStatusRefresh()
+        access.onStatusRefresh()
         refresh(restart = false)
     }
 
@@ -149,7 +160,7 @@ class GreenhouseViewModel(
                 state.update { it.withLoadFailure(failure, uiMapper) }
                 restoreVisiblePeriod()
             }
-            finally { drainNotificationRefresh() }
+            finally { access.onStatusRefresh(); drainNotificationRefresh() }
         }
     }
 

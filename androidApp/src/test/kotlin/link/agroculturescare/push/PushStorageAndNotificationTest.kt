@@ -28,7 +28,8 @@ internal class PushStorageAndNotificationTest {
     }
     private val payload = mapOf("version" to "1", "zone_id" to "zone-1", "site_id" to binding.siteId,
         "event_id" to "465878b9-4681-4499-a3fa-58191f6c008d", "phase" to "active", "rule" to "overheat",
-        "event_time" to "2026-10-12T12:00:00Z")
+        // Receipt pruning uses wall-clock age; an October 12 literal expires after October 19.
+        "event_time" to kotlin.time.Instant.fromEpochMilliseconds(System.currentTimeMillis()).toString())
 
     @Test
     fun `when atomic file is replaced then completed bytes are current`() {

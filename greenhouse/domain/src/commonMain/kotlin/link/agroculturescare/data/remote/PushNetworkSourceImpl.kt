@@ -11,8 +11,10 @@ import kotlinx.serialization.json.*
 import link.agroculturescare.core.error.*
 import link.agroculturescare.greenhouse.model.*
 import link.agroculturescare.mapper.toDomain
+import link.agroculturescare.domain.SiteAccessCredentialProvider
 
-class PushNetworkSourceImpl(private val client: HttpClient, private val config: SiteApiConfig) : PushNetworkSource {
+class PushNetworkSourceImpl(private val client: HttpClient, private val config: SiteApiConfig,
+    private val access: SiteAccessCredentialProvider? = null) : PushNetworkSource {
     private val json = Json { ignoreUnknownKeys = true }
     init {
         val url = Url(config.baseUrl)
@@ -25,7 +27,7 @@ class PushNetworkSourceImpl(private val client: HttpClient, private val config: 
         return try { json.decodeFromString<PushPairResponse>(body).toDomain(installationId, config.zoneId) }
         catch (failure: Exception) {
             failure.rethrowIfUnrecoverable()
-            throw BusinessException.WarningException(failure, key = ErrorKeys.INVALID_RESPONSE)
+            throw BusinessException.WarningException(null, key = ErrorKeys.INVALID_RESPONSE)
         }
     }
     override suspend fun register(credential: String, fid: String) { acknowledge(call("registration", HttpMethod.Put, buildJsonObject { put("fid", fid) }, credential)) }
@@ -34,26 +36,31 @@ class PushNetworkSourceImpl(private val client: HttpClient, private val config: 
         try { require(json.parseToJsonElement(body).jsonObject["ok"]?.jsonPrimitive?.booleanOrNull == true) }
         catch (failure: Exception) {
             failure.rethrowIfUnrecoverable()
-            throw BusinessException.WarningException(failure, key = ErrorKeys.INVALID_RESPONSE)
+            throw BusinessException.WarningException(null, key = ErrorKeys.INVALID_RESPONSE)
         }
     }
     private suspend fun call(path: String, method: HttpMethod, payload: JsonObject? = null, credential: String? = null): String {
+        val authenticated = access?.credential() ?: credential
         val response = try {
             client.request("${config.baseUrl.trimEnd('/')}/api/v1/push/$path") {
                 this.method = method
                 expectSuccess = false
-                credential?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                authenticated?.let { header(HttpHeaders.Authorization, "Bearer $it") }
                 if (payload != null) { contentType(ContentType.Application.Json); setBody(payload.toString()) }
             }
         } catch (failure: Exception) {
             failure.rethrowIfUnrecoverable()
-            throw BusinessException.WarningException(failure, key = ErrorKeys.CONNECTION)
+            throw BusinessException.WarningException(null, key = ErrorKeys.CONNECTION)
         }
         val body = try { response.bodyAsText() } catch (failure: Exception) {
             failure.rethrowIfUnrecoverable()
-            throw BusinessException.WarningException(failure, key = ErrorKeys.CONNECTION)
+            throw BusinessException.WarningException(null, key = ErrorKeys.CONNECTION)
         }
         if (!response.status.isSuccess()) {
+            if (response.status.value == 401 && access != null && authenticated != null) {
+                access.rejected(authenticated)
+                throw BusinessException.WarningException(null, key = PushErrorKeys.INVALID_BINDING)
+            }
             val code = try { json.parseToJsonElement(body).jsonObject["detail"]?.jsonObject?.get("code")?.jsonPrimitive?.content }
                 catch (failure: Exception) { failure.rethrowIfUnrecoverable(); null }
             val key = when (code) {

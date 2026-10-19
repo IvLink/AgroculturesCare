@@ -7,6 +7,24 @@ import kotlin.test.*
 
 internal class EnablePushUseCaseTest {
     @Test
+    fun `when API access is paired then explicit push optin uses no additional pairing code`() = runTest {
+        val f = PushContractFixture()
+        val access = SiteAccessFixture().apply { binding = initial }
+        val enable = EnablePushUseCase(f.local, f.remote, f.registration, f.operations, f.availability,
+            f.scheduler, f.status, f.context, f.resolver, access)
+        assertEquals(PushStatus(true,true,true,true,false), enable.execute("").getOrThrow())
+        assertEquals(listOf("fid", "identity", "pair::qa-installation:qa-fresh-fid", "save:true:false", "auto:true", "schedule"), f.calls)
+    }
+    @Test
+    fun `when API access is absent then even legacy binding cannot reenable push`() = runTest {
+        val f = PushContractFixture().apply { binding = initial }
+        val enable = EnablePushUseCase(f.local, f.remote, f.registration, f.operations, f.availability,
+            f.scheduler, f.status, f.context, f.resolver, SiteAccessFixture())
+        assertEquals(SiteAccessErrorKeys.REQUIRED, assertIs<BusinessException>(enable.execute("ABCD2345").exceptionOrNull()).key)
+        assertEquals(emptyList(), f.calls)
+        assertEquals(f.initial, f.binding)
+    }
+    @Test
     fun `when code has case and spaces then normalized pair enables only after ack`() = runTest {
         val f = PushContractFixture()
         assertEquals(PushStatus(true,true,true,true,false), f.enable.execute("  abcd2345  ").getOrThrow())

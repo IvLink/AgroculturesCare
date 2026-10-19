@@ -15,9 +15,14 @@ from .store import TelemetryStore
 from .push_store import PushStore
 from .push_delivery import FcmSender, PushDelivery
 from .push_routes import push_router
+from .access_store import SiteAccessStore
+from .access_routes import access_router, install_access_guard
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 
-def create_app(database: Path | None = None, interval: float = 5.0, clock=None, push_sender=None) -> FastAPI:
+def create_app(database: Path | None = None, interval: float = 5.0, clock=None, push_sender=None,
+               allow_simulator_control=False) -> FastAPI:
     if interval <= 0:
         raise ValueError("Sampling interval must be positive")
     clock = clock or (lambda: datetime.now(timezone.utc))
@@ -37,6 +42,8 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
     async def lifespan(application: FastAPI):
         store = TelemetryStore(database)
         application.state.store = store
+        application.state.access_store = SiteAccessStore(store)
+        application.state.access_store.disable_unenrolled_push()
         sender = push_sender
         if sender is None and os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"):
             try:
@@ -83,8 +90,16 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
                 if sender is not None and hasattr(sender, "close"):
                     sender.close()
 
-    application = FastAPI(title="AgroAI site simulator", version="1.0", lifespan=lifespan)
+    application = FastAPI(title="AgroAI site simulator", version="1.0", lifespan=lifespan,
+                          docs_url=None, redoc_url=None, openapi_url=None)
+    install_access_guard(application, allow_simulator_control)
+    application.include_router(access_router(clock))
     application.include_router(push_router(clock))
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error(request, error):
+        # Pydantic's default includes input values; pairing codes must not be echoed into errors.
+        return JSONResponse({"detail": [{"loc": item["loc"], "type": item["type"]} for item in error.errors()]}, status_code=422)
 
     @application.get("/health")
     def health():

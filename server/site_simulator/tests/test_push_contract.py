@@ -1,10 +1,9 @@
 from datetime import datetime, timedelta, timezone
 import re
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from auth_support import AuthorizedTestClient, guarded_push_app
 from agro_site.models import Reading
-from agro_site.push_routes import push_router
 from agro_site.push_store import PushStore, PushError
 from agro_site.store import TelemetryStore
 
@@ -56,26 +55,30 @@ def test_repair_revokes_old_credential_and_optout_allows_authenticated_reenable(
     assert rows(push, "SELECT zone_id,enabled,fid FROM push_devices") == [("zone-1", 1, NEW_FID)]
 
 @pytest.mark.parametrize("change", [{"code": "12345678"}, {"installation_id": "not-uuid"}, {"fid": "short"}])
-def test_router_rejects_malformed_body_without_consuming_code(push, change):
-    app = FastAPI(); app.include_router(push_router(lambda: BASE))
-    app.state.push_store, app.state.push_sender = push, object()
-    body = dict(code=push.create_code("zone-1", BASE), installation_id=IID, fid=FID)
-    with TestClient(app, base_url="https://testserver") as client:
+def test_router_rejects_malformed_body_without_registering(push, change):
+    app = guarded_push_app(push, object())
+    body = dict(code="", installation_id=IID, fid=FID)
+    with AuthorizedTestClient(app) as client:
         assert client.post("/api/v1/push/pair", json=body | change).status_code == 422
+        assert rows(push, "SELECT installation_id FROM push_devices") == []
         assert client.post("/api/v1/push/pair", json=body).status_code == 200
 
 def test_router_transport_and_unconfigured_guards_preserve_code(push):
-    app = FastAPI(); app.include_router(push_router(lambda: BASE))
-    app.state.push_store, app.state.push_sender = push, None
-    body = dict(code=push.create_code("zone-1", BASE), installation_id=IID, fid=FID)
+    app = guarded_push_app(push, None)
+    access = app.state.access_store
+    bootstrap = dict(code=access.create_code("zone-1", BASE), installation_id=IID)
+    body = dict(installation_id=IID, fid=FID)
     with TestClient(app, base_url="http://testserver") as client:
-        response = client.post("/api/v1/push/pair", json=body)
+        response = client.post("/api/v1/access/pair", json=bootstrap)
         assert (response.status_code, response.json()) == (403, {"detail": {"code": "secure_transport_required"}})
     with TestClient(app, base_url="https://testserver") as client:
-        response = client.post("/api/v1/push/pair", json=body)
+        paired = client.post("/api/v1/access/pair", json=bootstrap)
+        assert paired.status_code == 200
+        headers = {"Authorization": f"Bearer {paired.json()['credential']}"}
+        response = client.post("/api/v1/push/pair", json=body, headers=headers)
         assert (response.status_code, response.json()) == (503, {"detail": {"code": "push_not_configured"}})
         app.state.push_sender = object()
-        assert client.post("/api/v1/push/pair", json=body).status_code == 200
+        assert client.post("/api/v1/push/pair", json=body, headers=headers).status_code == 200
         assert client.put("/api/v1/push/registration", json={"fid": NEW_FID}).status_code == 401
         assert client.delete("/api/v1/push/registration", headers={"Authorization": "Bearer wrong"}).status_code == 401
 

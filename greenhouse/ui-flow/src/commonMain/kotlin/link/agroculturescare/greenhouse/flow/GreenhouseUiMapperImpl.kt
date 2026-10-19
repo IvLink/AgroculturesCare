@@ -8,6 +8,7 @@ import link.agroculturescare.greenhouse.model.WeatherDataSource
 import link.agroculturescare.greenhouse.model.TelemetryFailure
 import link.agroculturescare.core.error.BusinessException
 import link.agroculturescare.core.error.ErrorKeys
+import link.agroculturescare.greenhouse.model.SiteAccessErrorKeys
 import kotlin.math.round
 import kotlin.math.abs
 import kotlin.time.Instant
@@ -55,6 +56,7 @@ class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSy
         ErrorKeys.TIMEOUT -> GreenhouseUIError.TIMEOUT
         ErrorKeys.SERVICE, ErrorKeys.REQUEST_REJECTED -> GreenhouseUIError.SERVER_FAILED
         ErrorKeys.INVALID_RESPONSE -> GreenhouseUIError.INVALID_RESPONSE
+        SiteAccessErrorKeys.REQUIRED -> GreenhouseUIError.ACCESS_REQUIRED
         else -> GreenhouseUIError.LOAD_FAILED
     }
 
@@ -65,6 +67,7 @@ class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSy
         TelemetryFailure.SERVICE -> GreenhouseUIError.SERVER_FAILED
         TelemetryFailure.INVALID_RESPONSE -> GreenhouseUIError.INVALID_RESPONSE
         TelemetryFailure.UNKNOWN -> GreenhouseUIError.LOAD_FAILED
+        TelemetryFailure.ACCESS_REQUIRED -> GreenhouseUIError.ACCESS_REQUIRED
     }
     private fun Double.coordinate(): String {
         val scaled = round(this * 100_000).toLong()

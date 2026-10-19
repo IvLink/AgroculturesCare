@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 import pytest
-from fastapi.testclient import TestClient
+from auth_support import AuthorizedTestClient as TestClient
 from agro_site.app import create_app
 from agro_site.event_rules import TEST_RULES
 from agro_site.models import Reading
@@ -271,7 +271,8 @@ def test_invalid_percent_cannot_recover_an_active_dry_soil_episode(store, bad):
 
 def test_api_rules_events_missing_outage_and_gets_not_evidence(tmp_path):
     clock = [BASE]
-    app = create_app(tmp_path / "api.sqlite3", interval=3600, clock=lambda: clock[0])
+    app = create_app(tmp_path / "api.sqlite3", interval=3600, clock=lambda: clock[0],
+                     push_sender=object(), allow_simulator_control=True)
     with TestClient(app) as client:
         store = app.state.store
         rules = client.get("/api/v1/event-rules").json()
@@ -286,7 +287,7 @@ def test_api_rules_events_missing_outage_and_gets_not_evidence(tmp_path):
         event, = client.get("/api/v1/zones/zone-1/events").json()
         assert event["state"] == "active" and event["recovered_at"] is None
         assert client.get("/api/v1/zones/zone-1/snapshot").json()["events"] == [event]
-        assert client.get("/api/v1/zones/wrong/events").status_code == 404
+        assert client.get("/api/v1/zones/wrong/events").status_code == 403
         for limit in (0, 101, "bad", "1.5"):
             assert client.get(f"/api/v1/zones/zone-1/events?limit={limit}").status_code == 422
         client.post("/api/v1/simulator", json={"scenario": "missing_data"})

@@ -50,6 +50,7 @@ internal class GreenhouseUiMapperImplTest {
             TelemetryFailure.SERVICE to GreenhouseUIError.SERVER_FAILED,
             TelemetryFailure.INVALID_RESPONSE to GreenhouseUIError.INVALID_RESPONSE,
             TelemetryFailure.UNKNOWN to GreenhouseUIError.LOAD_FAILED,
+            TelemetryFailure.ACCESS_REQUIRED to GreenhouseUIError.ACCESS_REQUIRED,
         )
         assertEquals(TelemetryFailure.entries.toSet(), expected.keys)
         expected.forEach { (failure, uiError) -> assertEquals(uiError, mapper.mapTelemetryError(failure), failure.name) }

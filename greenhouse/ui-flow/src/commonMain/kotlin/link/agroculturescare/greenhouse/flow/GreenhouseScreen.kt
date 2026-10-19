@@ -81,6 +81,7 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
             }
         }
         if (origin == MeasurementOrigin.DEMO) item { ScenarioControls(state.scenario, state.isLoading, onAction) }
+        if (state.hasAccessEnrollment) item { SiteAccessCard(state, onAction) }
         if (state.pushStatus != null) item { PushCard(state, onAction) }
         // Scenario controls remain reachable so a failed demo source can be replaced/retried.
         state.blockingError?.let {

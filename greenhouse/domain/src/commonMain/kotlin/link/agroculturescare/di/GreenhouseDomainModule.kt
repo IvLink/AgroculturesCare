@@ -13,6 +13,7 @@ import link.agroculturescare.data.repository.GreenhouseHistoryRepository
 import link.agroculturescare.data.repository.GreenhouseSnapshotRepository
 import link.agroculturescare.domain.GreenhouseSnapshotCacheKeyProvider
 import link.agroculturescare.domain.GreenhouseClockProvider
+import link.agroculturescare.domain.SiteAccessCredentialProvider
 import link.agroculturescare.domain.CurrentWeatherLocationProvider
 import link.agroculturescare.domain.usecase.ResolveWeatherLocationUseCase
 import link.agroculturescare.domain.GreenhouseUseCasesImpl
@@ -30,7 +31,7 @@ val greenhouseDomainModule = module {
     factory { ResolveWeatherLocationUseCase(get(), get(), Dispatchers.Default, DefaultExceptionsResolver()) }
     factory<GreenhouseSource> {
         val config = getOrNull<SiteApiConfig>()
-        if (config?.isConfigured == true) SiteNetworkSourceImpl(get(named<SiteNetworkSourceImpl>()), config, get())
+        if (config?.isConfigured == true) SiteNetworkSourceImpl(get(named<SiteNetworkSourceImpl>()), config, get(), getOrNull<SiteAccessCredentialProvider>())
         else MockedGreenhouseSource(get())
     }
     factoryOf(::GreenhouseRepository)

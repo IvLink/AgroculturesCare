@@ -5,6 +5,7 @@ import link.agroculturescare.core.error.ErrorKeys
 import link.agroculturescare.core.error.rethrowIfUnrecoverable
 import link.agroculturescare.greenhouse.model.PushErrorKeys
 import link.agroculturescare.greenhouse.model.PushStatus
+import link.agroculturescare.greenhouse.model.SiteAccessErrorKeys
 
 class PushUiMapperImpl : PushUiMapper {
     override fun map(status: PushStatus) = PushUIState(status.supported, status.paired, status.enabled, status.permissionGranted, status.syncPending)
@@ -14,6 +15,7 @@ class PushUiMapperImpl : PushUiMapper {
         PushErrorKeys.PAIRING_CODE -> PushUIError.PAIRING_CODE
         PushErrorKeys.RATE_LIMIT -> PushUIError.RATE_LIMIT
         PushErrorKeys.INVALID_BINDING -> PushUIError.INVALID_BINDING
+        SiteAccessErrorKeys.REQUIRED -> PushUIError.INVALID_BINDING
         PushErrorKeys.NOT_CONFIGURED -> PushUIError.SERVER_NOT_CONFIGURED
         PushErrorKeys.FIREBASE -> PushUIError.FIREBASE
         ErrorKeys.CONNECTION, ErrorKeys.TIMEOUT -> PushUIError.CONNECTION
