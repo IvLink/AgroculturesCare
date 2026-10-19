@@ -140,7 +140,18 @@ def test_main_wires_the_selected_pins_and_usb_loop_with_host_fakes(hardware, mon
         calls.append(('onewire',pin)); return 'wire'
     def ds_factory(wire):
         assert wire=='wire'; return ds
-    machine=SimpleNamespace(Pin=lambda n:n,I2C=i2c_factory,ADC=adc_factory,unique_id=lambda:bytes.fromhex(BOARD))
+    fed=[]
+    def wdt_factory(*,timeout):
+        calls.append(('wdt',timeout))
+        return SimpleNamespace(feed=lambda:fed.append(clock.ticks_ms()))
+    def pin_factory(number,*args):
+        if number==15:
+            assert args==(0,1)
+            calls.append(('maintenance',15))
+            return SimpleNamespace(value=lambda:1)
+        return number
+    pin_factory.IN, pin_factory.PULL_UP = 0,1
+    machine=SimpleNamespace(Pin=pin_factory,I2C=i2c_factory,ADC=adc_factory,WDT=wdt_factory,unique_id=lambda:bytes.fromhex(BOARD))
     monkeypatch.setitem(sys.modules,'machine',machine)
     monkeypatch.setitem(sys.modules,'onewire',SimpleNamespace(OneWire=wire_factory,OneWireError=OSError))
     monkeypatch.setitem(sys.modules,'ds18x20',SimpleNamespace(DS18X20=ds_factory))
@@ -156,10 +167,12 @@ def test_main_wires_the_selected_pins_and_usb_loop_with_host_fakes(hardware, mon
             return [(0,1)]
     module.sys=SimpleNamespace(stdin=stdin,stdout=stdout)
     module.select=SimpleNamespace(poll=Poll,POLLIN=1)
-    module.time=SimpleNamespace(sleep_ms=clock.sleep_ms,ticks_ms=lambda:4000)
+    module.time=SimpleNamespace(sleep_ms=clock.sleep_ms,ticks_ms=clock.ticks_ms,ticks_diff=clock.ticks_diff)
     module.os=SimpleNamespace(urandom=lambda n:bytes.fromhex(BOOT))
     with pytest.raises(KeyboardInterrupt): module.run()
-    assert calls==[('i2c',0,{'sda':0,'scl':1,'freq':100000}),('adc',26),('onewire',2)]
+    assert calls==[('maintenance',15),('wdt',8000),('i2c',0,{'sda':0,'scl':1,'freq':100000,'timeout':50000}),('adc',26),('onewire',2)]
+    assert len(fed)==len(stdin.getvalue())
+    assert fed[-1]>=766
     assert parse_sample(stdout.getvalue().encode().strip(),NONCE,BOARD).sequence==0
 
 

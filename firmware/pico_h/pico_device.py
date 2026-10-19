@@ -34,7 +34,7 @@ class Device:
             return None
         # Sample AFTER receiving this challenge. No autonomous telemetry queue or old sample cache.
         readings = self.sensors.sample()
-        result = {"protocol": "agro-pico", "version": 1, "type": "sample", "firmware": "0.1.0",
+        result = {"protocol": "agro-pico", "version": 1, "type": "sample", "firmware": "0.2.0",
                   "request_id": nonce, "board_id": self.board_id, "boot_id": self.boot_id,
                   "sequence": self.sequence, "ticks_ms": self.ticks_ms(), "readings": readings}
         self.sequence += 1

@@ -31,6 +31,16 @@ class Clock:
     def sleep_ms(self, ms):
         self.seconds += ms / 1000
 
+    def sleep_us(self, us):
+        self.seconds += us / 1000000
+
+    def ticks_ms(self):
+        return round(self.seconds * 1000) % (2**30)
+
+    @staticmethod
+    def ticks_diff(new, old):
+        return ((new - old + 2**29) % (2**30)) - 2**29
+
 
 class I2C:
     def __init__(self):
@@ -40,6 +50,7 @@ class I2C:
 
     def writeto(self, address, payload):
         self.calls.append(("write", address, payload))
+        return len(payload)
 
     def readfrom(self, address, count):
         self.calls.append(("read", address, count))
