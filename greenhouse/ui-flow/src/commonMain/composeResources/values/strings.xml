@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="greenhouse_device_events_hint">Правила заданы оператором сервера для этой платы. Они не подтверждают агрономическую точность; ошибка датчика не считается нормой, а отсутствие USB-кадров — отдельное событие.</string>
+    <string name="greenhouse_usb_event_title">Нет свежих данных Pico/USB</string>
+    <string name="greenhouse_usb_event_hint">Подтверждение отсутствия кадров: %1$s с после таймаута. Восстановление: %2$s с новых непрерывных кадров. Это состояние связи, не замер датчика.</string>
     <string name="greenhouse_device_source">Датчики Pico H · USB</string>
     <string name="greenhouse_fixture_source">ТЕСТОВЫЕ КАДРЫ PICO · не реальные датчики</string>
     <string name="greenhouse_device_hint">Измерения Pico передаются по USB на сервер участка. Время — приём свежего замера сервером, не часы Pico.</string>

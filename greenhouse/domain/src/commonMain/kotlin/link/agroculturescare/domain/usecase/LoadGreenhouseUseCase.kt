@@ -47,7 +47,7 @@ class LoadGreenhouseUseCase(
                 readings = (cached ?: snapshot).readings.map { if (it.status == SensorStatus.CURRENT) it.copy(status = SensorStatus.STALE) else it },
                 history = historyFor(cached?.history ?: emptyList(), param.historyPeriod, now),
                 historyPeriod = param.historyPeriod, historyWindowEnd = now, connectionStatus = SiteConnectionStatus.WAITING,
-                isPreviousMeasurement = cached != null, eventsConfigured = false, serverEvents = emptyList(), weather = null)
+                isPreviousMeasurement = cached != null, eventsConfigured = snapshot.eventsConfigured, serverEvents = snapshot.serverEvents, weather = null)
         }
         val readings = snapshot.readings.map { reading ->
             val measuredAt = reading.measuredAt

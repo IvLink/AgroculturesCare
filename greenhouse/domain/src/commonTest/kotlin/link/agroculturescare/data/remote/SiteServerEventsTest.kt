@@ -79,7 +79,8 @@ internal class SiteServerEventsTest {
             air.copy(startedAt = "2026-10-12T11:58:11Z"), air.copy(lastMeasuredAt = "2026-10-12T11:58:39Z"),
             air.copy(lastMeasuredAt = "2026-10-12T12:00:00.000000001Z"), air.copy(startedAt = "2026-10-12T11:58:10"),
             air.copy(activatedAt = "2026-10-12T14:58:40+03:00"), air.copy(activationSeconds = 0), air.copy(recoverySeconds = -1),
-            air.copy(recoveryThreshold = air.threshold), air.copy(recoveryThreshold = air.threshold + 1)).forEach { invalid(it) }
+            air.copy(recoveryThreshold = air.threshold), air.copy(recoveryThreshold = requireNotNull(air.threshold) + 1),
+            air.copy(threshold = null), air.copy(lastValue = null), air.copy(recoveryThreshold = null)).forEach { invalid(it) }
     }
 
     @Test

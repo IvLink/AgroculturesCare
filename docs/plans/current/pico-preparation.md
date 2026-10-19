@@ -68,16 +68,16 @@ Pi измеряет request/response по monotonic clock; допустимый 
 - Перед DDL проверяются application ID, версия и source mode; чужая SQLite и смешение fixture/hardware отвергаются. Frame/high-water sequence записываются одной транзакцией; rollback не продвигает dedup.
 - Raw frames — 7 дней, durable sequence ledger — переживает reopen/очистку старых frames. Latest timestamp меняется только при принятом новом frame, не при GET/retry/reconnect.
 - `--check-fixture` проверяет только формат и **не открывает** serial/SQLite; `freshness_verified=false`. Тестовые транспорты/БД находятся только в tests/tmp, не запускаются в рабочем сервере. Автоматического fixture fallback нет.
-- Ни приёмник, ни firmware не отправляют push. Существующие тестовые FCM thresholds симулятора не переносим на некалиброванные физические значения автоматически.
+- Ни приёмник, ни firmware не отправляют push. Существующие тестовые FCM thresholds симулятора не переносим на некалиброванные физические значения автоматически. Подготовлена отдельная [операторская policy DEVICE](../../../server/site_simulator/DEVICE_EVENTS.md), без неё события и DEVICE FCM выключены; fixture никогда не отправляет FCM.
 - API читает acquisition через `mode=ro`, повторно валидирует frames и хранит cursor/данные атомарно в отдельной source/board/archive-pinned БД. Замена archive требует осознанного нового API-хранилища; автоматического смешивания нет.
-- Android фиксирует source/board в build config, проверяет origin/device каждого ответа, разделяет credential/cache keys и SQLite-файлы (`greenhouse-fixture-…`, `greenhouse-device-…`). Fixture крупно помечена как искусственная. Для `device`/`fixture` нет simulator alarm rules и FCM до отдельной настройки порогов.
+- Android фиксирует source/board в build config, проверяет origin/device каждого ответа, разделяет credential/cache keys и SQLite-файлы (`greenhouse-fixture-…`, `greenhouse-device-…`). Fixture крупно помечена как искусственная. Для `device`/`fixture` нет автоматического наследования simulator alarm rules; FCM только на `device` с явной policy/server/phone opt-in.
 
 ## 5. После покупки и следующий программный срез
 
 1. Зафиксировать stable MicroPython UF2/version, проверить imports/USB stdin/stdout, board ID и первый опрос на коротком USB без датчиков: ошибки явные, не fabricated values.
 2. Подключить по одному SHT35/DS18B20/SEN0308, проверить адрес/ROM/CRC, датчиковые диапазоны и сравнение с контрольным термометром. Зафиксировать реальные raw и опоры почвы.
 3. Проверить всю цепочку 5+2 м, питание/перезапуски, unplug/replug, Pico/Pi reboot, зависшую I2C/OneWire шину, длительную работу. Watchdog/bus recovery ещё не реализованы/не проверены. Сначала вернуть надёжность железа, потом считать установку готовой.
-4. Адаптер и raw/uncalibrated UI подготовлены программно; следующий этап — проверка всей цепочки с реальными датчиками и настройка проверенных порогов DEVICE/событий/FCM. Публичного endpoint произвольной загрузки frames нет.
+4. Адаптер/raw UI зафиксированы в `c9a0dc4`; программно подготовлены отдельные DEVICE-пороги/USB-watchdog/outbox/FCM. Следующий этап — проверка всей цепочки с реальными датчиками, выбор собственных опор/порогов и настоящие DEVICE-уведомления. Публичного endpoint произвольной загрузки frames нет.
 5. Перенести сервисы на Pi, проверить OS time sync, systemd/ограниченные права по [подготовленным шаблонам](../../../deploy/raspberry-pi/README.md), затем постоянный Cloudflare hostname при наличии домена. Runtime Pi/systemd не проверен текущими fake-тестами.
 
 ## Первичные источники

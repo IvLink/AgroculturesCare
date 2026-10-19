@@ -43,6 +43,18 @@ internal class LoadGreenhouseDeviceUseCaseTest {
         assertTrue(result.readings.all { it.value==null && it.measuredAt==null })
         assertEquals(0,stores); assertNull(cached)
     }
+    @Test fun `when waiting server confirms USB alarm then fresh episode survives independently of cached readings`()=runTest {
+        val usb=ServerGreenhouseEvent("usb-id","zone-1","pico-test","pico-test-usb",null,null,
+            GreenhouseEvent.USB_DISCONNECTED,ServerEventStatus.ACTIVE,at,at,null,at,null,
+            ServerEventDataQuality.CURRENT,null,null,30,15)
+        frame=frame.copy(readings=readings.map { it.copy(value=null,measuredAt=null,status=SensorStatus.WAITING,raw=null) },
+            history=emptyList(),connectionStatus=SiteConnectionStatus.WAITING,eventsConfigured=true,serverEvents=listOf(usb))
+        val result=useCase.execute(params).getOrThrow()
+        assertEquals(listOf(usb),result.serverEvents)
+        assertTrue(result.eventsConfigured)
+        assertEquals(SiteConnectionStatus.WAITING,result.connectionStatus)
+        assertEquals(0,stores)
+    }
     @Test fun `when waiting after real frame then prior values raw and history survive without a cache write`()=runTest {
         useCase.execute(params).getOrThrow()
         val before=cached

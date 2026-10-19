@@ -18,4 +18,8 @@ Android debug build: `-PsiteSource=device -PsiteBoardId=YOUR_BOARD_ID_HEX -Psite
 
 The API binds loopback only. Put authenticated HTTPS Cloudflare in front; do not open router ports or trust proxy headers from `*`. No Cloudflare autostart unit is provided for an ephemeral Quick Tunnel: a stable hostname/domain and proper tunnel lifecycle must be configured separately.
 
-Device/fixture thresholds are deliberately **not** the simulator's test rules. Event evaluation/FCM are disabled for them until a separate verified configuration is implemented, and the app states that explicitly. Hardware, time sync, systemd sandbox permissions and runtime startup have not been verified on a Pi yet; these are preparation templates, not deployment evidence.
+Device/fixture thresholds are deliberately **not** the simulator's test rules. Without `SITE_DEVICE_POLICY`, event evaluation/FCM stay disabled. For explicit rules, see [operator policy](../../server/site_simulator/DEVICE_EVENTS.md). `device-policy.example.json` enables only a USB availability watchdog, with push off and a board placeholder that must be replaced; it contains **no** agricultural thresholds or calibration defaults.
+
+Optional FCM: after policy validation, set `push_enabled=true`, configure Firebase and install `agro-site-push.conf.example` as the API service's drop-in. `LoadCredential` exposes the root-owned private key to that service at runtime; the key must never enter the checkout, environment value, chat or APK. The example contains only a file path. Fixture mode never initializes FCM even if a key path/push-enabled policy is present. Changing server push opt-in requires restart; disabling cancels unsent outbox rows, without deleting readings/events/credentials. Already submitted messages cannot be recalled.
+
+Hardware, time sync, systemd credentials/sandbox permissions and runtime startup have not been verified on a Pi yet; these are preparation templates, not deployment evidence.

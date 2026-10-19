@@ -5,4 +5,5 @@ enum class GreenhouseEvent {
     OVERHEAT,
     COLD_SOIL,
     DRY_SOIL,
+    USB_DISCONNECTED,
 }

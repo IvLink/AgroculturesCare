@@ -25,11 +25,16 @@ class DeviceSource:
                     raw=value.get("raw"),dry_raw=value.get("dry_raw"),wet_raw=value.get("wet_raw"))
                     for metric,value in values.items()]
                 frames.append((frame.cursor,exchange.received_at,readings))
-            store.ingest_device(frames,now)
+            store.ingest_device(frames,now,check_connection=len(batch)<500)
             self.failed=False
         except (sqlite3.Error,ValueError,KeyError,TypeError) as error:
             self.failed=True
             logging.getLogger(__name__).warning("Pico import unavailable (%s); retained readings unchanged",type(error).__name__)
+            # Failed frames never commit; the host watchdog can still observe an aging receipt.
+            try:
+                store.ingest_device([],now,unavailable=True)
+            except (sqlite3.Error,ValueError):
+                logging.getLogger(__name__).warning("Device watchdog storage unavailable")
 
     def waiting(self):
         return [Reading(sensor_id=f"{self.device_id}-{metric}",device_id=self.device_id,metric=metric,

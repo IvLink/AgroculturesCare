@@ -82,7 +82,7 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
         }
         if (origin == MeasurementOrigin.DEMO) item { ScenarioControls(state.scenario, state.isLoading, onAction) }
         if (state.hasAccessEnrollment) item { SiteAccessCard(state, onAction) }
-        if (state.pushStatus != null && (origin == MeasurementOrigin.DEMO || origin == MeasurementOrigin.SIMULATOR)) item { PushCard(state, onAction) }
+        if (state.pushStatus != null && (origin == MeasurementOrigin.DEMO || origin == MeasurementOrigin.SIMULATOR || origin == MeasurementOrigin.DEVICE && state.data?.eventsConfigured == true)) item { PushCard(state, onAction) }
         // Scenario controls remain reachable so a failed demo source can be replaced/retried.
         state.blockingError?.let {
             item {
@@ -351,13 +351,17 @@ private fun EventsSection(data: GreenhouseDashboardUiModel) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(resources.events(data.measurementOrigin).getString(), style = MaterialTheme.typography.titleMedium)
             if (!data.eventsConfigured) Text(resources.eventsUnconfigured.getString())
-            else if (data.isPreviousMeasurement) Text(resources.previousEvents.getString())
+            else if (data.isPreviousMeasurement && data.connectionStatus == null) Text(resources.previousEvents.getString())
             else if (data.measurementOrigin != MeasurementOrigin.DEMO) {
                 if (data.serverEvents.isEmpty()) Text(resources.noServerEvents.getString())
                 data.serverEvents.forEach { ServerEventCard(it) }
             } else if (data.events.isEmpty()) Text(resources.noEvents.getString())
             data.events.forEach { Text(resources.event(it).getString(), color = MaterialTheme.colorScheme.error) }
-            if (data.eventsConfigured) Text((if (data.measurementOrigin == MeasurementOrigin.DEMO) resources.eventsHint else resources.serverEventsHint).getString(), style = MaterialTheme.typography.bodySmall)
+            if (data.eventsConfigured) Text((when (data.measurementOrigin) {
+                MeasurementOrigin.DEMO -> resources.eventsHint
+                MeasurementOrigin.SIMULATOR -> resources.serverEventsHint
+                else -> resources.deviceEventsHint
+            }).getString(), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

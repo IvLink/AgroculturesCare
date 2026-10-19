@@ -22,16 +22,23 @@ class TelemetryStore:
             return cls(path)
         with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as db:
             settings=dict(db.execute("SELECT name,value FROM settings"))
-        return cls(path,settings.get("telemetry_source","simulator"),settings.get("pico_board"),settings.get("pico_archive"))
+        # Operator commands do not initialize or reinterpret a device event policy.
+        return cls(path,settings.get("telemetry_source","simulator"),settings.get("pico_board"),settings.get("pico_archive"),operator=True)
 
-    def __init__(self, path: Path, source="simulator", board_id=None, archive_id=None):
+    def __init__(self, path: Path, source="simulator", board_id=None, archive_id=None, policy=None, operator=False):
         self.path = path
         if source not in ("simulator","device","fixture"):
             raise ValueError("Unknown telemetry source")
         if source!="simulator" and (not board_id or not archive_id):
             raise ValueError("Device identity is required")
         self.source, self.board_id, self.archive_id = source, board_id, archive_id
-        self.event_engine = EventEngine()
+        self.policy = policy
+        if policy is not None and (source == "simulator" or policy.board_id != board_id):
+            raise ValueError("Event policy source/board mismatch")
+        self.event_engine = EventEngine() if source == "simulator" else EventEngine(rule.rule() for rule in policy.rules) if policy else EventEngine(())
+        from .device_events import DeviceEvents
+        device_id = ("pico-" if source == "device" else "pico-fixture-") + (board_id or "")
+        self.device_events = DeviceEvents(device_id,policy) if policy else None
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
             existing = connection.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone() is not None
@@ -41,6 +48,8 @@ class TelemetryStore:
                     raise ValueError("Database source mismatch; use a separate database")
                 if source != "simulator" and (settings.get("pico_board") != board_id or settings.get("pico_archive") != archive_id):
                     raise ValueError("Database board/archive mismatch")
+                if source != "simulator" and not operator and settings.get("device_policy") not in (None,policy.fingerprint if policy else "disabled"):
+                    raise ValueError("Device policy is pinned; use a separate API database for changed rules")
             connection.execute("PRAGMA journal_mode=WAL")
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -65,6 +74,11 @@ class TelemetryStore:
                 connection.execute("INSERT OR IGNORE INTO settings VALUES ('pico_board',?)",(board_id,))
                 connection.execute("INSERT OR IGNORE INTO settings VALUES ('pico_archive',?)",(archive_id,))
                 connection.execute("INSERT OR IGNORE INTO settings VALUES ('pico_cursor','0')")
+                if not operator:
+                    connection.execute("INSERT OR IGNORE INTO settings VALUES ('device_policy',?)",(policy.fingerprint if policy else "disabled",))
+                    connection.execute("INSERT OR REPLACE INTO settings VALUES ('device_push_enabled',?)",("1" if source == "device" and policy and policy.push_enabled else "0",))
+                    if source != "device" or not policy or not policy.push_enabled:
+                        connection.execute("UPDATE push_outbox SET state='cancelled' WHERE state IN ('pending','inflight')")
 
     @contextmanager
     def connect(self):
@@ -103,7 +117,7 @@ class TelemetryStore:
         with self.connect() as db:
             return int(db.execute("SELECT value FROM settings WHERE name='pico_cursor'").fetchone()[0])
 
-    def ingest_device(self, frames, now):
+    def ingest_device(self, frames, now, unavailable=False, check_connection=True):
         if self.source == "simulator":
             raise ValueError("Device writer cannot write a simulator database")
         with self.connect() as db:
@@ -122,11 +136,19 @@ class TelemetryStore:
                     if reading.value is not None:
                         db.execute("INSERT OR REPLACE INTO measurements VALUES (?,?,?,?)",
                             (reading.sensor_id,reading.zone_id,utc_text(received),payload))
+                if self.device_events:
+                    self.event_engine.apply(db,self.device_events.readings_for_rules(readings),now)
+                    if check_connection and timedelta(0) <= now-received <= timedelta(seconds=15):
+                        self.device_events.observe(db,now,received,unavailable=unavailable)
                 db.execute("INSERT OR REPLACE INTO settings VALUES ('pico_received',?)",(received.isoformat(),))
                 last=received
                 cursor=position
             db.execute("UPDATE settings SET value=? WHERE name='pico_cursor'",(str(cursor),))
             db.execute("DELETE FROM measurements WHERE measured_at < ?",(utc_text(now-timedelta(days=7)),))
+            if self.device_events:
+                self.event_engine.tick(db,now,force_unknown=unavailable)
+                if check_connection:
+                    self.device_events.observe(db,now,last,unavailable=unavailable)
 
     def device_received(self):
         with self.connect() as db:

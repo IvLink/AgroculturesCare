@@ -10,7 +10,7 @@ import link.agroculturescare.greenhouse.model.ServerEventStatus
 data class ServerGreenhouseEventUiModel(
     val id: String,
     val rule: GreenhouseEvent,
-    val metric: GreenhouseMetric,
+    val metric: GreenhouseMetric?,
     val state: ServerEventStatus,
     val quality: ServerEventDataQuality,
     val startedAt: String,

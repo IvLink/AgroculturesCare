@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "board_id": "YOUR_BOARD_ID_HEX",
+  "rules": [],
+  "usb": {
+    "timeout_seconds": 30,
+    "activation_seconds": 30,
+    "recovery_seconds": 15
+  },
+  "push_enabled": false
+}

@@ -1,3 +1,5 @@
 <resources>
+    <string name="site_push_usb_disconnected">Нет свежих данных Pico/USB</string>
+    <string name="site_push_usb_recovered">Свежие данные Pico/USB восстановлены</string>
     <string name="app_name">AgroculturesCare</string>
 </resources>

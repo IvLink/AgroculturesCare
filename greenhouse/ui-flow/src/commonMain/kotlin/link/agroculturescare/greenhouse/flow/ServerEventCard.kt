@@ -24,12 +24,14 @@ internal fun ServerEventCard(event: ServerGreenhouseEventUiModel) {
             Text(resources.serverEventStarted.getString(event.startedAt))
             Text(resources.serverEventActivated.getString(event.activatedAt))
             event.recoveredAt?.let { Text(resources.serverEventRecovered.getString(it)) }
-            Text(resources.serverEventLast.getString(event.lastMeasuredAt, resources.eventValue(event.metric, event.lastValue)),
-                style = MaterialTheme.typography.bodySmall)
-            Text(resources.serverEventThreshold(event.rule).getString(resources.eventValue(event.metric, event.threshold), event.activationSeconds),
-                style = MaterialTheme.typography.bodySmall)
-            Text(resources.serverEventRecoveryThreshold(event.rule).getString(resources.eventValue(event.metric, event.recoveryThreshold), event.recoverySeconds),
-                style = MaterialTheme.typography.bodySmall)
+            event.metric?.let { metric ->
+                Text(resources.serverEventLast.getString(event.lastMeasuredAt, resources.eventValue(metric, event.lastValue)),
+                    style = MaterialTheme.typography.bodySmall)
+                Text(resources.serverEventThreshold(event.rule).getString(resources.eventValue(metric, event.threshold), event.activationSeconds),
+                    style = MaterialTheme.typography.bodySmall)
+                Text(resources.serverEventRecoveryThreshold(event.rule).getString(resources.eventValue(metric, event.recoveryThreshold), event.recoverySeconds),
+                    style = MaterialTheme.typography.bodySmall)
+            } ?: Text(resources.usbEventHint.getString(event.activationSeconds, event.recoverySeconds), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

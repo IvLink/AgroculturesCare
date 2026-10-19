@@ -10,6 +10,9 @@ from .push_store import PushStore
 
 
 class EventEngine:
+    def __init__(self, rules=TEST_RULES):
+        self.rules = tuple(rules)
+
     @staticmethod
     def create_tables(connection):
         connection.executescript("""
@@ -27,7 +30,7 @@ class EventEngine:
 
     def apply(self, connection, readings, now):
         for reading in readings:
-            for rule in TEST_RULES:
+            for rule in self.rules:
                 if reading.metric != rule.metric:
                     continue
                 key = (reading.zone_id, reading.device_id, reading.sensor_id, rule.id)
@@ -79,7 +82,7 @@ class EventEngine:
         self.tick(connection, now)
 
     def tick(self, connection, now, force_unknown=False):
-        rules = {rule.id: rule for rule in TEST_RULES}
+        rules = {rule.id: rule for rule in self.rules}
         for zone, device, sensor, rule_id, payload in connection.execute("SELECT zone_id,device_id,sensor_id,rule,payload FROM event_rule_states").fetchall():
             state = json.loads(payload)
             last = self.time(state["last_at"])
@@ -95,11 +98,11 @@ class EventEngine:
             AND (state='active' OR recovered_at >= ?)
             ORDER BY (state='active') DESC, activated_at DESC, id DESC LIMIT ?""",
             (zone_id, (now - timedelta(hours=24)).timestamp(), limit)).fetchall()
-        gaps = {rule.id: rule.max_gap_seconds for rule in TEST_RULES}
+        gaps = {rule.id: rule.max_gap_seconds for rule in self.rules}
         events = [EventRecord.model_validate_json(row[0]) for row in rows]
         # Availability can age while the worker is stopped; reads never advance durations or recover episodes.
         return [event.model_copy(update={"data_quality": "unknown"})
-                if event.state == "active" and (force_unknown or now < event.last_measured_at or now - event.last_measured_at > timedelta(seconds=gaps[event.rule]))
+                if event.state == "active" and ((force_unknown and event.rule != "usb_disconnected") or now < event.last_measured_at or now - event.last_measured_at > timedelta(seconds=gaps.get(event.rule,15)))
                 else event for event in events]
 
     def invalidate(self, connection, state):

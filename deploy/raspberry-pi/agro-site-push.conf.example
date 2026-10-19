@@ -1,0 +1,6 @@
+# OPTIONAL drop-in: /etc/systemd/system/agro-site.service.d/push.conf
+# Only after explicit policy push_enabled=true and Firebase setup.
+# Keep the actual key root-owned outside the repository, never in the APK.
+[Service]
+LoadCredential=firebase-admin.json:/etc/agroai/firebase-admin.json
+Environment=GOOGLE_APPLICATION_CREDENTIALS=%d/firebase-admin.json

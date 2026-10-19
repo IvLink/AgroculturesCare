@@ -21,6 +21,23 @@ import kotlin.test.assertTrue
  */
 class GreenhouseScreenRenderingDeviceTest {
     @Test
+    fun usbEpisodeBeforeFirstSampleRendersWithoutFakeSensorValueAndSurvivesRecreation() {
+        val context=androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val intent=android.content.Intent(context,GreenhouseScreenSmokeActivity::class.java).putExtra("usb_fixture",true)
+        ActivityScenario.launch<GreenhouseScreenSmokeActivity>(intent).use { scenario ->
+            awaitRendered(scenario,"ТЕСТОВЫЕ КАДРЫ PICO · не реальные датчики")
+            scenario.onActivity { activity ->
+                val data=requireNotNull(activity.featureViewModel().state.value.data)
+                assertTrue(data.eventsConfigured)
+                assertNull(data.serverEvents.single().metric)
+                assertEquals("",data.serverEvents.single().lastValue)
+            }
+            awaitRendered(scenario,"Нет свежих данных Pico/USB",scroll=true)
+            scenario.recreate()
+            awaitRendered(scenario,"Нет свежих данных Pico/USB",scroll=true)
+        }
+    }
+    @Test
     fun realEntryPointRendersReadingsAndDispatchesSelectionAndErrorRecovery() {
         ActivityScenario.launch(GreenhouseScreenSmokeActivity::class.java).use { scenario ->
             awaitRendered(scenario, "28.4 °C", "Нет показания", "Не установлен")
@@ -80,9 +97,10 @@ class GreenhouseScreenRenderingDeviceTest {
         assertTrue(requireNotNull(node.config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
     }
 
-    private fun awaitRendered(scenario: ActivityScenario<GreenhouseScreenSmokeActivity>, vararg expected: String) {
+    private fun awaitRendered(scenario: ActivityScenario<GreenhouseScreenSmokeActivity>, vararg expected: String, scroll: Boolean = false) {
         val rendered = CompletableFuture<Unit>()
         val deadline = SystemClock.uptimeMillis() + 8_000
+        var lastScroll = 0L
         scenario.onActivity { activity ->
             fun checkFrame() {
                 if (rendered.isDone) return
@@ -94,6 +112,13 @@ class GreenhouseScreenRenderingDeviceTest {
                 } else if (SystemClock.uptimeMillis() >= deadline) {
                     rendered.completeExceptionally(AssertionError("Expected ${expected.toList()}, rendered $text; state=$state"))
                 } else {
+                    if (scroll && state != null && !state.isLoading && SystemClock.uptimeMillis()-lastScroll >= 300) {
+                        activity.semanticNodes().firstOrNull {
+                            it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null &&
+                                it.config.getOrNull(SemanticsActions.ScrollBy)?.action != null
+                        }?.config?.getOrNull(SemanticsActions.ScrollBy)?.action?.invoke(0f,600f)
+                        lastScroll = SystemClock.uptimeMillis()
+                    }
                     activity.window.decorView.postOnAnimation { checkFrame() }
                 }
             }

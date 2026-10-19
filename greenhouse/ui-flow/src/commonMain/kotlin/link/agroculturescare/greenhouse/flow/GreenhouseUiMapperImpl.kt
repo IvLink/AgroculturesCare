@@ -48,8 +48,8 @@ class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSy
         historyEndTime = snapshot.historyWindowEnd?.time(),
         serverEvents = snapshot.serverEvents.map {
             ServerGreenhouseEventUiModel(it.id, it.rule, it.metric, it.state, it.quality, it.startedAt.eventTime(),
-                it.activatedAt.eventTime(), it.recoveredAt?.eventTime(), it.lastMeasuredAt.eventTime(), it.lastValue.number(),
-                it.threshold.number(), it.recoveryThreshold.number(), it.activationSeconds.toString(), it.recoverySeconds.toString())
+                it.activatedAt.eventTime(), it.recoveredAt?.eventTime(), it.lastMeasuredAt.eventTime(), it.lastValue?.number().orEmpty(),
+                it.threshold?.number().orEmpty(), it.recoveryThreshold?.number().orEmpty(), it.activationSeconds.toString(), it.recoverySeconds.toString())
         }.toImmutableList(),
     )
 

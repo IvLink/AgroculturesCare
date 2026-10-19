@@ -18,13 +18,14 @@ from .push_routes import push_router
 from .access_store import SiteAccessStore
 from .access_routes import access_router, install_access_guard
 from .device_source import DeviceSource
+from .device_policy import load_policy
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 
 def create_app(database: Path | None = None, interval: float = 5.0, clock=None, push_sender=None,
                allow_simulator_control=False, source=None, pico_database=None, board_id=None,
-               allow_fixture_source=False) -> FastAPI:
+               allow_fixture_source=False, device_policy_file=None) -> FastAPI:
     if interval <= 0:
         raise ValueError("Sampling interval must be positive")
     clock = clock or (lambda: datetime.now(timezone.utc))
@@ -35,6 +36,10 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
         raise ValueError("Fixture source must be explicitly enabled")
     pico_database=pico_database or os.environ.get("SITE_PICO_DB")
     board_id=board_id or os.environ.get("SITE_PICO_BOARD_ID")
+    policy_file=device_policy_file or os.environ.get("SITE_DEVICE_POLICY")
+    if source == "simulator" and policy_file:
+        raise ValueError("DEVICE policy cannot configure the simulator")
+    policy=load_policy(policy_file,board_id)
     configured_database=os.environ.get("SITE_API_DB") or os.environ.get("SITE_SIMULATOR_DB")
     if source!="simulator" and (not pico_database or not board_id or database is None and not configured_database):
         raise ValueError("Device/fixture requires an explicit API DB, acquisition DB and board ID")
@@ -57,12 +62,13 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
     async def lifespan(application: FastAPI):
         nonlocal device_source
         device_source=DeviceSource(pico_database,board_id,source) if source!="simulator" else None
-        store = TelemetryStore(database,source,board_id,device_source.archive.archive_id if device_source else None)
+        store = TelemetryStore(database,source,board_id,device_source.archive.archive_id if device_source else None,policy=policy)
         application.state.store = store
         application.state.access_store = SiteAccessStore(store)
         application.state.access_store.disable_unenrolled_push()
-        sender = push_sender if source=="simulator" else None
-        if source=="simulator" and sender is None and os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"):
+        push_allowed=source=="simulator" or source=="device" and policy is not None and policy.push_enabled
+        sender = push_sender if push_allowed else None
+        if push_allowed and sender is None and os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"):
             try:
                 sender = FcmSender()
             except Exception as error:
@@ -134,7 +140,7 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
             scenario, readings, history = application.state.store.frame(now, hours)
             if source!="simulator":
                 scenario=Scenario.NORMAL
-            events = application.state.store.events(zone_id, now, event_limit, force_unknown=scenario == Scenario.MISSING_DATA) if source=="simulator" else []
+            events = application.state.store.events(zone_id, now, event_limit, force_unknown=scenario == Scenario.MISSING_DATA or device_source is not None and device_source.failed) if source=="simulator" or policy else []
             received=application.state.store.device_received() if source!="simulator" else None
             connection=None if source=="simulator" else ("waiting" if received is None else
                 "disconnected" if device_source.failed or now-received>timedelta(seconds=15) or received>now else "connected")
@@ -151,11 +157,12 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
                         origin=source,device=Device() if source=="simulator" else Device(id=device_source.device_id,
                         name=("Pico H" if source=="device" else "Тестовые кадры Pico")+" · "+board_id[-6:]),
                         connection=connection,last_received_at=received,timestamp_kind="host_received_utc" if source!="simulator" else None,
-                        events_configured=source=="simulator")
+                        events_configured=source=="simulator" or policy is not None)
 
     @application.get("/api/v1/event-rules")
     def event_rules():
-        return {"origin":source,"test_rules":source=="simulator","rules":TEST_RULES if source=="simulator" else []}
+        return {"origin":source,"test_rules":source=="simulator","rules":TEST_RULES if source=="simulator" else [rule.rule() for rule in policy.rules] if policy else [],
+                "usb":policy.usb if policy else None,"policy_id":policy.fingerprint if policy else None}
 
     @application.get("/api/v1/zones/{zone_id}/events", response_model=list[EventRecord])
     def event_history(zone_id: str, limit: int = Query(50, ge=1, le=100)):

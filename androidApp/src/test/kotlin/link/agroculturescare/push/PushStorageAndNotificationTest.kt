@@ -97,4 +97,19 @@ internal class PushStorageAndNotificationTest {
         source.save(binding.copy(enabled = false)); poster.post(payload)
         assertEquals(0, context.getSystemService(NotificationManager::class.java).activeNotifications.size)
     }
+    @Test
+    fun `when USB activation and recovery arrive then localized link notification replaces same episode`() = runTest {
+        val source = AndroidPushLocalSource(context, config, key); source.save(binding)
+        val poster = SiteNotificationPoster(context, source, availability)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val usb = payload + ("rule" to "usb_disconnected")
+        poster.post(usb)
+        assertEquals("Нет свежих данных Pico/USB", manager.activeNotifications.single().notification.extras.getCharSequence("android.title").toString())
+        poster.post(usb + ("phase" to "recovered"))
+        val restored = manager.activeNotifications.single()
+        assertEquals(usb["event_id"],restored.tag)
+        assertEquals("Свежие данные Pico/USB восстановлены",restored.notification.extras.getCharSequence("android.title").toString())
+        poster.post(usb)
+        assertEquals("Свежие данные Pico/USB восстановлены",manager.activeNotifications.single().notification.extras.getCharSequence("android.title").toString())
+    }
 }

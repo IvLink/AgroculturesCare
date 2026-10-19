@@ -32,6 +32,7 @@ class SiteNotificationPoster(private val context: Context, private val store: An
             "overheat" -> R.string.site_push_overheat
             "cold_soil" -> R.string.site_push_cold_soil
             "dry_soil" -> R.string.site_push_dry_soil
+            "usb_disconnected" -> if (phase == "active") R.string.site_push_usb_disconnected else R.string.site_push_usb_recovered
             else -> return@synchronized
         }
         val time = try { Instant.parse(data["event_time"] ?: return@synchronized) } catch (_: IllegalArgumentException) { return@synchronized }

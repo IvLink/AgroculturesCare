@@ -29,7 +29,7 @@ class GreenhouseScreenSmokeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val measuredAt = Instant.parse("2026-10-07T12:00:00Z")
-        val payload = GreenhouseSnapshot(
+        val basePayload = GreenhouseSnapshot(
             readings = listOf(
                 SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 28.4, measuredAt, SensorStatus.CURRENT),
                 SensorReading(GreenhouseMetric.AIR_HUMIDITY, 66.7, measuredAt, SensorStatus.CURRENT),
@@ -39,6 +39,13 @@ class GreenhouseScreenSmokeActivity : ComponentActivity() {
             history = emptyList(),
             weather = WeatherOverview(measuredAt, 22.3, 57.8, emptyList()),
         )
+        val payload = if (!intent.getBooleanExtra("usb_fixture",false)) basePayload else basePayload.copy(
+            readings=basePayload.readings.map { it.copy(value=null,measuredAt=null,status=SensorStatus.WAITING) },
+            weather=null,measurementOrigin=MeasurementOrigin.FIXTURE,connectionStatus=SiteConnectionStatus.WAITING,
+            eventsConfigured=true,serverEvents=listOf(ServerGreenhouseEvent(
+                "software-usb-episode","zone-1","pico-fixture-test","pico-fixture-test-usb",null,null,
+                GreenhouseEvent.USB_DISCONNECTED,ServerEventStatus.ACTIVE,measuredAt,measuredAt,null,measuredAt,null,
+                ServerEventDataQuality.CURRENT,null,null,30,15)))
         val loader = object : UseCase<LoadGreenhouseParams, GreenhouseSnapshot> {
             override suspend fun execute(param: LoadGreenhouseParams): Result<GreenhouseSnapshot> =
                 if (param.scenario == GreenhouseScenario.CONNECTION_ERROR) Result.failure(IllegalStateException("test connection failure"))

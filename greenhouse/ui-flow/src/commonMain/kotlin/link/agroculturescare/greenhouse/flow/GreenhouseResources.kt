@@ -19,6 +19,8 @@ class GreenhouseResources {
     val raw = Res.string.greenhouse_raw
     val calibratedIndexHint = Res.string.greenhouse_calibrated_index_hint
     val eventsUnconfigured = Res.string.greenhouse_events_unconfigured
+    val deviceEventsHint = Res.string.greenhouse_device_events_hint
+    val usbEventHint = Res.string.greenhouse_usb_event_hint
     fun sourceTitle(origin: MeasurementOrigin) = when (origin) {
         MeasurementOrigin.DEMO -> demo
         MeasurementOrigin.SIMULATOR -> simulator
@@ -133,6 +135,7 @@ class GreenhouseResources {
         GreenhouseEvent.OVERHEAT -> Res.string.greenhouse_server_overheat
         GreenhouseEvent.COLD_SOIL -> Res.string.greenhouse_server_cold_soil
         GreenhouseEvent.DRY_SOIL -> Res.string.greenhouse_server_dry_soil
+        GreenhouseEvent.USB_DISCONNECTED -> Res.string.greenhouse_usb_event_title
     }
     fun serverEventThreshold(rule: GreenhouseEvent) = if (rule == GreenhouseEvent.OVERHEAT)
         Res.string.greenhouse_server_event_high_threshold else Res.string.greenhouse_server_event_low_threshold
@@ -197,6 +200,7 @@ class GreenhouseResources {
         GreenhouseEvent.OVERHEAT -> Res.string.greenhouse_overheat
         GreenhouseEvent.COLD_SOIL -> Res.string.greenhouse_cold_soil
         GreenhouseEvent.DRY_SOIL -> Res.string.greenhouse_dry_soil
+        GreenhouseEvent.USB_DISCONNECTED -> Res.string.greenhouse_usb_event_title
     }
 
     fun weatherFailure(failure: WeatherFailure): StringResource = when (failure) {

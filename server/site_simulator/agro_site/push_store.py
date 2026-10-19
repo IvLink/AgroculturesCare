@@ -122,6 +122,11 @@ class PushStore:
 
     @staticmethod
     def enqueue(db, event):
+        source = db.execute("SELECT value FROM settings WHERE name='telemetry_source'").fetchone()
+        if source and source[0] != "simulator":
+            enabled = db.execute("SELECT value FROM settings WHERE name='device_push_enabled'").fetchone()
+            if source[0] != "device" or enabled != ("1",):
+                return
         occurred = event.activated_at if event.state == "active" else event.recovered_at
         data = {"event_id": event.id, "phase": event.state, "zone_id": event.zone_id, "rule": event.rule,
                 "event_time": occurred.isoformat(), "version": "1"}

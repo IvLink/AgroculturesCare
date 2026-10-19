@@ -34,7 +34,7 @@ internal fun SiteSnapshotResponse.toDomain(expectedZone: String, now: Instant,
     } else {
         val prefix = if (expectedOrigin == MeasurementOrigin.DEVICE) "pico-" else "pico-fixture-"
         require(expectedBoard.isNotEmpty() && device.id == prefix + expectedBoard)
-        require(timestampKind == "host_received_utc" && !eventsConfigured && events.isEmpty())
+        require(timestampKind == "host_received_utc" && (eventsConfigured || events.isEmpty()))
         val received = lastReceivedAt?.let(::utcInstant)
         when (connection) {
             "waiting" -> {

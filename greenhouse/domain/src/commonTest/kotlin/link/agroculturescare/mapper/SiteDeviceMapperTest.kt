@@ -33,7 +33,7 @@ internal class SiteDeviceMapperTest {
         assertFailsWith<IllegalArgumentException> { frame.toDomain("zone-1",at) }
         assertFailsWith<IllegalArgumentException> { frame.toDomain("zone-1",at,expectedOrigin=MeasurementOrigin.DEVICE,expectedBoard=board) }
         assertFailsWith<IllegalArgumentException> { frame.toDomain("zone-1",at,expectedOrigin=MeasurementOrigin.FIXTURE,expectedBoard="f".repeat(16)) }
-        for (bad in listOf(frame.copy(timestampKind=null),frame.copy(eventsConfigured=true),frame.copy(connection=null),
+        for (bad in listOf(frame.copy(timestampKind=null),frame.copy(connection=null),
             frame.copy(generatedAt=(at+16.seconds).toString()),frame.copy(lastReceivedAt=null))) {
             assertFailsWith<IllegalArgumentException> { map(bad) }
         }
@@ -77,5 +77,16 @@ internal class SiteDeviceMapperTest {
         assertEquals(4,listOf(simulator,fixture,hardware,other).map { it.cacheKey }.distinct().size)
         assertEquals(4,listOf(simulator,fixture,hardware,other).map { it.storageScope }.distinct().size)
         assertFailsWith<IllegalArgumentException> { SiteApiConfig("https://qa.invalid",source=MeasurementOrigin.DEVICE) }
+    }
+    @Test fun `when server has explicit device policy then USB episode is accepted even before first sample`() {
+        val usb=SiteEventResponse("fixture-usb", "zone-1", device, "$device-usb",null,null,
+            "usb_disconnected","active","2026-10-19T11:59:00Z","2026-10-19T11:59:30Z",null,
+            at.toString(),null,"current",null,null,30,15)
+        val result=map(frame.copy(eventsConfigured=true,events=listOf(usb),connection="waiting",lastReceivedAt=null,
+            readings=frame.readings.map { it.copy(quality="waiting",value=null,measuredAt=null,raw=null) }))
+        assertEquals(SiteConnectionStatus.WAITING,result.connectionStatus)
+        assertTrue(result.eventsConfigured)
+        assertEquals(GreenhouseEvent.USB_DISCONNECTED,result.serverEvents.single().rule)
+        assertFailsWith<IllegalArgumentException> { map(frame.copy(events=listOf(usb))) }
     }
 }

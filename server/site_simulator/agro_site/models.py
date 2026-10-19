@@ -52,18 +52,18 @@ class EventRecord(BaseModel):
     zone_id: str
     device_id: str
     sensor_id: str
-    metric: str
-    unit: str
-    rule: Literal["overheat", "cold_soil", "dry_soil"]
+    metric: str | None
+    unit: str | None
+    rule: Literal["overheat", "cold_soil", "dry_soil", "usb_disconnected"]
     state: Literal["active", "recovered"]
     started_at: datetime
     activated_at: datetime
     recovered_at: datetime | None = None
     last_measured_at: datetime
-    last_value: float
+    last_value: float | None
     data_quality: Literal["current", "unknown"] = "current"
-    threshold: float
-    recovery_threshold: float
+    threshold: float | None
+    recovery_threshold: float | None
     activation_seconds: int
     recovery_seconds: int
 
