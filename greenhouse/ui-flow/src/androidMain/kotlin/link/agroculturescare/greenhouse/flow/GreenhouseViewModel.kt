@@ -144,7 +144,7 @@ class GreenhouseViewModel(
                 result.onSuccess { snapshot ->
                     state.update { it.copy(isLoading = false,
                         // A failed disk write must not let an older disk frame replace newer visible readings.
-                        data = if (snapshot.isPreviousMeasurement && it.data != null) {
+                        data = if (snapshot.isPreviousMeasurement && snapshot.telemetryFailure != null && it.data != null) {
                             val previous = it.data.asPreviousMeasurements()
                             if (previous.historyPeriod == snapshot.historyPeriod) previous
                             else uiMapper.map(snapshot).copy(readings = previous.readings)

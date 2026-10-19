@@ -16,4 +16,6 @@ data class GreenhouseSnapshot(
     val serverEvents: List<ServerGreenhouseEvent> = emptyList(),
     val historyPeriod: GreenhouseHistoryPeriod = GreenhouseHistoryPeriod.DAY,
     val historyWindowEnd: kotlin.time.Instant? = null,
+    val connectionStatus: SiteConnectionStatus? = null,
+    val eventsConfigured: Boolean = true,
 )

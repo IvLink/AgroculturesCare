@@ -88,6 +88,9 @@ val openWeatherKey: String = localProperties.getProperty("OPENWEATHER_API_KEY")?
 val siteApiBaseUrl: String = providers.gradleProperty("siteApiBaseUrl").orNull
     ?: localProperties.getProperty("GREENHOUSE_API_BASE_URL")?.trim() ?: "http://127.0.0.1:8000"
 val siteZoneId: String = localProperties.getProperty("GREENHOUSE_ZONE_ID")?.trim() ?: "zone-1"
+val siteSource = providers.gradleProperty("siteSource").orNull ?: localProperties.getProperty("GREENHOUSE_SOURCE") ?: "simulator"
+require(siteSource in setOf("simulator", "device", "fixture")) { "siteSource must be simulator, device or fixture" }
+val siteBoardId = providers.gradleProperty("siteBoardId").orNull ?: localProperties.getProperty("GREENHOUSE_BOARD_ID") ?: ""
 
 fun String.buildConfigLiteral() = "\"${replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")}\""
 
@@ -105,6 +108,8 @@ android {
         buildConfigField("String", "OPENWEATHER_API_KEY", "\"\"")
         buildConfigField("String", "GREENHOUSE_API_BASE_URL", "\"\"")
         buildConfigField("String", "GREENHOUSE_ZONE_ID", siteZoneId.buildConfigLiteral())
+        buildConfigField("String", "GREENHOUSE_SOURCE", siteSource.buildConfigLiteral())
+        buildConfigField("String", "GREENHOUSE_BOARD_ID", siteBoardId.buildConfigLiteral())
         buildConfigField("Boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }
     packaging {

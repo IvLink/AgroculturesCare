@@ -1,0 +1,21 @@
+# Pi deployment templates — not installed or runtime-verified yet
+
+Two independent processes: `agro-pico` owns USB/acquisition SQLite, `agro-site` reads that archive **read-only** and owns its separate API SQLite. The API never runs the simulator when `SITE_DATA_SOURCE=device`. `Wants`, not `Requires`, lets the API remain available with old/stale data during receiver maintenance.
+
+Before enabling on the actual Pi:
+
+1. Install Raspberry Pi OS and official Pico MicroPython, verify real sensor wiring/calibration and `machine.unique_id().hex()`. Use a stable `/dev/serial/by-id/...` path, not the first enumerated USB port.
+2. Deploy checkout to `/opt/agroai`. Create a non-root `agroai` system user/group, add only the receiver to `dialout`; create `/var/lib/agroai` owned by agroai, mode 0700. Do not use `chmod 777` or run the whole stack as root.
+3. Create the two Python 3.11+ venvs. Install `server/pico_receiver/requirements.txt` into its own venv. Install `server/site_simulator/requirements.txt` and editable `server/pico_receiver` into the API venv. The API archive reader itself does not require pyserial.
+4. Copy `pico.env.example` to `/etc/agroai/pico.env`, replace both placeholders, and keep 0600 root-owned. Source and both DB paths are explicit. Never point `SITE_API_DB` at the simulator or acquisition DB. Pairing/Bearer/Cloudflare/Firebase secrets are not part of the template.
+5. Verify `timedatectl show -p NTPSynchronized` reports `yes`. The time-sync target is ordering only, not proof of synchronized UTC; configure the OS time-wait service as appropriate. Host receipt time is used, not a fictional Pico RTC.
+6. Copy units to `/etc/systemd/system`, run `systemd-analyze verify` on the real OS, `systemctl daemon-reload`, then enable/start agro-pico and agro-site. API startup may retry until the first acquisition DB is created; the receiver can run without a connected Pico and must not invent samples.
+7. Check journals, unplug/replug, stop/start receiver/API and reboot Pi. API credentials and original sample times/history must survive; stale data must never become current just because a service restarted. Check long USB power stability separately.
+
+Local enrollment, executed as the service user: from `/opt/agroai/server/site_simulator`, `.venv/bin/python -m agro_site.access --db /var/lib/agroai/device-api.sqlite3 code`. Enter its short code only into the app configured for the same source/board/URL. Simulator scenario CLI is rejected for this DB.
+
+Android debug build: `-PsiteSource=device -PsiteBoardId=YOUR_BOARD_ID_HEX -PsiteApiBaseUrl=https://YOUR_HOST`. All three are non-secret configuration, not credentials. Blank URL still explicitly selects the demo; errors never switch to it.
+
+The API binds loopback only. Put authenticated HTTPS Cloudflare in front; do not open router ports or trust proxy headers from `*`. No Cloudflare autostart unit is provided for an ephemeral Quick Tunnel: a stable hostname/domain and proper tunnel lifecycle must be configured separately.
+
+Device/fixture thresholds are deliberately **not** the simulator's test rules. Event evaluation/FCM are disabled for them until a separate verified configuration is implemented, and the app states that explicitly. Hardware, time sync, systemd sandbox permissions and runtime startup have not been verified on a Pi yet; these are preparation templates, not deployment evidence.

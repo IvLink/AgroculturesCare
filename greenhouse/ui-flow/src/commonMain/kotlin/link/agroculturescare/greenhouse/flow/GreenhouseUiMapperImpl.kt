@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.hours
 class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSystemDefault()) : GreenhouseUiMapper {
     override fun map(snapshot: GreenhouseSnapshot) = GreenhouseDashboardUiModel(
         readings = snapshot.readings.map {
-            GreenhouseReadingUiModel(it.metric, it.value?.number(), it.measuredAt?.time(), it.status)
+            GreenhouseReadingUiModel(it.metric, it.value?.number(), it.measuredAt?.time(), it.status, it.raw?.toString())
         }.toImmutableList(),
         history = snapshot.history.map {
             GreenhouseChartPointUiModel(it.metric, it.measuredAt.time(), it.value?.toFloat(), it.measuredAt.toEpochMilliseconds())
@@ -40,6 +40,8 @@ class GreenhouseUiMapperImpl(private val timeZone: TimeZone = TimeZone.currentSy
         zoneName = snapshot.zoneName,
         deviceName = snapshot.deviceName,
         isPreviousMeasurement = snapshot.isPreviousMeasurement,
+        connectionStatus = snapshot.connectionStatus,
+        eventsConfigured = snapshot.eventsConfigured,
         historyPeriod = snapshot.historyPeriod,
         historyWindowEndMillis = snapshot.historyWindowEnd?.toEpochMilliseconds(),
         historyStartTime = snapshot.historyWindowEnd?.let { (it - snapshot.historyPeriod.hours.hours).time() },

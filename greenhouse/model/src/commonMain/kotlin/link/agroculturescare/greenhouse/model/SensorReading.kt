@@ -10,4 +10,7 @@ data class SensorReading(
     val sensorId: String? = null,
     val deviceId: String? = null,
     val zoneId: String? = null,
+    val raw: Int? = null,
+    val dryRaw: Int? = null,
+    val wetRaw: Int? = null,
 )

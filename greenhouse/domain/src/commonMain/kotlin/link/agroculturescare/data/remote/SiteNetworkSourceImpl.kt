@@ -52,7 +52,7 @@ class SiteNetworkSourceImpl(private val client: HttpClient, private val config: 
             if (response.status.value in 500..599) ErrorKeys.SERVICE else ErrorKeys.REQUEST_REJECTED,
             statusCode = response.status.value)
         val body = try { response.bodyAsText() } catch (failure: Exception) { throw transportFailure(failure) }
-        return try { json.decodeFromString<SiteSnapshotResponse>(body).toDomain(config.zoneId, clockProvider.now(), period) }
+        return try { json.decodeFromString<SiteSnapshotResponse>(body).toDomain(config.zoneId, clockProvider.now(), period, config.source, config.boardId) }
         catch (failure: Exception) {
             failure.rethrowIfUnrecoverable()
             throw SiteTelemetryException(ErrorKeys.INVALID_RESPONSE, failure)

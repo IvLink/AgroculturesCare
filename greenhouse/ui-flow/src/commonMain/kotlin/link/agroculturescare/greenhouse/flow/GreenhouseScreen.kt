@@ -73,8 +73,8 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text((if (origin == MeasurementOrigin.DEMO) resources.demo else resources.simulator).getString(), style = MaterialTheme.typography.titleMedium)
-                    Text((if (origin == MeasurementOrigin.DEMO) resources.demoHint else resources.simulatorHint).getString(), style = MaterialTheme.typography.bodyMedium)
+                    Text(resources.sourceTitle(origin).getString(), style = MaterialTheme.typography.titleMedium)
+                    Text(resources.sourceHint(origin).getString(), style = MaterialTheme.typography.bodyMedium)
                     state.data?.zoneName?.let { Text(resources.zone.getString(it)) }
                     state.data?.deviceName?.let { Text(resources.device.getString(it)) }
                 }
@@ -82,7 +82,7 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
         }
         if (origin == MeasurementOrigin.DEMO) item { ScenarioControls(state.scenario, state.isLoading, onAction) }
         if (state.hasAccessEnrollment) item { SiteAccessCard(state, onAction) }
-        if (state.pushStatus != null) item { PushCard(state, onAction) }
+        if (state.pushStatus != null && (origin == MeasurementOrigin.DEMO || origin == MeasurementOrigin.SIMULATOR)) item { PushCard(state, onAction) }
         // Scenario controls remain reachable so a failed demo source can be replaced/retried.
         state.blockingError?.let {
             item {
@@ -109,6 +109,7 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
             }
         }
         state.data?.let { data ->
+            data.connectionStatus?.let { status -> item { PicoConnectionCard(status, data.isPreviousMeasurement) } }
             item { SensorGrid(data.readings, state.selectedMetric, onAction, data.isPreviousMeasurement) }
             item { HistorySection(data, state.selectedMetric, state.historyPeriod, state.isLoading, onAction) }
             if (state.locationStatus != GreenhouseLocationStatus.READY) {
@@ -120,6 +121,20 @@ private fun GreenhouseContent(state: GreenhouseViewState, onAction: (GreenhouseU
                 items(data.forecast) { forecast -> ForecastCard(forecast) }
             }
             item { EventsSection(data) }
+        }
+    }
+}
+
+@Composable
+private fun PicoConnectionCard(status: link.agroculturescare.greenhouse.model.SiteConnectionStatus, previous: Boolean) {
+    val resources = LocalGreenhouseResources.current
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(resources.connection(status).getString())
+            if (previous) {
+                Text(resources.previous.getString(), style = MaterialTheme.typography.titleMedium)
+                Text(resources.previousHint.getString())
+            }
         }
     }
 }
@@ -205,12 +220,14 @@ private fun SensorCard(
             Text(resources.metric(reading.metric).getString(), style = MaterialTheme.typography.titleSmall)
             Text(reading.value?.let { reading.metric.valueText(it) } ?: resources.noValue.getString(),
                 style = MaterialTheme.typography.headlineSmall)
+            reading.raw?.let { Text(resources.raw.getString(it), style = MaterialTheme.typography.bodyMedium) }
+            if (previous && reading.value == null && reading.raw != null) Text(resources.previousReading.getString(), style = MaterialTheme.typography.labelMedium)
             Text((if (previous && reading.value != null) resources.previousReading else resources.status(reading.status)).getString(), style = MaterialTheme.typography.labelMedium,
                 color = if (reading.status == SensorStatus.CURRENT) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.error)
             reading.measuredAt?.let { Text(resources.measured.getString(it), style = MaterialTheme.typography.bodySmall) }
             if (reading.metric == GreenhouseMetric.SOIL_MOISTURE) {
-                Text(resources.soilIndex.getString(), style = MaterialTheme.typography.bodySmall)
+                Text((if (reading.raw != null && reading.value != null) resources.calibratedIndexHint else resources.soilIndex).getString(), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -333,13 +350,14 @@ private fun EventsSection(data: GreenhouseDashboardUiModel) {
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(resources.events(data.measurementOrigin).getString(), style = MaterialTheme.typography.titleMedium)
-            if (data.isPreviousMeasurement) Text(resources.previousEvents.getString())
+            if (!data.eventsConfigured) Text(resources.eventsUnconfigured.getString())
+            else if (data.isPreviousMeasurement) Text(resources.previousEvents.getString())
             else if (data.measurementOrigin != MeasurementOrigin.DEMO) {
                 if (data.serverEvents.isEmpty()) Text(resources.noServerEvents.getString())
                 data.serverEvents.forEach { ServerEventCard(it) }
             } else if (data.events.isEmpty()) Text(resources.noEvents.getString())
             data.events.forEach { Text(resources.event(it).getString(), color = MaterialTheme.colorScheme.error) }
-            Text((if (data.measurementOrigin == MeasurementOrigin.DEMO) resources.eventsHint else resources.serverEventsHint).getString(), style = MaterialTheme.typography.bodySmall)
+            if (data.eventsConfigured) Text((if (data.measurementOrigin == MeasurementOrigin.DEMO) resources.eventsHint else resources.serverEventsHint).getString(), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

@@ -1,5 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="greenhouse_device_source">Датчики Pico H · USB</string>
+    <string name="greenhouse_fixture_source">ТЕСТОВЫЕ КАДРЫ PICO · не реальные датчики</string>
+    <string name="greenhouse_device_hint">Измерения Pico передаются по USB на сервер участка. Время — приём свежего замера сервером, не часы Pico.</string>
+    <string name="greenhouse_fixture_hint">Изолированный программный стенд. Значения искусственные; подключение физических датчиков и калибровка ещё не подтверждены.</string>
+    <string name="greenhouse_usb_connected">Pico/USB: свежий кадр получен.</string>
+    <string name="greenhouse_usb_disconnected">Нет свежих данных Pico/USB. Сервер доступен, но новые измерения не получены.</string>
+    <string name="greenhouse_usb_waiting">Ожидается первый кадр Pico/USB. Демонстрационные значения не подставляются.</string>
+    <string name="greenhouse_waiting_reading">Ожидается измерение</string>
+    <string name="greenhouse_uncalibrated">Нужна калибровка</string>
+    <string name="greenhouse_raw">ADC raw: %1$s / 65535</string>
+    <string name="greenhouse_calibrated_index_hint">Относительный индекс по заданным опорам, не VWC. Условия калибровки нужно проверить на своём грунте.</string>
+    <string name="greenhouse_events_unconfigured">Пороги для физических датчиков ещё не настроены. Тестовые тревоги симулятора здесь не применяются; push не отправляются.</string>
+    <string name="greenhouse_device_day">История за 24 часа · Pico USB</string>
+    <string name="greenhouse_device_week">История за 7 дней · Pico USB</string>
+    <string name="greenhouse_device_history_hint">История полученных кадров Pico. Без калибровки почвенного датчика график процентов остаётся пустым; raw показан отдельно.</string>
     <string name="greenhouse_access_title">Доступ к участку</string>
     <string name="greenhouse_access_authorized">Телефон привязан. Доступ к данным не зависит от уведомлений.</string>
     <string name="greenhouse_access_hint">Введите одноразовый код с сервера участка. Он действует 5 минут. Разрешение на уведомления не требуется.</string>

@@ -26,7 +26,7 @@ val greenhouseUiFlowModule = module {
     factory<PushUiMapper> { PushUiMapperImpl() }
     factory<SiteAccessUiMapper> { SiteAccessUiMapperImpl() }
     factory { GreenhouseDependenciesContainer(get(), get(), get(),
-        if (getOrNull<SiteApiConfig>()?.isConfigured == true) MeasurementOrigin.SIMULATOR else MeasurementOrigin.DEMO,
+        getOrNull<SiteApiConfig>()?.takeIf { it.isConfigured }?.source ?: MeasurementOrigin.DEMO,
         getOrNull<GreenhousePushUseCases>(), get(),
         if (getOrNull<SiteApiConfig>()?.isConfigured == true) getOrNull<SiteAccessUseCases>() else null, get()) }
 }

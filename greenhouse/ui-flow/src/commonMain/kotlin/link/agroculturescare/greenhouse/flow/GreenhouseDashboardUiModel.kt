@@ -34,4 +34,6 @@ data class GreenhouseDashboardUiModel(
     val historyWindowEndMillis: Long? = null,
     val historyStartTime: String? = null,
     val historyEndTime: String? = null,
+    val connectionStatus: link.agroculturescare.greenhouse.model.SiteConnectionStatus? = null,
+    val eventsConfigured: Boolean = true,
 )

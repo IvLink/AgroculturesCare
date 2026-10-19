@@ -40,7 +40,7 @@ val greenhouseDomainModule = module {
     factory<GreenhouseSnapshotCacheKeyProvider> {
         val config = getOrNull<SiteApiConfig>()
         GreenhouseSnapshotCacheKeyProvider {
-            config?.takeIf { it.isConfigured }?.let { "SIMULATOR:${it.baseUrl.trimEnd('/')}:${it.zoneId}" }
+            config?.takeIf { it.isConfigured }?.cacheKey
         }
     }
     factory { LoadGreenhouseUseCase(get(), get(), Dispatchers.Default, BlockingExceptionsResolver(),

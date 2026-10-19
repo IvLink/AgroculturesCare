@@ -41,7 +41,10 @@ class Reading(BaseModel):
     unit: Literal["celsius", "percent"]
     value: float | None
     measured_at: datetime | None
-    quality: Literal["current", "stale", "error", "not_installed"]
+    quality: Literal["current", "stale", "error", "not_installed", "uncalibrated", "waiting"]
+    raw: int | None = None
+    dry_raw: int | None = None
+    wet_raw: int | None = None
 
 
 class EventRecord(BaseModel):
@@ -67,7 +70,7 @@ class EventRecord(BaseModel):
 
 class Snapshot(BaseModel):
     schema_version: Literal[1] = 1
-    origin: Literal["simulator"] = "simulator"
+    origin: Literal["simulator", "device", "fixture"] = "simulator"
     zone: Zone = Zone()
     device: Device = Device()
     scenario: Scenario
@@ -77,3 +80,7 @@ class Snapshot(BaseModel):
     events: list[EventRecord] = Field(default_factory=list)
     history_hours: int = 24
     history_bucket_seconds: int = 300
+    connection: Literal["connected", "disconnected", "waiting"] | None = None
+    last_received_at: datetime | None = None
+    timestamp_kind: Literal["host_received_utc"] | None = None
+    events_configured: bool = True

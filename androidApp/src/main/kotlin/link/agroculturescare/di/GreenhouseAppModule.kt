@@ -27,7 +27,8 @@ val greenhouseAppModule = module {
     includes(greenhouseDomainModule, greenhouseUiFlowModule, openWeatherModule, greenhouseAndroidDataModule)
     includes(greenhousePushDomainModule)
     includes(greenhouseAccessDomainModule)
-    single { SiteApiConfig(BuildConfig.GREENHOUSE_API_BASE_URL, BuildConfig.GREENHOUSE_ZONE_ID) }
+    single { SiteApiConfig(BuildConfig.GREENHOUSE_API_BASE_URL, BuildConfig.GREENHOUSE_ZONE_ID,
+        link.agroculturescare.greenhouse.model.MeasurementOrigin.valueOf(BuildConfig.GREENHOUSE_SOURCE.uppercase()), BuildConfig.GREENHOUSE_BOARD_ID) }
     factory { SiteClientProvider(get()) }
     single(named<SiteNetworkSourceImpl>()) { get<SiteClientProvider>().create() }
     single { AndroidPushLocalSource(androidContext(), get()) }

@@ -10,7 +10,7 @@ from .models import Scenario
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--db", type=Path, default=Path(os.environ.get("SITE_SIMULATOR_DB", Path(__file__).parents[1] / "data" / "telemetry.sqlite3")))
+    parser.add_argument("--db", type=Path, default=Path(os.environ.get("SITE_API_DB") or os.environ.get("SITE_SIMULATOR_DB") or Path(__file__).parents[1] / "data" / "telemetry.sqlite3"))
     commands = parser.add_subparsers(dest="command", required=True)
     code = commands.add_parser("code")
     code.add_argument("--zone", default="zone-1")
@@ -20,7 +20,7 @@ def main():
     scenario = commands.add_parser("scenario")
     scenario.add_argument("name", choices=[item.value for item in Scenario])
     args = parser.parse_args()
-    store = TelemetryStore(args.db)
+    store = TelemetryStore.for_operator(args.db.resolve())
     access = SiteAccessStore(store)
     if args.command == "code":
         print("One-use site access code (expires in 5 minutes):", access.create_code(args.zone, datetime.now(timezone.utc)))

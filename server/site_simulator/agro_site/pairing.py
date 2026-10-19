@@ -10,9 +10,9 @@ from .access_store import SiteAccessStore
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--zone", default="zone-1")
-    parser.add_argument("--db", type=Path, default=Path(os.environ.get("SITE_SIMULATOR_DB", Path(__file__).parents[1] / "data" / "telemetry.sqlite3")))
+    parser.add_argument("--db", type=Path, default=Path(os.environ.get("SITE_API_DB") or os.environ.get("SITE_SIMULATOR_DB") or Path(__file__).parents[1] / "data" / "telemetry.sqlite3"))
     args = parser.parse_args()
-    code = SiteAccessStore(TelemetryStore(args.db)).create_code(args.zone, datetime.now(timezone.utc))
+    code = SiteAccessStore(TelemetryStore.for_operator(args.db.resolve())).create_code(args.zone, datetime.now(timezone.utc))
     print(f"Site access code for {args.zone} (one use, expires in 5 minutes): {code}")
 
 

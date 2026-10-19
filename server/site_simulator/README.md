@@ -7,12 +7,33 @@ FastAPI/SQLite, одна зона `zone-1`, устройство `simulator-1`, 
 ```powershell
 python -m venv server/site_simulator/.venv
 & server/site_simulator/.venv/Scripts/python.exe -m pip install -r server/site_simulator/requirements-dev.txt
+& server/site_simulator/.venv/Scripts/python.exe -m pip install -e server/pico_receiver
 & server/site_simulator/.venv/Scripts/python.exe -m uvicorn agro_site.app:app --app-dir server/site_simulator --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
 ```
 
 Остановка — `Ctrl+C`. SQLite: `server/site_simulator/data/telemetry.sqlite3` (игнорируется Git), альтернативный путь — `SITE_SIMULATOR_DB`. Один процесс/worker: несколько workers запустят несколько циклов симуляции. Замеры создаются каждые 5 секунд независимо от Android. Сырые данные хранятся 7 дней; API отдаёт окно 1–168 часов (по умолчанию 24). До суток — последняя реальная точка показателя в 5-минутном интервале, для более длинного окна — в 30-минутном. Без усреднения, интерполяции и заполнения пропусков. SQLite выбирает нужные строки до декодирования JSON; недельный ответ ограничен максимум 1348 точками для четырёх показателей.
 
-## Телефон через USB
+## Реальный Pico вместо симулятора
+
+Тот же защищённый API умеет читать отдельный acquisition archive. Установленный выше пакет `agro-pico-receiver` нужен для read-only reader и серверных integration-тестов; pyserial в API-процессе не используется. В обычном режиме источник остаётся `simulator`.
+
+Для `device` обязательны **новая отдельная API SQLite**, существующая hardware acquisition SQLite и board ID своей платы. Сначала запустите [приёмник](../pico_receiver/README.md). В отдельном терминале из корня репозитория:
+
+```powershell
+$env:SITE_DATA_SOURCE='device'
+$env:SITE_API_DB='C:\agroai\device-api.sqlite3'
+$env:SITE_PICO_DB='C:\agroai\pico.sqlite3'
+$env:SITE_PICO_BOARD_ID='YOUR_BOARD_ID_HEX'
+& server/site_simulator/.venv/Scripts/python.exe -m uvicorn agro_site.app:app --app-dir server/site_simulator --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+```
+
+Это плейсхолдеры, не готовая конфигурация. Не указывать рабочую simulator DB или одну и ту же БД в обоих путях. API фиксирует source/board/UUID acquisition archive: чужая БД, подмена archive и попытка сменить writer завершаются отказом, не fallback. CLI `access --db ... code` работает с этой же API DB; `scenario` для неё запрещён. Android: `-PsiteSource=device -PsiteBoardId=YOUR_BOARD_ID_HEX -PsiteApiBaseUrl=https://YOUR_HOST`. Для возврата симулятора — `-PsiteSource=simulator` и его URL/БД; старый credential не переносится между источниками/платами.
+
+DEVICE snapshot добавляет `connection` (`waiting`, `connected`, `disconnected`), `last_received_at`, `timestamp_kind=host_received_utc`, `events_configured=false`. Пустой archive означает ожидание, не demo. Новых кадров нет >15 секунд или archive не читается — прежние числовые показания `stale`, исходное время/raw/история сохранены. У отдельного датчика возможен `error` при живой USB-связи; почва до калибровки `uncalibrated`, `value=null`, `raw`, без процентов. При калибровке передаются `dry_raw`/`wet_raw`; результат — относительный индекс, не VWC. API импортирует до 500 кадров за цикл, cursor и данные коммитятся атомарно; backlog не объявляется свежим по времени импорта.
+
+DEVICE/fixture не наследуют тестовые пороги симулятора: событий/FCM пока нет, интерфейс сообщает об этом явно. Для программного стенда есть **отдельный** `fixture` mode только с `SITE_ALLOW_FIXTURE=1` и fixture-owned archive; его крупная маркировка видна в Android. Не включать его в рабочем запуске. [Программные проверки и границы](../../docs/plans/current/verification-2026-10-19-device-adapter.md), [Pi/systemd templates](../../deploy/raspberry-pi/README.md). Физическое оборудование пока не проверено.
+
+## Телефон через USB (симулятор)
 
 В другом терминале из корня:
 

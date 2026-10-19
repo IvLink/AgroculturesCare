@@ -16,7 +16,7 @@ import javax.crypto.spec.GCMParameterSpec
 /** Separate no-backup files per server/zone/purpose; no keys or plaintext credentials leave Keystore storage. */
 class EncryptedSiteStorage(context: Context, config: SiteApiConfig, purpose: String,
     private val keyProvider: PushKeyProvider = AndroidPushKeyProvider()) {
-    private val scope = MessageDigest.getInstance("SHA-256").digest("${config.baseUrl.trimEnd('/')}|${config.zoneId}".toByteArray())
+    private val scope = MessageDigest.getInstance("SHA-256").digest(config.storageScope.toByteArray())
         .joinToString("") { "%02x".format(it) }
     private val file = AtomicFile(File(context.noBackupFilesDir, "$purpose-$scope.json"))
     // Existing push files predate AAD. Access credentials always authenticate their storage scope.

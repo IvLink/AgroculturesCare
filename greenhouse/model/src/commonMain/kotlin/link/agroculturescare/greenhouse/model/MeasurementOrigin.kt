@@ -4,4 +4,5 @@ enum class MeasurementOrigin {
     DEMO,
     DEVICE,
     SIMULATOR,
+    FIXTURE,
 }

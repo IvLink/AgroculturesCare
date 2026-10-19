@@ -40,6 +40,15 @@ class LoadGreenhouseUseCase(
             return restore(key, failure, param.historyPeriod) ?: throw failure
         }
         val now = clockProvider.now()
+        if (snapshot.connectionStatus == SiteConnectionStatus.WAITING) {
+            val cached = try { key?.let { snapshotRepository?.load(it) } }
+            catch (failure: Exception) { failure.rethrowIfUnrecoverable(); coroutineContext.ensureActive(); null }
+            return (cached ?: snapshot).copy(
+                readings = (cached ?: snapshot).readings.map { if (it.status == SensorStatus.CURRENT) it.copy(status = SensorStatus.STALE) else it },
+                history = historyFor(cached?.history ?: emptyList(), param.historyPeriod, now),
+                historyPeriod = param.historyPeriod, historyWindowEnd = now, connectionStatus = SiteConnectionStatus.WAITING,
+                isPreviousMeasurement = cached != null, eventsConfigured = false, serverEvents = emptyList(), weather = null)
+        }
         val readings = snapshot.readings.map { reading ->
             val measuredAt = reading.measuredAt
             if (reading.status == SensorStatus.CURRENT &&
@@ -77,7 +86,7 @@ class LoadGreenhouseUseCase(
         val history = historyFor(retained, param.historyPeriod, now)
         val frame = snapshot.copy(historyPeriod = param.historyPeriod, historyWindowEnd = now)
         val sensorSnapshot = frame.copy(readings = readings, events = emptyList(), history = retained,
-            weather = null, weatherFailure = null, isPreviousMeasurement = false, telemetryFailure = null, serverEvents = emptyList())
+            weather = null, weatherFailure = null, isPreviousMeasurement = false, telemetryFailure = null, serverEvents = emptyList(), connectionStatus = null)
         if (key != null && snapshotRepository != null) {
             try { snapshotRepository.store(key, sensorSnapshot) }
             catch (failure: Exception) {
@@ -115,6 +124,7 @@ class LoadGreenhouseUseCase(
             history = historyFor(cached.history, period, now), historyPeriod = period, historyWindowEnd = now,
             weather = null, weatherFailure = null, events = emptyList(), serverEvents = emptyList(),
             isPreviousMeasurement = true, telemetryFailure = failureMapper.map(failure),
+            connectionStatus = null,
         )
     }
 

@@ -10,4 +10,5 @@ data class GreenhouseReadingUiModel(
     val value: String?,
     val measuredAt: String?,
     val status: SensorStatus,
+    val raw: String? = null,
 )

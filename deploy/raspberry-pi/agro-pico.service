@@ -1,0 +1,25 @@
+[Unit]
+Description=AgroAI Pico USB acquisition (one hardware writer)
+Wants=time-sync.target
+After=local-fs.target time-sync.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=agroai
+Group=agroai
+SupplementaryGroups=dialout
+WorkingDirectory=/opt/agroai/server/pico_receiver
+EnvironmentFile=/etc/agroai/pico.env
+ExecStart=/opt/agroai/server/pico_receiver/.venv/bin/python -m agro_pico --port ${PICO_SERIAL_PORT} --board-id ${SITE_PICO_BOARD_ID} --db ${SITE_PICO_DB}
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/agroai
+
+[Install]
+WantedBy=multi-user.target

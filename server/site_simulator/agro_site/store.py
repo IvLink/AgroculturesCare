@@ -1,5 +1,5 @@
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -16,11 +16,31 @@ def utc_text(value: datetime) -> str:
 
 
 class TelemetryStore:
-    def __init__(self, path: Path):
+    @classmethod
+    def for_operator(cls,path):
+        if not path.exists():
+            return cls(path)
+        with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as db:
+            settings=dict(db.execute("SELECT name,value FROM settings"))
+        return cls(path,settings.get("telemetry_source","simulator"),settings.get("pico_board"),settings.get("pico_archive"))
+
+    def __init__(self, path: Path, source="simulator", board_id=None, archive_id=None):
         self.path = path
+        if source not in ("simulator","device","fixture"):
+            raise ValueError("Unknown telemetry source")
+        if source!="simulator" and (not board_id or not archive_id):
+            raise ValueError("Device identity is required")
+        self.source, self.board_id, self.archive_id = source, board_id, archive_id
         self.event_engine = EventEngine()
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
+            existing = connection.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone() is not None
+            if existing:
+                settings = dict(connection.execute("SELECT name,value FROM settings"))
+                if settings.get("telemetry_source","simulator") != source:
+                    raise ValueError("Database source mismatch; use a separate database")
+                if source != "simulator" and (settings.get("pico_board") != board_id or settings.get("pico_archive") != archive_id):
+                    raise ValueError("Database board/archive mismatch")
             connection.execute("PRAGMA journal_mode=WAL")
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -38,6 +58,13 @@ class TelemetryStore:
             self.event_engine.create_tables(connection)
             PushStore.create_tables(connection)
             SiteAccessStore.create_tables(connection)
+            connection.execute("INSERT OR IGNORE INTO settings VALUES ('telemetry_source',?)",(source,))
+            if source != "simulator":
+                if not board_id or not archive_id:
+                    raise ValueError("Device identity is required")
+                connection.execute("INSERT OR IGNORE INTO settings VALUES ('pico_board',?)",(board_id,))
+                connection.execute("INSERT OR IGNORE INTO settings VALUES ('pico_archive',?)",(archive_id,))
+                connection.execute("INSERT OR IGNORE INTO settings VALUES ('pico_cursor','0')")
 
     @contextmanager
     def connect(self):
@@ -53,10 +80,14 @@ class TelemetryStore:
             return Scenario(connection.execute("SELECT value FROM settings WHERE name='scenario'").fetchone()[0])
 
     def set_scenario(self, scenario: Scenario):
+        if self.source != "simulator":
+            raise ValueError("Scenario control is only allowed for the simulator")
         with self.connect() as connection:
             connection.execute("UPDATE settings SET value=? WHERE name='scenario'", (scenario.value,))
 
     def write(self, readings: list[Reading], now: datetime):
+        if self.source != "simulator":
+            raise ValueError("Simulator writer cannot write a device database")
         with self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             for reading in readings:
@@ -67,6 +98,40 @@ class TelemetryStore:
                                        (reading.sensor_id, reading.zone_id, utc_text(reading.measured_at), payload))
             connection.execute("DELETE FROM measurements WHERE measured_at < ?", (utc_text(now - timedelta(days=7)),))
             self.event_engine.apply(connection, readings, now)
+
+    def device_cursor(self):
+        with self.connect() as db:
+            return int(db.execute("SELECT value FROM settings WHERE name='pico_cursor'").fetchone()[0])
+
+    def ingest_device(self, frames, now):
+        if self.source == "simulator":
+            raise ValueError("Device writer cannot write a simulator database")
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            cursor=int(db.execute("SELECT value FROM settings WHERE name='pico_cursor'").fetchone()[0])
+            previous=db.execute("SELECT value FROM settings WHERE name='pico_received'").fetchone()
+            last=datetime.fromisoformat(previous[0]) if previous else None
+            for position,received,readings in frames:
+                if position<=cursor:
+                    continue
+                if received>now or last is not None and received<last:
+                    raise ValueError("Future/backwards acquisition time")
+                for reading in readings:
+                    payload=reading.model_dump_json()
+                    db.execute("INSERT OR REPLACE INTO current_readings VALUES (?,?)",(reading.sensor_id,payload))
+                    if reading.value is not None:
+                        db.execute("INSERT OR REPLACE INTO measurements VALUES (?,?,?,?)",
+                            (reading.sensor_id,reading.zone_id,utc_text(received),payload))
+                db.execute("INSERT OR REPLACE INTO settings VALUES ('pico_received',?)",(received.isoformat(),))
+                last=received
+                cursor=position
+            db.execute("UPDATE settings SET value=? WHERE name='pico_cursor'",(str(cursor),))
+            db.execute("DELETE FROM measurements WHERE measured_at < ?",(utc_text(now-timedelta(days=7)),))
+
+    def device_received(self):
+        with self.connect() as db:
+            row=db.execute("SELECT value FROM settings WHERE name='pico_received'").fetchone()
+        return datetime.fromisoformat(row[0]) if row else None
 
     def tick(self, now: datetime, force_unknown: bool = False):
         with self.connect() as connection:

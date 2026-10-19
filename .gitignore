@@ -65,6 +65,8 @@ __pycache__/
 .venv/
 .pytest_cache/
 server/site_simulator/data/
+server/pico_receiver/data/
+*.egg-info/
 
 # Побочные файлы ONNX: сохраняя модель с внешними данными, он кладёт их в текущую рабочую
 # директорию под сгенерированным именем. Один такой на 2.27 ГБ уже уезжал в коммит.

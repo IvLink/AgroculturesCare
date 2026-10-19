@@ -16,4 +16,8 @@ internal data class SiteSnapshotResponse(
     val events: List<SiteEventResponse> = emptyList(),
     @SerialName("history_hours") val historyHours: Int? = null,
     @SerialName("history_bucket_seconds") val historyBucketSeconds: Int? = null,
+    val connection: String? = null,
+    @SerialName("last_received_at") val lastReceivedAt: String? = null,
+    @SerialName("timestamp_kind") val timestampKind: String? = null,
+    @SerialName("events_configured") val eventsConfigured: Boolean = true,
 )

@@ -16,6 +16,26 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 class GreenhouseResources {
+    val raw = Res.string.greenhouse_raw
+    val calibratedIndexHint = Res.string.greenhouse_calibrated_index_hint
+    val eventsUnconfigured = Res.string.greenhouse_events_unconfigured
+    fun sourceTitle(origin: MeasurementOrigin) = when (origin) {
+        MeasurementOrigin.DEMO -> demo
+        MeasurementOrigin.SIMULATOR -> simulator
+        MeasurementOrigin.DEVICE -> Res.string.greenhouse_device_source
+        MeasurementOrigin.FIXTURE -> Res.string.greenhouse_fixture_source
+    }
+    fun sourceHint(origin: MeasurementOrigin) = when (origin) {
+        MeasurementOrigin.DEMO -> demoHint
+        MeasurementOrigin.SIMULATOR -> simulatorHint
+        MeasurementOrigin.DEVICE -> Res.string.greenhouse_device_hint
+        MeasurementOrigin.FIXTURE -> Res.string.greenhouse_fixture_hint
+    }
+    fun connection(status: link.agroculturescare.greenhouse.model.SiteConnectionStatus) = when (status) {
+        link.agroculturescare.greenhouse.model.SiteConnectionStatus.CONNECTED -> Res.string.greenhouse_usb_connected
+        link.agroculturescare.greenhouse.model.SiteConnectionStatus.DISCONNECTED -> Res.string.greenhouse_usb_disconnected
+        link.agroculturescare.greenhouse.model.SiteConnectionStatus.WAITING -> Res.string.greenhouse_usb_waiting
+    }
     val accessTitle = Res.string.greenhouse_access_title
     val accessAuthorized = Res.string.greenhouse_access_authorized
     val accessHint = Res.string.greenhouse_access_hint
@@ -124,14 +144,21 @@ class GreenhouseResources {
         (if (metric == GreenhouseMetric.SOIL_MOISTURE || metric == GreenhouseMetric.AIR_HUMIDITY) percent else celsius).getString(value)
 
     fun history(origin: MeasurementOrigin, period: GreenhouseHistoryPeriod = GreenhouseHistoryPeriod.DAY) =
-        if (period == GreenhouseHistoryPeriod.WEEK) {
+        if (origin == MeasurementOrigin.DEVICE || origin == MeasurementOrigin.FIXTURE) {
+            if (period == GreenhouseHistoryPeriod.WEEK) Res.string.greenhouse_device_week else Res.string.greenhouse_device_day
+        } else if (period == GreenhouseHistoryPeriod.WEEK) {
             if (origin == MeasurementOrigin.DEMO) Res.string.greenhouse_history_week_demo else Res.string.greenhouse_history_week_server
         } else if (origin == MeasurementOrigin.DEMO) history else Res.string.greenhouse_history_server
     fun historyPeriod(period: GreenhouseHistoryPeriod) = if (period == GreenhouseHistoryPeriod.DAY)
         Res.string.greenhouse_history_day_choice else Res.string.greenhouse_history_week_choice
     fun historyResolution(period: GreenhouseHistoryPeriod) = if (period == GreenhouseHistoryPeriod.DAY)
         Res.string.greenhouse_history_day_resolution else Res.string.greenhouse_history_week_resolution
-    fun historyHint(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) historyHint else Res.string.greenhouse_history_server_hint
+    fun historyHint(origin: MeasurementOrigin) = when (origin) {
+        MeasurementOrigin.DEMO -> historyHint
+        MeasurementOrigin.SIMULATOR -> Res.string.greenhouse_history_server_hint
+        MeasurementOrigin.DEVICE -> Res.string.greenhouse_device_history_hint
+        MeasurementOrigin.FIXTURE -> Res.string.greenhouse_fixture_hint
+    }
     fun events(origin: MeasurementOrigin) = if (origin == MeasurementOrigin.DEMO) events else Res.string.greenhouse_events_server
     fun error(error: GreenhouseUIError, origin: MeasurementOrigin) = when (error) {
         GreenhouseUIError.CONNECTION_FAILED -> Res.string.greenhouse_site_connection_error
@@ -162,6 +189,8 @@ class GreenhouseResources {
         SensorStatus.STALE -> Res.string.greenhouse_stale_status
         SensorStatus.ERROR -> Res.string.greenhouse_sensor_error
         SensorStatus.NOT_INSTALLED -> Res.string.greenhouse_not_installed
+        SensorStatus.UNCALIBRATED -> Res.string.greenhouse_uncalibrated
+        SensorStatus.WAITING -> Res.string.greenhouse_waiting_reading
     }
 
     fun event(event: GreenhouseEvent): StringResource = when (event) {

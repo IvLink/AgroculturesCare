@@ -5,4 +5,6 @@ enum class SensorStatus {
     STALE,
     ERROR,
     NOT_INSTALLED,
+    UNCALIBRATED,
+    WAITING,
 }

@@ -13,4 +13,7 @@ internal data class SiteReadingResponse(
     val value: Double?,
     @SerialName("measured_at") val measuredAt: String?,
     val quality: String,
+    val raw: Int? = null,
+    @SerialName("dry_raw") val dryRaw: Int? = null,
+    @SerialName("wet_raw") val wetRaw: Int? = null,
 )
