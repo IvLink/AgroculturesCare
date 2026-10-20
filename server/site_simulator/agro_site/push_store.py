@@ -4,6 +4,7 @@ import json
 import secrets
 from uuid import uuid4
 from datetime import timedelta
+from .restore_guard import restore_pending
 
 
 class PushError(Exception):
@@ -53,6 +54,7 @@ class PushStore:
         error, result = None, None
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            self.require_restore_review(db)
             rate = db.execute("SELECT started, failures FROM push_pair_rate WHERE id=1").fetchone()
             if rate and now.timestamp() - rate[0] < 60 and rate[1] >= 10:
                 error = PushError("pairing_rate_limit", 429)
@@ -79,6 +81,7 @@ class PushStore:
     def update(self, credential, fid, now):
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            self.require_restore_review(db)
             row = self.authorize(db, credential)
             self.supersede(db, row[0], row[1], fid)
             db.execute("UPDATE push_devices SET fid=?, enabled=1, registered=? WHERE installation_id=?", (fid, now.timestamp(), row[0]))
@@ -86,6 +89,7 @@ class PushStore:
     def register_access(self, installation, zone, credential, fid, now):
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            self.require_restore_review(db)
             if db.execute("SELECT 1 FROM site_access_devices WHERE installation_id=? AND zone_id=? AND credential_hash=? AND revoked=0",
                           (installation, zone, self.digest(credential))).fetchone() is None:
                 raise PushError("site_access_required", 401)
@@ -121,7 +125,14 @@ class PushStore:
         db.execute("UPDATE push_devices SET enabled=0,fid=NULL WHERE fid=? AND zone_id=? AND installation_id<>?", (fid, zone, installation))
 
     @staticmethod
+    def require_restore_review(db):
+        if restore_pending(db):
+            raise PushError("restore_review_required", 503)
+
+    @staticmethod
     def enqueue(db, event):
+        if restore_pending(db):
+            return
         source = db.execute("SELECT value FROM settings WHERE name='telemetry_source'").fetchone()
         if source and source[0] != "simulator":
             enabled = db.execute("SELECT value FROM settings WHERE name='device_push_enabled'").fetchone()
@@ -139,6 +150,8 @@ class PushStore:
     def claim(self, now):
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            if restore_pending(db):
+                return None
             db.execute("DELETE FROM push_outbox WHERE created < ?", ((now - timedelta(days=7)).timestamp(),))
             db.execute("DELETE FROM push_codes WHERE expires <= ?", (now.timestamp(),))
             db.execute("UPDATE push_outbox SET state='expired' WHERE state IN ('pending','inflight') AND expires <= ?", (now.timestamp(),))

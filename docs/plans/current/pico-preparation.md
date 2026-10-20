@@ -4,6 +4,8 @@
 
 **Продолжение 20.10:** adapter сохранён в `c9a0dc4`, DEVICE-policy/events/FCM — в `f72f101`. Firmware **0.2.0** с WDT по прогрессу цикла, bounded per-resource recovery, explicit I2C timeout/ACK и сервисным GP15 при холодном старте сохранена отдельным последующим коммитом `add Pico watchdog and bounded sensor recovery`. [Software evidence](verification-2026-10-20-pico-watchdog.md), [безопасное обслуживание/приёмка](../../../firmware/pico_h/RECOVERY.md). Native hardware reset и восстановление шин пока не подтверждены.
 
+Firmware-коммит — `25ca6c0`. Затем подготовлен [локальный backup/restore пары SQLite](../../../server/site_simulator/BACKUP.md): source/board/archive/sequence/cursor сохраняются, rollback старой очереди push блокируется persistent review, снятие guard требует post-restore кадра. [Проверки](verification-2026-10-20-backup-restore.md) — только временные software DB, не hardware/рабочая история. Новый backup-срез пока не закоммичен.
+
 ## 1. Граница этого этапа
 
 Pico только читает SHT35 (GP0/GP1), SEN0308 (GP26), DS18B20 (GP2 + 4.7 kΩ). Все датчики — 3.3 V, перед физическим включением сверить полученные модули по [инструкции сборки](assembly.md). Raspberry Pi принимает USB, позже станет владельцем SQLite/API/FCM. Никаких секретов/сервера на Pico и обязательного промежуточного домашнего ПК в конечной системе.

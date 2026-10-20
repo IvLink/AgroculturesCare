@@ -7,6 +7,7 @@ from .models import Reading, Scenario
 from .event_engine import EventEngine
 from .push_store import PushStore
 from .access_store import SiteAccessStore
+from .restore_guard import restore_pending
 
 
 def utc_text(value: datetime) -> str:
@@ -76,8 +77,9 @@ class TelemetryStore:
                 connection.execute("INSERT OR IGNORE INTO settings VALUES ('pico_cursor','0')")
                 if not operator:
                     connection.execute("INSERT OR IGNORE INTO settings VALUES ('device_policy',?)",(policy.fingerprint if policy else "disabled",))
-                    connection.execute("INSERT OR REPLACE INTO settings VALUES ('device_push_enabled',?)",("1" if source == "device" and policy and policy.push_enabled else "0",))
-                    if source != "device" or not policy or not policy.push_enabled:
+                    delivery_allowed = source == "device" and policy and policy.push_enabled and not restore_pending(connection)
+                    connection.execute("INSERT OR REPLACE INTO settings VALUES ('device_push_enabled',?)",("1" if delivery_allowed else "0",))
+                    if not delivery_allowed:
                         connection.execute("UPDATE push_outbox SET state='cancelled' WHERE state IN ('pending','inflight')")
 
     @contextmanager

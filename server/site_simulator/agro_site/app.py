@@ -19,6 +19,7 @@ from .access_store import SiteAccessStore
 from .access_routes import access_router, install_access_guard
 from .device_source import DeviceSource
 from .device_policy import load_policy
+from .restore_guard import store_restore_pending
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -66,7 +67,7 @@ def create_app(database: Path | None = None, interval: float = 5.0, clock=None, 
         application.state.store = store
         application.state.access_store = SiteAccessStore(store)
         application.state.access_store.disable_unenrolled_push()
-        push_allowed=source=="simulator" or source=="device" and policy is not None and policy.push_enabled
+        push_allowed=(source=="simulator" or source=="device" and policy is not None and policy.push_enabled) and not store_restore_pending(store)
         sender = push_sender if push_allowed else None
         if push_allowed and sender is None and os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"):
             try:

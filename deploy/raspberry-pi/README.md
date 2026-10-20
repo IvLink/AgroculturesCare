@@ -23,3 +23,11 @@ Device/fixture thresholds are deliberately **not** the simulator's test rules. W
 Optional FCM: after policy validation, set `push_enabled=true`, configure Firebase and install `agro-site-push.conf.example` as the API service's drop-in. `LoadCredential` exposes the root-owned private key to that service at runtime; the key must never enter the checkout, environment value, chat or APK. The example contains only a file path. Fixture mode never initializes FCM even if a key path/push-enabled policy is present. Changing server push opt-in requires restart; disabling cancels unsent outbox rows, without deleting readings/events/credentials. Already submitted messages cannot be recalled.
 
 Hardware, time sync, systemd credentials/sandbox permissions and runtime startup have not been verified on a Pi yet; these are preparation templates, not deployment evidence.
+
+## Pair backup and restore
+
+[Local SQLite pair CLI](../../server/site_simulator/BACKUP.md) snapshots API first, acquisition second, includes WAL via the SQLite backup API and validates archive/cursor/ledger/policy. Run from the API venv as the service user; use a private backup parent, preferably a separate encrypted volume. Ensure policy read permission for agroai (e.g. root:agroai 0640). Do not include the Firebase key, tunnel token or environment files in the bundle, and never upload it to the public model bucket.
+
+Restore never overwrites live paths. It produces a NEW directory with both databases, revokes old API grants by default, cancels pending/inflight deliveries and persists a push review guard. Explicit `--preserve-access` accepts point-in-time rollback of grants/revocations; it still cannot bypass push review. Configure both services to the restored paths, get a new fresh frame/catch-up, then run the local `approve` command with its restore ID. It requires post-restore high-water progress and a fresh receiver. Only then restart the API/configure push/phone consent. Never run original and restored site instances simultaneously.
+
+No backup timer/rotation/offsite encryption is installed by these templates. POSIX permissions, directory fsync and real Pi/SD power-loss recovery are still unverified; current executable evidence is from isolated Windows fixtures, not the working site DB.
