@@ -2,7 +2,7 @@
 
 ## Итог и статус
 
-HEAD **`25ca6c0`** — зафиксированный Pico watchdog/recovery. Подготовлен новый **пока незакоммиченный** срез: локальный SQLite pair CLI, полная проверка согласованности снимка и безопасный режим восстановленного API перед возобновлением push. `opencode.jsonc` — отдельное изменение владельца, не менялось; push/merge не выполнялись.
+При подготовке HEAD был **`25ca6c0`** — зафиксированный Pico watchdog/recovery. Backup-срез сохранён по разрешению владельца в **`ec1ca3c`**: локальный SQLite pair CLI, полная проверка согласованности снимка и безопасный режим восстановленного API перед возобновлением push. `opencode.jsonc` — отдельное изменение владельца, исключено; push/merge не выполнялись.
 
 Это **не резервная копия рабочего стенда**. Все executable проверки использовали отдельные temporary `device`-branch software DB или явно маркированные `fixture` DB. Ни production telemetry.sqlite3, ни телефонный cache, ни serial, ни Firebase key/sender не использовались. Android/firmware production code не менялись; новый APK/Android host/device или настоящая FCM-доставка этим срезом не проверялись. Прежние 306 host / 5 device относятся к [DEVICE-events](verification-2026-10-19-device-events.md).
 
@@ -65,4 +65,4 @@ Approved Temp helper `verify_backup_restore_cli.py` создал новую **fi
 
 Во время работы harness сообщил отмену прежних uvicorn/cloudflared процессов при перезапуске среды. Read-only проверка подтвердила: порт 8000 не слушает, cloudflared процессов 0. Этот срез их **не перезапускал**, не создавал новый hostname и не пересобирал APK. Старый Quick Tunnel не считать активным; возвращение HTTPS/LTE стенда требует отдельного запуска и при смене URL — сборки/привязки. Исходная рабочая SQLite не трогалась.
 
-Backup/restore программно готов к отдельному коммиту по разрешению владельца. Следующая полезная задача до оборудования — длительный **изолированный** fault/restart/soak; ежедневный timer/rotation/offsite — тоже отдельный эксплуатационный срез. Затем реальные Pico/Pi/датчики, UTC/power loss/USB 7 м и настоящий DEVICE → API/FCM → Android. Никогда не запускать исходную и восстановленную установку одновременно под одной site identity.
+Backup/restore зафиксирован в `ec1ca3c`. Следующий **изолированный** [fault/restart/soak](verification-2026-10-20-fault-soak.md) начат отдельно; ежедневный timer/rotation/offsite — тоже отдельный эксплуатационный срез. Затем реальные Pico/Pi/датчики, UTC/power loss/USB 7 м и настоящий DEVICE → API/FCM → Android. Никогда не запускать исходную и восстановленную установку одновременно под одной site identity.

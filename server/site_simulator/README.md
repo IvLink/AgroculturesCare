@@ -53,6 +53,8 @@ Debug по умолчанию использует `http://127.0.0.1:8000` че�
 
 Для пары DEVICE/fixture подготовлен [локальный backup/restore CLI](BACKUP.md): SQLite/WAL snapshots, manifest/identity/ledger verification, restore только в новую папку и persistent review перед будущими push. Старую очередь автоматически не переотправляет; API-привязки по умолчанию требуют повторного кода, сохранение старых прав — только явный `--preserve-access`. Рабочий simulator-only stand этим форматом не резервируется и не заменяется.
 
+Отдельный [fixture-only fault/soak harness](SOAK.md) проверяет restart/kill внутри транзакций, dedup, backlog, исходное время и backup/restore, не открывая рабочие DB/HTTP/USB/FCM. Это software stress, не доказательство аппаратной надёжности Pi.
+
 Из `server/site_simulator`, с той же `SITE_SIMULATOR_DB`, если она задана:
 
 ```powershell
