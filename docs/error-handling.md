@@ -1,6 +1,6 @@
 # Ошибки: доменный контракт и UI
 
-Проверенный срез: 10.10.2026. Описывает активные features; старый `monitor` не включён в текущий app graph.
+Исходный проверенный срез: 10.10.2026. Дополнение контракта отмены: 24.10.2026. Описывает активные features; старый `monitor` не включён в текущий app graph.
 
 ## Путь ошибки
 
@@ -45,6 +45,34 @@ Source / Repository / executeActual: throw
 - `BaseFlowUseCase` в текущем репозитории отсутствует; потокового контракта здесь не меняли.
 
 Не следует менять default resolver на «всё Blocking»: тип исходного `IOException` не определяет, можно ли продолжить пользоваться экраном. Нужны контекст операции и explicit known business errors.
+
+### Отмена: общий контракт вместо ручных проверок в экранах
+
+`UseCase.execute()` по-прежнему возвращает **`Result<T>`**: success либо recoverable business failure. `CancellationException` и fatal `Error` **выбрасываются**, а не возвращаются в `Result.failure` или третьем состоянии `Cancelled`. Отмена — управление lifetime текущей операции, не ошибка для UI. Сигнатуры UseCases/агрегатов и правила resolver не меняются.
+
+`BaseUseCase.execute` использует `runCatchingCancellable` из `core/error`:
+
+- проверка **текущего caller context** до операции;
+- проверка после normal return, включая зависимость, вернувшую поздний success после отмены;
+- при catch сначала rethrow cancellation/fatal, затем проверка caller перед recoverable failure;
+- только активная операция отдаёт recoverable failure в feature resolver. Обычный `IOException`/другой `Exception` после cancellation больше не становится бизнес-ошибкой.
+
+Один `catch (CancellationException)` этой гарантии не даёт: после отмены зависимость может выбросить обычное исключение. `suspend` также не означает, что в данном вызове действительно произошла приостановка. Выход из `withContext(NonCancellable)` на том же dispatcher сам по себе не запрещает последующий код.
+
+Presentation использует `handleCancellable(operation, onSuccess, onFailure)`:
+
+- **operation** охватывает lazy DI resolution и `execute().getOrThrow()`, но не публикацию результата;
+- **onSuccess/onFailure** — несуспендирующие callbacks, меняющие UI только после общей проверки;
+- recoverable ошибка success mapper сохраняет прежний путь в onFailure; cancellation/fatal не превращаются в UI error;
+- helper не создаёт Job/scope и не переключает dispatcher. ViewModel lifetime, явные Job отмены/перезапуска и structured concurrency остаются прежними.
+
+Один BaseUseCase не заменяет presentation boundary: lazy property может упасть до execute, а сторонняя/тестовая реализация интерфейса UseCase может проглотить cancellation. В Diagnosis operation/result publication разделены: поздний успешный ответ после Reset не меняет ни видимое состояние, ни documents.
+
+Optional cache/weather fallbacks используют `runCatchingCancellable` вместо повторяемого `rethrow + ensureActive`. Полученный от стороннего weather UseCase `Result.failure(CancellationException/Error)` разворачивается и продолжает распространяться, не становится `WeatherFailure.NETWORK`.
+
+**Не заменять этим helper низкоуровневые checkpoints.** В file/stream loops, перед установкой/удалением файлов, recovery SQLite/thumbnail и после обязательного NonCancellable push opt-out проверки сохранены. SHA-256 установленной модели/готовой `.part` теперь suspend/checkpoint-aware; `ModelDownloader.isPresent` также suspend, чтобы проверка большого файла могла прекратиться между chunks. Helper не прерывает произвольный blocking/native вызов и не откатывает уже совершённую запись. Не добавлять `NonCancellable`, GlobalScope/application scope или новый Job ради обхода отмены.
+
+Перед добавлением ручного `ensureActive` в ViewModel выбирать общий boundary; перед удалением checkpoint в I/O определять, где операция реально проверяет отмену. Регрессии должны проверять **поздний success, поздний обычный failure, отсутствие resolver/fallback/mapper/UI после отмены, fatal propagation и сохранность файлов**, а не количество вызовов метода. [Текущий срез и verification](plans/current/verification-2026-10-24-cancellation-contract.md).
 
 ## Presentation
 

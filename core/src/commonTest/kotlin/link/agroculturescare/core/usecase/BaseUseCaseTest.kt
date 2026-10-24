@@ -1,7 +1,13 @@
 package link.agroculturescare.core.usecase
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import link.agroculturescare.core.error.BusinessException
 import link.agroculturescare.core.error.ExceptionsResolver
 import kotlin.coroutines.CoroutineContext
@@ -9,6 +15,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 internal class BaseUseCaseTest {
     private val resolved = BusinessException.WarningException(null, message = "resolved failure")
@@ -70,6 +78,29 @@ internal class BaseUseCaseTest {
         assertEquals(expected.message, actual.message)
         // Coroutine stack-trace recovery may copy a throwable with the original as cause.
         assertSame(expected, actual.cause ?: actual)
+    }
+
+    @Test
+    fun `when ordinary error arrives after cancellation then resolver and result are bypassed`() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val useCase = useCase(Dispatchers.Default) {
+            withContext(NonCancellable) {
+                entered.complete(Unit)
+                release.await()
+                throw IllegalStateException("late ordinary failure")
+            }
+        }
+        var returned = false
+        var cancelled = false
+        val operation = launch(start = CoroutineStart.UNDISPATCHED) {
+            try { useCase.execute("cancelled-request"); returned = true }
+            catch (_: CancellationException) { cancelled = true }
+        }
+        entered.await(); operation.cancel(); release.complete(Unit); operation.join()
+        assertTrue(cancelled)
+        assertFalse(returned)
+        assertEquals(emptyList(), resolverInputs)
     }
 
     private fun useCase(context: CoroutineContext, execute: suspend (String) -> String) =

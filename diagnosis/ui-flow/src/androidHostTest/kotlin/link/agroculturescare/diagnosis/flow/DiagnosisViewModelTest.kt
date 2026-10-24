@@ -225,6 +225,23 @@ internal class DiagnosisViewModelTest {
     }
 
     @Test
+    fun `when reset cancels diagnosis then late success cannot overwrite clean input state`() = withViewModel {
+        finishPreparation()
+        asking.swallowCancellation = true
+        vm.onUIEvent(DiagnosisUIEvent.OnDiagnose(disease))
+        val pending = asking.next()
+        vm.onUIEvent(DiagnosisUIEvent.OnReset)
+        val expected = DiagnosisUiState(busy = null)
+        assertTrue(pending.job.isCancelled)
+        pending.reply.complete(Result.success(knowledge))
+        awaitFinished(pending)
+        assertEquals(expected, vm.state.value)
+        assertEquals(emptyList(), productInputs)
+        assertNull(saved.get<String>("diagnosis.completedId"))
+        assertEquals(listOf(Unit), preparation.inputs)
+    }
+
+    @Test
     fun `when owner clears during preparation then cancellation never becomes retryable error`() = withViewModel {
         vm
         val pending = preparation.next()

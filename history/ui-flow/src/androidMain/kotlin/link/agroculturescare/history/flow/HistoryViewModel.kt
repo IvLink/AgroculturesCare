@@ -3,17 +3,14 @@ package link.agroculturescare.history.flow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import link.agroculturescare.history.model.*
-import kotlin.coroutines.coroutineContext
-import link.agroculturescare.core.error.rethrowIfUnrecoverable
+import link.agroculturescare.core.error.handleCancellable
 
 class HistoryViewModel(
     private val useCases: HistoryUseCases,
@@ -70,19 +67,17 @@ class HistoryViewModel(
         val query = ObservationQuery(state.value.period, state.value.result)
         state.update { it.copy(isLoading = true, uiError = null, blockingError = null, deleteConfirmation = null) }
         loadJob = viewModelScope.launch {
-            try {
-                val loader = withContext(Dispatchers.Default) { useCases.load }
-                val result = loader.execute(query)
-                coroutineContext.ensureActive()
-                result.onSuccess { records ->
+            handleCancellable(
+                operation = {
+                    val loader = withContext(Dispatchers.Default) { useCases.load }
+                    loader.execute(query).getOrThrow()
+                },
+                onSuccess = { records ->
                     observations = records.associateBy { it.id }
                     state.update { it.copy(isLoading = false, observations = mapper.map(records), hasLoaded = true) }
-                }.onFailure { failure -> state.update { it.withLoadFailure(failure) } }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) {
-                coroutineContext.ensureActive()
-                state.update { it.withLoadFailure(failure) }
-            }
+                },
+                onFailure = { failure -> state.update { it.withLoadFailure(failure) } },
+            )
         }
     }
 
@@ -91,23 +86,18 @@ class HistoryViewModel(
         if (state.value.deletingId != null) return
         state.update { it.copy(deleteConfirmation = null, deletingId = id, uiError = null) }
         viewModelScope.launch {
-            try {
-                val deletion = withContext(Dispatchers.Default) { useCases.delete }
-                val result = deletion.execute(id)
-                coroutineContext.ensureActive()
-                state.update { it.copy(deletingId = null) }
-                result.onSuccess {
+            handleCancellable(
+                operation = {
+                    val deletion = withContext(Dispatchers.Default) { useCases.delete }
+                    deletion.execute(id).getOrThrow()
+                },
+                onSuccess = {
+                    state.update { it.copy(deletingId = null) }
                     observations = observations - id
                     refresh()
-                }.onFailure { failure ->
-                    failure.rethrowIfUnrecoverable()
-                    state.update { it.copy(uiError = HistoryUIError.DELETE_FAILED) }
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
-                coroutineContext.ensureActive()
-                state.update { it.copy(deletingId = null, uiError = HistoryUIError.DELETE_FAILED) }
-            }
+                },
+                onFailure = { state.update { it.copy(deletingId = null, uiError = HistoryUIError.DELETE_FAILED) } },
+            )
         }
     }
 

@@ -11,7 +11,6 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import link.agroculturescare.agent.model.AskAgentParams
 import link.agroculturescare.agent.model.AgentUseCases
-import link.agroculturescare.core.error.rethrowIfUnrecoverable
+import link.agroculturescare.core.error.handleCancellable
 
 /** Как часто пересчитывается «сколько уже думает» и текущая стадия. */
 private const val TICK_MILLIS = 1000L
@@ -66,16 +65,11 @@ class AgentViewModel(
         if (running?.isActive == true) return
         running = viewModelScope.launch {
             _state.value = AgentUiState.PreparingKnowledge
-            try {
-                resolve { useCases.prepare }.execute(Unit).getOrThrow()
-                ensureActive()
-                knowledgeReady = true
-                _state.value = AgentUiState.Idle
-            } catch (failure: Exception) {
-                failure.rethrowIfUnrecoverable()
-                ensureActive()
-                _state.value = failure.asAgentPreparationFailure()
-            }
+            handleCancellable(
+                operation = { resolve { useCases.prepare }.execute(Unit).getOrThrow() },
+                onSuccess = { knowledgeReady = true; _state.value = AgentUiState.Idle },
+                onFailure = { failure -> _state.value = failure.asAgentPreparationFailure() },
+            )
         }
     }
 
@@ -101,27 +95,19 @@ class AgentViewModel(
                 }
             }
 
-            val result = try {
-                resolve { useCases.ask }.execute(AskAgentParams(query = query))
-            } catch (failure: Exception) {
-                failure.rethrowIfUnrecoverable()
-                Result.failure(failure)
-            } finally {
-                ticker.cancel()
-            }
-
-            // Also protects against custom UseCase implementations returning after cancellation.
-            ensureActive()
-
-            _state.value = result.fold(
+            handleCancellable(
+                operation = {
+                    try { resolve { useCases.ask }.execute(AskAgentParams(query = query)).getOrThrow() }
+                    finally { ticker.cancel() }
+                },
                 onSuccess = { answer ->
-                    AgentUiState.Answer(
+                    _state.value = AgentUiState.Answer(
                         question = query,
                         text = answer,
                         sources = progress.state.value.usedTools.mapNotNull(::toolStage)
                     )
                 },
-                onFailure = { failure -> failure.asAgentFailure(query) }
+                onFailure = { failure -> _state.value = failure.asAgentFailure(query) },
             )
         }
     }

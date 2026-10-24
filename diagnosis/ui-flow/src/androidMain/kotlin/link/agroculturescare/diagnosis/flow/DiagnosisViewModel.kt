@@ -14,7 +14,6 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +30,7 @@ import link.agroculturescare.dose.model.CalculateDoseParams
 import link.agroculturescare.rag.model.AskKnowledgeParams
 import link.agroculturescare.rag.model.RetrievedDocument
 import link.agroculturescare.web.model.SearchWebParams
-import link.agroculturescare.core.error.rethrowIfUnrecoverable
+import link.agroculturescare.core.error.handleCancellable
 import link.agroculturescare.error.UIError
 import link.agroculturescare.error.asBlockingUIError
 import link.agroculturescare.error.toUIError
@@ -173,19 +172,19 @@ class DiagnosisViewModel(
         running = viewModelScope.launch {
             retryAction = null
             _state.value = DiagnosisUiState(busy = Busy.PreparingKnowledge)
-            try {
-                resolve { useCases.prepare }.execute(Unit).getOrThrow()
-                ensureActive()
-                knowledgeReady = true
-                running = null
-                _state.update { it.copy(busy = null) }
-                deliverPendingDiagnosis()
-            } catch (failure: Exception) {
-                failure.rethrowIfUnrecoverable()
-                ensureActive()
-                running = null
-                _state.update { it.copy(busy = null, uiError = failure.asBlockingUIError(), canRetryError = true) }
-            }
+            handleCancellable(
+                operation = { resolve { useCases.prepare }.execute(Unit).getOrThrow() },
+                onSuccess = {
+                    knowledgeReady = true
+                    running = null
+                    _state.update { it.copy(busy = null) }
+                    deliverPendingDiagnosis()
+                },
+                onFailure = { failure ->
+                    running = null
+                    _state.update { it.copy(busy = null, uiError = failure.asBlockingUIError(), canRetryError = true) }
+                },
+            )
         }
     }
 
@@ -194,37 +193,39 @@ class DiagnosisViewModel(
         val name = disease.trim()
         if (name.isEmpty() || !knowledgeReady || running?.isActive == true) return null
 
-        running = step(Busy.Diagnosing, DiagnosisUIEvent.OnDiagnose(name)) {
-            _state.value = DiagnosisUiState(busy = Busy.Diagnosing, disease = name)
-            val query = resolve { useCases.buildDiagnosisQuery }.execute(name).getOrThrow()
-            val answer = resolve { useCases.ask }
-                .execute(AskKnowledgeParams(query = query))
-                .getOrThrow()
-            documents = answer.documents
-            _state.update { it.copy(diagnosis = answer.text) }
-        }
+        running = step(Busy.Diagnosing, DiagnosisUIEvent.OnDiagnose(name),
+            operation = {
+                _state.value = DiagnosisUiState(busy = Busy.Diagnosing, disease = name)
+                val query = resolve { useCases.buildDiagnosisQuery }.execute(name).getOrThrow()
+                resolve { useCases.ask }.execute(AskKnowledgeParams(query = query)).getOrThrow()
+            },
+            onSuccess = { answer ->
+                documents = answer.documents
+                _state.update { it.copy(diagnosis = answer.text) }
+            },
+        )
         return running
     }
 
     /** Шаг 2. Запрос строится из метаданных найденной записи, а не из текста ответа модели. */
     private fun findProducts() {
         if (running?.isActive == true) return
-        running = step(Busy.SearchingProducts, DiagnosisUIEvent.OnFindProducts) {
-            val query = resolve { useCases.buildProductQuery }
-                .execute(BuildProductSearchParams(_state.value.disease, documents)).getOrThrow()
-            if (query == null) {
-                _state.update { it.copy(noProducts = NO_PRODUCTS_FOR_VIRUS) }
-                return@step
-            }
-            val results = resolve { useCases.search }
-                .execute(SearchWebParams(query = query)).getOrThrow()
-            _state.update { current ->
-                current.copy(
-                    offers = results.map { ProductOffer(it.title, it.url, it.snippet) },
-                    noProducts = if (results.isEmpty()) "Поиск не вернул предложений." else null
-                )
-            }
-        }
+        running = step(Busy.SearchingProducts, DiagnosisUIEvent.OnFindProducts,
+            operation = {
+                val query = resolve { useCases.buildProductQuery }
+                    .execute(BuildProductSearchParams(_state.value.disease, documents)).getOrThrow()
+                if (query == null) null else resolve { useCases.search }.execute(SearchWebParams(query = query)).getOrThrow()
+            },
+            onSuccess = { results ->
+                if (results == null) _state.update { it.copy(noProducts = NO_PRODUCTS_FOR_VIRUS) }
+                else _state.update { current ->
+                    current.copy(
+                        offers = results.map { ProductOffer(it.title, it.url, it.snippet) },
+                        noProducts = if (results.isEmpty()) "Поиск не вернул предложений." else null
+                    )
+                }
+            },
+        )
     }
 
     private fun showDoseForm() = _state.update { it.copy(doseFormVisible = true, uiError = null, canRetryError = false) }
@@ -239,17 +240,14 @@ class DiagnosisViewModel(
         }
 
         if (running?.isActive == true) return
-        running = step(Busy.Calculating, DiagnosisUIEvent.OnCalculate(areaValue, areaUnit, doseRate, doseUnit)) {
-            val result = resolve { useCases.calculate }.execute(
-                CalculateDoseParams(
-                    areaValue = area,
-                    areaUnit = areaUnit,
-                    doseRatePerHa = rate,
-                    doseUnit = doseUnit
-                )
-            ).getOrThrow()
-            _state.update { it.copy(doseFormVisible = false, calculation = formatDose(result)) }
-        }
+        running = step(Busy.Calculating, DiagnosisUIEvent.OnCalculate(areaValue, areaUnit, doseRate, doseUnit),
+            operation = {
+                resolve { useCases.calculate }.execute(
+                    CalculateDoseParams(areaValue = area, areaUnit = areaUnit, doseRatePerHa = rate, doseUnit = doseUnit)
+                ).getOrThrow()
+            },
+            onSuccess = { result -> _state.update { it.copy(doseFormVisible = false, calculation = formatDose(result)) } },
+        )
     }
 
     /** Сброс к вводу болезни. Индексацию не повторяем, если она уже прошла. */
@@ -268,7 +266,8 @@ class DiagnosisViewModel(
      * Тикер опрашивает раз в секунду, а не подписывается на второй источник: на телефоне шаг идёт
      * десятки секунд, и секундной точности хватает с запасом.
      */
-    private fun step(busy: Busy, retryEvent: DiagnosisUIEvent, block: suspend () -> Unit): Job = viewModelScope.launch {
+    private fun <T> step(busy: Busy, retryEvent: DiagnosisUIEvent,
+        operation: suspend () -> T, onSuccess: (T) -> Unit): Job = viewModelScope.launch {
         retryAction = retryEvent
         val startedAt = TimeSource.Monotonic.markNow()
         _state.update { it.copy(busy = busy, uiError = null, canRetryError = false, elapsedSeconds = 0) }
@@ -279,13 +278,11 @@ class DiagnosisViewModel(
             }
         }
         try {
-            block()
-            ensureActive()
-            retryAction = null
-        } catch (failure: Exception) {
-            failure.rethrowIfUnrecoverable()
-            ensureActive()
-            fail(failure)
+            handleCancellable(
+                operation = operation,
+                onSuccess = { result -> onSuccess(result); retryAction = null },
+                onFailure = ::fail,
+            )
         } finally {
             ticker.cancel()
             if (coroutineContext.isActive) {

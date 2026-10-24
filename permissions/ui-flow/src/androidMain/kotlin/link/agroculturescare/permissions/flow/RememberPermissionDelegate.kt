@@ -8,14 +8,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import link.agroculturescare.permissions.model.*
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
-import kotlin.coroutines.coroutineContext
+import link.agroculturescare.core.error.handleCancellable
 
 @Composable
 fun rememberPermissionDelegate(
@@ -41,21 +39,19 @@ fun rememberPermissionDelegate(
     }
 
     suspend fun resolve(automatic: Boolean) {
-        try {
-            val current = useCases.check.execute(kind).getOrThrow()
-            val next = if (automatic && (!automaticRequest || current.status == PermissionStatus.PERMANENTLY_DENIED)) current
-            else when (kind) {
-                PermissionKind.CAMERA -> useCases.requestCamera.execute(Unit).getOrThrow()
-                PermissionKind.LOCATION -> useCases.requestLocation.execute(Unit).getOrThrow()
-                PermissionKind.NOTIFICATIONS -> useCases.requestNotifications.execute(Unit).getOrThrow()
-            }
-            coroutineContext.ensureActive()
-            deliver(next, forced = !automatic)
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) {
-            coroutineContext.ensureActive()
-            deliver(PermissionResult(PermissionStatus.UNAVAILABLE), forced = !automatic)
-        }
+        handleCancellable(
+            operation = {
+                val current = useCases.check.execute(kind).getOrThrow()
+                if (automatic && (!automaticRequest || current.status == PermissionStatus.PERMANENTLY_DENIED)) current
+                else when (kind) {
+                    PermissionKind.CAMERA -> useCases.requestCamera.execute(Unit).getOrThrow()
+                    PermissionKind.LOCATION -> useCases.requestLocation.execute(Unit).getOrThrow()
+                    PermissionKind.NOTIFICATIONS -> useCases.requestNotifications.execute(Unit).getOrThrow()
+                }
+            },
+            onSuccess = { next -> deliver(next, forced = !automatic) },
+            onFailure = { deliver(PermissionResult(PermissionStatus.UNAVAILABLE), forced = !automatic) },
+        )
     }
 
     LaunchedEffect(requester, kind, useCases, automaticRequest) {

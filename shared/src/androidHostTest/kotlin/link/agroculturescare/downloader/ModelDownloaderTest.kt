@@ -5,6 +5,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -13,6 +17,38 @@ import kotlin.test.*
 
 internal class ModelDownloaderTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun `when hashing stream then exact SHA256 is preserved`() = runTest {
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "abc".byteInputStream().use { ModelDownloader.sha256(it) })
+    }
+
+    @Test
+    fun `when hash is cancelled after a chunk then next read never runs and caller closes stream`() = runTest {
+        var reads = 0
+        var closed = false
+        val hashing = launch(start = CoroutineStart.UNDISPATCHED) {
+            val operation = coroutineContext
+            val input = object : java.io.InputStream() {
+                override fun read(): Int = error("Unexpected single-byte read")
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    reads++
+                    check(reads == 1) { "Hash continued reading after cancellation" }
+                    buffer[offset] = 42
+                    operation.cancel()
+                    return 1
+                }
+                override fun close() { closed = true }
+            }
+            input.use { ModelDownloader.sha256(it) }
+        }
+        hashing.join()
+        assertTrue(hashing.isCancelled)
+        assertEquals(1, reads)
+        assertTrue(closed)
+        assertTrue(coroutineContext.isActive)
+    }
 
     @Test
     fun `when full model downloads then exact bytes hash progress and nested installation are verified`() = runTest {

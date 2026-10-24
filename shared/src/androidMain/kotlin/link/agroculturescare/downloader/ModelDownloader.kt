@@ -119,21 +119,22 @@ class ModelDownloader(private val client: HttpClient) {
         private const val BUFFER_SIZE = 256 * 1024
         private val CONTENT_RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
 
-        fun isPresent(targetDir: File, manifestFile: ModelFile): Boolean {
+        suspend fun isPresent(targetDir: File, manifestFile: ModelFile): Boolean {
             val file = manifestFile.resolveTarget(targetDir)
             return file.isFile && file.length() == manifestFile.size &&
                 sha256(file).equals(manifestFile.sha256, ignoreCase = true)
         }
 
-        private fun sha256(file: File): String {
+        private suspend fun sha256(file: File): String = file.inputStream().use { sha256(it) }
+
+        internal suspend fun sha256(input: java.io.InputStream): String {
             val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
+            val buffer = ByteArray(BUFFER_SIZE)
+            while (true) {
+                coroutineContext.ensureActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
             }
             return digest.digest().toHex()
         }

@@ -4,7 +4,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.withContext
 import link.agroculturescare.core.error.ExceptionsResolver
 import link.agroculturescare.core.error.mapException
-import link.agroculturescare.core.error.rethrowIfUnrecoverable
+import link.agroculturescare.core.error.runCatchingCancellable
 
 abstract class BaseUseCase<Param, Return>(
     private val context: CoroutineContext,
@@ -13,12 +13,11 @@ abstract class BaseUseCase<Param, Return>(
 
     protected abstract suspend fun executeActual(param: Param): Return
 
-    final override suspend fun execute(param: Param): Result<Return> = runCatching {
+    final override suspend fun execute(param: Param): Result<Return> = runCatchingCancellable {
         withContext(context) {
             executeActual(param)
         }
     }.mapException { exception ->
-        exception.rethrowIfUnrecoverable()
         resolver.resolveException(exception)
     }
 }

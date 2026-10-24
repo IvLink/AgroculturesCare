@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import link.agroculturescare.core.error.runCatchingCancellable
 import kotlin.coroutines.coroutineContext
 
 class ModelDownloadManager(
@@ -26,22 +27,27 @@ class ModelDownloadManager(
     suspend fun check(manifestUrl: String): Boolean = mutex.withLock {
         withContext(Dispatchers.IO) {
             try {
-                mutableState.value = ModelDownloadState.CheckingManifest
-                val manifest = resolveManifest(manifestUrl)
-                val ready = manifest.files.all { file ->
-                    coroutineContext.ensureActive()
-                    mutableState.value = ModelDownloadState.Verifying(file.key)
-                    ModelDownloader.isPresent(targetDir, file)
-                }
-                coroutineContext.ensureActive()
-                mutableState.value = if (ready) ModelDownloadState.Complete else ModelDownloadState.Idle
-                ready
+                runCatchingCancellable {
+                    mutableState.value = ModelDownloadState.CheckingManifest
+                    val manifest = resolveManifest(manifestUrl)
+                    manifest.files.all { file ->
+                        coroutineContext.ensureActive()
+                        mutableState.value = ModelDownloadState.Verifying(file.key)
+                        ModelDownloader.isPresent(targetDir, file)
+                    }
+                }.fold(
+                    onSuccess = { ready ->
+                        mutableState.value = if (ready) ModelDownloadState.Complete else ModelDownloadState.Idle
+                        ready
+                    },
+                    onFailure = { failure ->
+                        mutableState.value = ModelDownloadState.Error("manifest", failure.message ?: "Manifest unavailable")
+                        false
+                    },
+                )
             } catch (cancelled: CancellationException) {
                 mutableState.value = ModelDownloadState.Idle
                 throw cancelled
-            } catch (failure: Exception) {
-                mutableState.value = ModelDownloadState.Error("manifest", failure.message ?: "Manifest unavailable")
-                false
             }
         }
     }
@@ -50,39 +56,39 @@ class ModelDownloadManager(
         withContext(Dispatchers.IO) {
             var currentFile = "manifest"
             try {
-                mutableState.value = ModelDownloadState.CheckingManifest
-                val manifest = activeManifest ?: resolveManifest(manifestUrl)
-                for (file in manifest.files.sortedBy { it.size }) {
-                    currentFile = file.key
-                    coroutineContext.ensureActive()
-                    mutableState.value = ModelDownloadState.Verifying(file.key)
-                    if (ModelDownloader.isPresent(targetDir, file)) continue
-                    downloader.download(manifest.base_url, file, targetDir) { downloaded, total ->
-                        mutableState.value = ModelDownloadState.Downloading(
-                            fileName = file.key,
-                            progress = downloaded.toFloat() / total,
-                            downloaded = downloaded,
-                            total = total,
-                        )
+                runCatchingCancellable {
+                    mutableState.value = ModelDownloadState.CheckingManifest
+                    val manifest = activeManifest ?: resolveManifest(manifestUrl)
+                    for (file in manifest.files.sortedBy { it.size }) {
+                        currentFile = file.key
+                        coroutineContext.ensureActive()
+                        mutableState.value = ModelDownloadState.Verifying(file.key)
+                        if (ModelDownloader.isPresent(targetDir, file)) continue
+                        downloader.download(manifest.base_url, file, targetDir) { downloaded, total ->
+                            mutableState.value = ModelDownloadState.Downloading(
+                                fileName = file.key,
+                                progress = downloaded.toFloat() / total,
+                                downloaded = downloaded,
+                                total = total,
+                            )
+                        }
                     }
+                }.onSuccess {
+                    mutableState.value = ModelDownloadState.Complete
+                }.onFailure { failure ->
+                    mutableState.value = ModelDownloadState.Error(currentFile, failure.message ?: "Download failed")
                 }
-                coroutineContext.ensureActive()
-                mutableState.value = ModelDownloadState.Complete
             } catch (cancelled: CancellationException) {
                 mutableState.value = ModelDownloadState.Idle
                 throw cancelled
-            } catch (failure: Exception) {
-                mutableState.value = ModelDownloadState.Error(currentFile, failure.message ?: "Download failed")
             }
         }
     }
 
     private suspend fun resolveManifest(url: String): ModelManifest {
-        val manifest = try {
+        val manifest = runCatchingCancellable {
             manifestSource.fetch(url)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
+        }.getOrElse { failure ->
             if (!cacheFile.isFile) throw failure
             manifestSource.decode(cacheFile.readText())
         }

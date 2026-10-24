@@ -1,6 +1,10 @@
 package link.agroculturescare.domain.usecase
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runTest
 import link.agroculturescare.core.error.BusinessException
 import link.agroculturescare.core.error.ErrorKeys
@@ -28,6 +32,7 @@ internal class LoadGreenhouseUseCaseSnapshotTest {
     private val calls = mutableListOf<String>()
     private val networkFailure = BusinessException.BlockingException(null, key = ErrorKeys.CONNECTION)
     private var remoteFailure: Throwable? = networkFailure
+    private var remoteAction: (suspend () -> Unit)? = null
     private val input = GreenhouseSnapshot(
         readings = listOf(
             SensorReading(GreenhouseMetric.AIR_TEMPERATURE, 35.1, now, SensorStatus.CURRENT, "air-1", "pc-1", "zone-1"),
@@ -72,6 +77,7 @@ internal class LoadGreenhouseUseCaseSnapshotTest {
     private val repository = GreenhouseRepository(object : GreenhouseSource {
         override suspend fun load(scenario: GreenhouseScenario, period: GreenhouseHistoryPeriod): GreenhouseSnapshot {
             calls += "network:$scenario"
+            remoteAction?.invoke()
             remoteFailure?.let { throw it }
             return input
         }
@@ -228,6 +234,66 @@ internal class LoadGreenhouseUseCaseSnapshotTest {
         assertFailsWith<CancellationException> { loader().execute(GreenhouseScenario.NORMAL) }
         assertEquals(emptyList(), reads)
         assertEquals(emptyList(), writes)
+        assertEquals(emptyList(), resolved)
+    }
+
+    @Test
+    fun `when network throws ordinary error after caller cancellation then disk fallback never starts`() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        remoteAction = { withContext(NonCancellable) { entered.complete(Unit); release.await() } }
+        var returned = false
+        val operation = launch { loader().execute(GreenhouseScenario.NORMAL); returned = true }
+        entered.await(); operation.cancel(); release.complete(Unit); operation.join()
+        assertTrue(operation.isCancelled)
+        assertFalse(returned)
+        assertEquals(listOf("network:NORMAL"), calls)
+        assertEquals(emptyList(), reads)
+        assertEquals(emptyList(), writes)
+        assertEquals(emptyList(), resolved)
+    }
+
+    @Test
+    fun `when network returns success after caller cancellation then no cache or weather work starts`() = runTest {
+        remoteFailure = null
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        remoteAction = { withContext(NonCancellable) { entered.complete(Unit); release.await() } }
+        var weatherCalls = 0
+        val weather = object : UseCase<Unit, WeatherOverview> {
+            override suspend fun execute(param: Unit): Result<WeatherOverview> {
+                weatherCalls++
+                return Result.success(input.weather!!)
+            }
+        }
+        val operation = launch { loader(weather).execute(GreenhouseScenario.NORMAL) }
+        entered.await(); operation.cancel(); release.complete(Unit); operation.join()
+        assertTrue(operation.isCancelled)
+        assertEquals(0, weatherCalls)
+        assertEquals(listOf("network:NORMAL"), calls)
+        assertEquals(emptyList(), reads)
+        assertEquals(emptyList(), writes)
+        assertEquals(emptyList(), resolved)
+    }
+
+    @Test
+    fun `when custom weather returns cancellation as failure then cancellation still escapes`() = runTest {
+        remoteFailure = null
+        val weather = object : UseCase<Unit, WeatherOverview> {
+            override suspend fun execute(param: Unit) = Result.failure<WeatherOverview>(CancellationException("wrapped weather cancellation"))
+        }
+        assertFailsWith<CancellationException> { loader(weather).execute(GreenhouseScenario.NORMAL) }
+        assertEquals(emptyList(), resolved)
+    }
+
+    @Test
+    fun `when custom weather returns fatal as failure then fatal still escapes`() = runTest {
+        remoteFailure = null
+        val fatal = AssertionError("wrapped weather fatal")
+        val weather = object : UseCase<Unit, WeatherOverview> {
+            override suspend fun execute(param: Unit) = Result.failure<WeatherOverview>(fatal)
+        }
+        assertOriginalFatal(fatal, assertFailsWith<AssertionError> { loader(weather).execute(GreenhouseScenario.NORMAL) })
         assertEquals(emptyList(), resolved)
     }
 

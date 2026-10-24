@@ -5,9 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.CancellationException
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.getAndUpdate
@@ -21,7 +19,7 @@ import link.agroculturescare.greenhouse.model.GreenhousePushUseCases
 import link.agroculturescare.greenhouse.model.GreenhouseHistoryPeriod
 import link.agroculturescare.greenhouse.model.LoadGreenhouseParams
 import link.agroculturescare.greenhouse.model.SiteAccessUseCases
-import kotlin.coroutines.coroutineContext
+import link.agroculturescare.core.error.handleCancellable
 
 class GreenhouseViewModel(
     private val useCases: GreenhouseUseCases,
@@ -104,23 +102,20 @@ class GreenhouseViewModel(
                 weatherApiLocation = null, weatherLatitude = null, weatherLongitude = null, weatherFetchedAt = null,
                 weatherTime = null, weatherTemperature = null, weatherHumidity = null, forecast = persistentListOf())) }
         locationJob = viewModelScope.launch {
-            try {
-                val locator = withContext(Dispatchers.Default) { useCases.locate }
-                val result = locator.execute(granted)
-                coroutineContext.ensureActive()
-                result.onSuccess {
+            handleCancellable(
+                operation = {
+                    val locator = withContext(Dispatchers.Default) { useCases.locate }
+                    locator.execute(granted).getOrThrow()
+                },
+                onSuccess = {
                     state.update { it.copy(locationStatus = if (granted) GreenhouseLocationStatus.READY else GreenhouseLocationStatus.PERMISSION_DENIED) }
                     refresh(restart = true)
-                }.onFailure {
+                },
+                onFailure = {
                     state.update { it.copy(locationStatus = GreenhouseLocationStatus.UNAVAILABLE) }
                     refresh(restart = true)
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
-                coroutineContext.ensureActive()
-                state.update { it.copy(locationStatus = GreenhouseLocationStatus.UNAVAILABLE) }
-                refresh(restart = true)
-            }
+                },
+            )
         }
     }
 
@@ -138,29 +133,27 @@ class GreenhouseViewModel(
         state.update { it.copy(isLoading = true, uiError = null, blockingError = null) }
         refreshJob = viewModelScope.launch {
             try {
-                val loader = withContext(Dispatchers.Default) { useCases.load }
-                val result = loader.execute(LoadGreenhouseParams(scenario, period))
-                coroutineContext.ensureActive()
-                result.onSuccess { snapshot ->
-                    state.update { it.copy(isLoading = false,
-                        // A failed disk write must not let an older disk frame replace newer visible readings.
-                        data = if (snapshot.isPreviousMeasurement && snapshot.telemetryFailure != null && it.data != null) {
-                            val previous = it.data.asPreviousMeasurements()
-                            if (previous.historyPeriod == snapshot.historyPeriod) previous
-                            else uiMapper.map(snapshot).copy(readings = previous.readings)
-                        } else uiMapper.map(snapshot),
-                        uiError = snapshot.telemetryFailure?.let(uiMapper::mapTelemetryError), blockingError = null) }
-                }.onFailure { failure ->
-                    state.update { it.withLoadFailure(failure, uiMapper) }
-                    restoreVisiblePeriod()
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) {
-                coroutineContext.ensureActive()
-                state.update { it.withLoadFailure(failure, uiMapper) }
-                restoreVisiblePeriod()
-            }
-            finally { access.onStatusRefresh(); drainNotificationRefresh() }
+                handleCancellable(
+                    operation = {
+                        val loader = withContext(Dispatchers.Default) { useCases.load }
+                        loader.execute(LoadGreenhouseParams(scenario, period)).getOrThrow()
+                    },
+                    onSuccess = { snapshot ->
+                        state.update { it.copy(isLoading = false,
+                            // A failed disk write must not let an older disk frame replace newer visible readings.
+                            data = if (snapshot.isPreviousMeasurement && snapshot.telemetryFailure != null && it.data != null) {
+                                val previous = it.data.asPreviousMeasurements()
+                                if (previous.historyPeriod == snapshot.historyPeriod) previous
+                                else uiMapper.map(snapshot).copy(readings = previous.readings)
+                            } else uiMapper.map(snapshot),
+                            uiError = snapshot.telemetryFailure?.let(uiMapper::mapTelemetryError), blockingError = null) }
+                    },
+                    onFailure = { failure ->
+                        state.update { it.withLoadFailure(failure, uiMapper) }
+                        restoreVisiblePeriod()
+                    },
+                )
+            } finally { access.onStatusRefresh(); drainNotificationRefresh() }
         }
     }
 

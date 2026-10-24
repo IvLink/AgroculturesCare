@@ -7,15 +7,13 @@ import link.agroculturescare.data.repository.GreenhouseRepository
 import link.agroculturescare.data.repository.GreenhouseHistoryRepository
 import link.agroculturescare.data.repository.GreenhouseSnapshotRepository
 import link.agroculturescare.domain.GreenhouseSnapshotCacheKeyProvider
-import link.agroculturescare.core.error.rethrowIfUnrecoverable
+import link.agroculturescare.core.error.runCatchingCancellable
 import link.agroculturescare.mapper.TelemetryFailureMapper
 import link.agroculturescare.mapper.TelemetryFailureMapperImpl
 import link.agroculturescare.domain.GreenhouseClockProvider
 import link.agroculturescare.domain.exception.WeatherServiceException
 import link.agroculturescare.greenhouse.model.*
 import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.coroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.hours
 
@@ -32,17 +30,14 @@ class LoadGreenhouseUseCase(
 ) : BaseUseCase<LoadGreenhouseParams, GreenhouseSnapshot>(context, resolver) {
     override suspend fun executeActual(param: LoadGreenhouseParams): GreenhouseSnapshot {
         val key = snapshotKeyProvider?.key(param.scenario)
-        val snapshot = try {
+        val snapshot = runCatchingCancellable {
             repository.load(param.scenario, param.historyPeriod)
-        } catch (failure: Exception) {
-            failure.rethrowIfUnrecoverable()
-            coroutineContext.ensureActive()
+        }.getOrElse { failure ->
             return restore(key, failure, param.historyPeriod) ?: throw failure
         }
         val now = clockProvider.now()
         if (snapshot.connectionStatus == SiteConnectionStatus.WAITING) {
-            val cached = try { key?.let { snapshotRepository?.load(it) } }
-            catch (failure: Exception) { failure.rethrowIfUnrecoverable(); coroutineContext.ensureActive(); null }
+            val cached = runCatchingCancellable { key?.let { snapshotRepository?.load(it) } }.getOrNull()
             return (cached ?: snapshot).copy(
                 readings = (cached ?: snapshot).readings.map { if (it.status == SensorStatus.CURRENT) it.copy(status = SensorStatus.STALE) else it },
                 history = historyFor(cached?.history ?: emptyList(), param.historyPeriod, now),
@@ -88,15 +83,10 @@ class LoadGreenhouseUseCase(
         val sensorSnapshot = frame.copy(readings = readings, events = emptyList(), history = retained,
             weather = null, weatherFailure = null, isPreviousMeasurement = false, telemetryFailure = null, serverEvents = emptyList(), connectionStatus = null)
         if (key != null && snapshotRepository != null) {
-            try { snapshotRepository.store(key, sensorSnapshot) }
-            catch (failure: Exception) {
-                failure.rethrowIfUnrecoverable()
-                coroutineContext.ensureActive()
-                // Optional disk cache must not discard a valid response from the server.
-            }
+            // Optional disk cache must not discard a valid response, but cannot swallow cancellation.
+            runCatchingCancellable { snapshotRepository.store(key, sensorSnapshot) }
         }
-        val result = weather?.execute(Unit)
-        coroutineContext.ensureActive()
+        val result = weather?.let { runCatchingCancellable { it.execute(Unit).getOrThrow() } }
         return if (result == null) {
             frame.copy(readings = readings, events = events, history = history)
         } else result.fold(
@@ -110,12 +100,8 @@ class LoadGreenhouseUseCase(
 
     private suspend fun restore(key: String?, failure: Throwable, period: GreenhouseHistoryPeriod): GreenhouseSnapshot? {
         if (key == null || snapshotRepository == null) return null
-        val cached = try { snapshotRepository.load(key) }
-        catch (cacheFailure: Exception) {
-            cacheFailure.rethrowIfUnrecoverable()
-            coroutineContext.ensureActive()
-            null // Preserve the original server failure when the disk cache cannot be read.
-        } ?: return null
+        // Preserve the original server failure if the disk cache is unreadable, not if cancelled.
+        val cached = runCatchingCancellable { snapshotRepository.load(key) }.getOrNull() ?: return null
         val now = clockProvider.now()
         return cached.copy(
             readings = cached.readings.map { reading ->
