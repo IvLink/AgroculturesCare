@@ -1,6 +1,5 @@
 package link.agroculturescare.downloader
 
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -10,7 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import link.agroculturescare.core.error.runCatchingCancellable
-import kotlin.coroutines.coroutineContext
+import java.io.File
 
 class ModelDownloadManager(
     private val targetDir: File,
